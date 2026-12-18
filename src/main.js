@@ -7544,7 +7544,10 @@ module.exports = class HelmPlugin extends Plugin {
       this.registerInterval(window.setInterval(checkTrends, 15 * 60 * 1000));
       checkTrends();
       if (this.markdownChrome) this.markdownChrome.scheduleSync(20);
-      if (this.mascot) this.mascot.mount();
+      if (this.mascot) {
+        this.mascot.mount();
+        this.syncMascotClearance();
+      }
     });
     this.registerEvent(
       this.app.workspace.on("layout-change", () => {
@@ -7781,11 +7784,17 @@ module.exports = class HelmPlugin extends Plugin {
     if (this.mascot) this.mascot.syncTheme();
     return themeId;
   }
+  syncMascotClearance() {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      leaf.view?.sunDesk?.syncMascotClearance();
+    }
+  }
   async updateMascotSettings(patch) {
     const next = normalizeMascotSettings(Object.assign({}, this.settings && this.settings.mascot || DEFAULT_MASCOT_SETTINGS, patch || {}));
     this.settings.mascot = next;
     await this.persistSettings();
     if (this.mascot) this.mascot.syncSettings();
+    this.syncMascotClearance();
     return next;
   }
   notifyMascot(stateId, bubbleText, options) {

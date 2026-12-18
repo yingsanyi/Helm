@@ -62302,7 +62302,7 @@ var require_helm_mascot = __commonJS({
         await this.saveHistoryStore();
       }
       openDeskChat() {
-        if (!this.rootEl) this.mount(true);
+        if (!this.rootEl) this.mount(!this.getConfig().enabled);
         this.setPanelOpen(true);
       }
       mount(panelOnly = false) {
@@ -62413,6 +62413,7 @@ var require_helm_mascot = __commonJS({
           this.mount();
           return;
         }
+        this.rootEl.classList.remove("is-panel-only");
         this.rootEl.dataset.helmTheme = this.getTheme();
         this.rootEl.dataset.mascotSize = cfg.size;
         if (this.dockEl) {
@@ -72090,7 +72091,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .vaultLock svg{max-height:34%}
 .vaultLock strong{letter-spacing:.12em;font-size:1.04em}
 .eventLink{text-align:left;display:inline;overflow-wrap:anywhere}
-.scheduleLink{margin:7px auto 11px;flex-shrink:0}
+.scheduleLink{margin:7px auto 11px;flex-shrink:0;translate:calc(-1 * var(--pet-clearance,0px)) 0}
 .sortRow{padding:10px 4px;border-bottom:1px solid var(--line)}
 .sortRow span{flex:1}
 .sortRow[draggable=true]{cursor:grab}
@@ -72107,7 +72108,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #timeline .timelineHead{flex-shrink:0}
 #timeline .eventGroup{gap:15px}
 #timeline .event{line-height:1.55}
-#timeline .archive{height:44px}
+#timeline .archive{height:44px;padding-right:calc(2 * var(--pet-clearance,0px))}
 @container desk (max-height:780px){
   #board[data-cols="3"]{grid-template-rows:repeat(var(--rows,2),minmax(322px,1fr))}
   #board .c5 .cardTitle h2{font-size:1rem}
@@ -72501,6 +72502,7 @@ var require_helm_desk2 = __commonJS({
         });
         this.resize = new this.win.ResizeObserver(() => {
           if (this.disposed) return;
+          this.syncMascotClearance();
           const cols = columnCount(this.$("surface").clientWidth);
           if (this.columns !== cols) this.board();
           if (this.page) this.view.applyLayout?.();
@@ -72524,6 +72526,7 @@ var require_helm_desk2 = __commonJS({
         }
         this.resize.observe(this.$("surface"));
         this.resize.observe(this.$("pageFrame"));
+        this.resize.observe(this.$("timeline"));
         this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
         this.onMotion = () => this.paint();
         this.motion?.addEventListener?.("change", this.onMotion);
@@ -72844,6 +72847,20 @@ var require_helm_desk2 = __commonJS({
         if (previous) this.root.querySelector(previous)?.focus?.({ preventScroll: true });
         this.$("scrim").hidden = true;
         this.$("modeMenu").hidden = true;
+      }
+      syncMascotClearance() {
+        const timeline2 = this.$("timeline");
+        const dock = this.plugin.mascot?.dockEl;
+        if (!dock || dock.ownerDocument !== timeline2.ownerDocument) {
+          timeline2.style.setProperty("--pet-clearance", "0px");
+          return;
+        }
+        const pet = dock.getBoundingClientRect();
+        const rail = timeline2.getBoundingClientRect();
+        const center = rail.left + rail.width / 2;
+        const near = pet.width && rail.width && pet.left >= center && pet.left < rail.right && pet.top < rail.bottom - 42 && pet.bottom > rail.bottom - 138;
+        const shift = near ? Math.max(0, center + 48 - pet.left) : 0;
+        timeline2.style.setProperty("--pet-clearance", shift + "px");
       }
       togglePanel(nav) {
         const id = nav ? "Nav" : "Timeline";
@@ -80567,7 +80584,10 @@ module.exports = class HelmPlugin extends Plugin {
       this.registerInterval(window.setInterval(checkTrends, 15 * 60 * 1e3));
       checkTrends();
       if (this.markdownChrome) this.markdownChrome.scheduleSync(20);
-      if (this.mascot) this.mascot.mount();
+      if (this.mascot) {
+        this.mascot.mount();
+        this.syncMascotClearance();
+      }
     });
     this.registerEvent(
       this.app.workspace.on("layout-change", () => {
@@ -80803,11 +80823,17 @@ module.exports = class HelmPlugin extends Plugin {
     if (this.mascot) this.mascot.syncTheme();
     return themeId;
   }
+  syncMascotClearance() {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      leaf.view?.sunDesk?.syncMascotClearance();
+    }
+  }
   async updateMascotSettings(patch) {
     const next = normalizeMascotSettings(Object.assign({}, this.settings && this.settings.mascot || DEFAULT_MASCOT_SETTINGS, patch || {}));
     this.settings.mascot = next;
     await this.persistSettings();
     if (this.mascot) this.mascot.syncSettings();
+    this.syncMascotClearance();
     return next;
   }
   notifyMascot(stateId, bubbleText, options) {

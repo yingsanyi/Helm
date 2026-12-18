@@ -330,6 +330,39 @@ test("renderMarkdownFallback parses headings, lists, math, code blocks, quotes, 
   assert.equal(rootEl.children[5].className, "helm-mascot-table-wrap");
 });
 
+test("the shared workspace shell cannot hide an enabled mascot or its chat avatar", () => {
+  const home = fs.readFileSync(path.join(root, "build/helm-home.css"), "utf8");
+  const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  assert.doesNotMatch(home, /\.helm-mascot-(?:dock|panel-avatar)\b/);
+  assert.doesNotMatch(css, /\.helm-desk-host[^{}]*\.helm-mascot-(?:dock|panel-avatar)\b/);
+  assert.match(css, /\.helm-mascot-root\.is-panel-only \.helm-mascot-dock,[^{]*\.helm-mascot-panel-avatar\s*\{\s*display:\s*none/);
+});
+
+test("opening desk chat honors mascot settings and restoring the pet keeps an open chat intact", () => {
+  const mascot = { enabled: true, minimized: false, size: "md", position: { right: 14, bottom: 34 } };
+  const controller = new mascotMod.HelmMascotController({ settings: { mascot } });
+  const modes = [];
+  controller.mount = (panelOnly) => modes.push(panelOnly);
+  controller.setPanelOpen = (open) => { controller.panelOpen = open; };
+  controller.openDeskChat();
+  mascot.enabled = false;
+  controller.openDeskChat();
+  assert.deepEqual(modes, [false, true]);
+  const classes = new Set(["is-panel-only"]);
+  const panel = { dataset: {}, classList: { remove: (name) => classes.delete(name) } };
+  controller.rootEl = panel;
+  controller.inputEl = { value: "保留这段未发送的文字" };
+  controller.applyPosition = controller.renderCharacter = controller.positionPanel = () => {};
+  mascot.enabled = true;
+  controller.syncSettings();
+  assert.equal(controller.rootEl, panel);
+  assert.equal(controller.panelOpen, true);
+  assert.equal(controller.inputEl.value, "保留这段未发送的文字");
+  assert.equal(classes.has("is-panel-only"), false);
+  assert.deepEqual(controller.getConfig().position, { right: 14, bottom: 34 });
+  assert.equal(controller.rootEl.dataset.mascotSize, "md");
+});
+
 test("built styles.css and dist/main.js include mascot styles and commands", () => {
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const mainBundle = fs.readFileSync(path.join(root, "dist/main.js"), "utf8");

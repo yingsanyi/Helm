@@ -121,6 +121,7 @@ class SunDesk extends DeskDialogs {
     });
     this.resize = new this.win.ResizeObserver(() => {
       if (this.disposed) return;
+      this.syncMascotClearance();
       const cols = columnCount(this.$("surface").clientWidth);
       if (this.columns !== cols) this.board();
       if (this.page) this.view.applyLayout?.();
@@ -144,6 +145,7 @@ class SunDesk extends DeskDialogs {
     }
     this.resize.observe(this.$("surface"));
     this.resize.observe(this.$("pageFrame"));
+    this.resize.observe(this.$("timeline"));
     this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
     this.onMotion = () => this.paint();
     this.motion?.addEventListener?.("change", this.onMotion);
@@ -499,6 +501,23 @@ class SunDesk extends DeskDialogs {
     if (previous) this.root.querySelector(previous)?.focus?.({ preventScroll: true });
     this.$("scrim").hidden = true;
     this.$("modeMenu").hidden = true;
+  }
+  syncMascotClearance() {
+    const timeline = this.$("timeline");
+    const dock = this.plugin.mascot?.dockEl;
+    if (!dock || dock.ownerDocument !== timeline.ownerDocument) {
+      timeline.style.setProperty("--pet-clearance", "0px");
+      return;
+    }
+    const pet = dock.getBoundingClientRect();
+    const rail = timeline.getBoundingClientRect();
+    // Only shift the controls if the user actually parked the pet beside them.
+    // Keep the saved dock coordinates unchanged across split panes and resizes.
+    const center = rail.left + rail.width / 2;
+    const near = pet.width && rail.width && pet.left >= center && pet.left < rail.right &&
+      pet.top < rail.bottom - 42 && pet.bottom > rail.bottom - 138;
+    const shift = near ? Math.max(0, center + 48 - pet.left) : 0;
+    timeline.style.setProperty("--pet-clearance", shift + "px");
   }
   togglePanel(nav) {
     const id = nav ? "Nav" : "Timeline";

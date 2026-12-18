@@ -753,7 +753,7 @@ class HelmMascotController {
   }
 
   openDeskChat() {
-    if (!this.rootEl) this.mount(true);
+    if (!this.rootEl) this.mount(!this.getConfig().enabled);
     this.setPanelOpen(true);
   }
 
@@ -862,6 +862,9 @@ class HelmMascotController {
       this.mount();
       return;
     }
+    // Re-enabling the pet while its standalone chat is open keeps the draft
+    // and promotes the existing panel to a normal, persistent dock.
+    this.rootEl.classList.remove("is-panel-only");
     this.rootEl.dataset.helmTheme = this.getTheme();
     this.rootEl.dataset.mascotSize = cfg.size;
     if (this.dockEl) {

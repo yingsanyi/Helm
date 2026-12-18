@@ -788,7 +788,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .vaultLock svg{max-height:34%}
 .vaultLock strong{letter-spacing:.12em;font-size:1.04em}
 .eventLink{text-align:left;display:inline;overflow-wrap:anywhere}
-.scheduleLink{margin:7px auto 11px;flex-shrink:0}
+.scheduleLink{margin:7px auto 11px;flex-shrink:0;translate:calc(-1 * var(--pet-clearance,0px)) 0}
 .sortRow{padding:10px 4px;border-bottom:1px solid var(--line)}
 .sortRow span{flex:1}
 .sortRow[draggable=true]{cursor:grab}
@@ -805,7 +805,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #timeline .timelineHead{flex-shrink:0}
 #timeline .eventGroup{gap:15px}
 #timeline .event{line-height:1.55}
-#timeline .archive{height:44px}
+#timeline .archive{height:44px;padding-right:calc(2 * var(--pet-clearance,0px))}
 @container desk (max-height:780px){
   #board[data-cols="3"]{grid-template-rows:repeat(var(--rows,2),minmax(322px,1fr))}
   #board .c5 .cardTitle h2{font-size:1rem}

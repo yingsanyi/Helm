@@ -43,6 +43,12 @@
 
 /* ---------------- 右下角悬浮桌宠停靠区 ---------------- */
 
+/* 只有在关闭桌宠后单独唤出对话时，才隐藏浮动角色。 */
+.helm-mascot-root.is-panel-only .helm-mascot-dock,
+.helm-mascot-root.is-panel-only .helm-mascot-panel-avatar {
+  display: none;
+}
+
 .helm-mascot-dock {
   position: fixed;
   right: 22px;
