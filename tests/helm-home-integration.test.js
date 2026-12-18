@@ -68,6 +68,7 @@ function deskHost() {
       this.isConnected = true;
     }
     append(node) { this.children.push(node); }
+    replaceChildren() { this.children = []; this.innerHTML = ""; }
     setAttribute(name, value) { this[name] = value; }
     addEventListener(event, fn) { this[event] = fn; }
     querySelectorAll() { return []; }
@@ -194,7 +195,7 @@ function withTree(t) {
   };
   for (const dir of ["Team", "Team/Work", "Team/Work/会议", "Team/保密", "另一个", "另一个/会议", "MyPapers",
     "工具", "画布", "日记", "相片", ".obsidian", "隐藏", "隐藏/内层", "A&B"]) add(dir, { children: [] });
-  return { desk, view, add, files, vault };
+  return { desk, view, plugin, add, files, vault };
 }
 
 test("home reads live folders and files, expands nested modules and keeps private entries out", async (t) => {
@@ -277,6 +278,67 @@ test("moving a folder follows its nested capture target without changing sibling
   assert.equal(move("dir:Work/会议"), "dir:Team/工作/会议");
   assert.equal(move("dir:Workshop"), "dir:Workshop");
   assert.equal(move("work"), "work");
+});
+
+test("all reading and working pages share the home scene, capture draft, shelf and timeline", async (t) => {
+  const { desk, view, plugin } = withTree(t);
+  await settle();
+  const shell = desk.$("shell");
+  const timeline = desk.$("timeline");
+  const input = desk.$("capture");
+  input.value = "稍后再整理";
+  input.oninput({ target: input });
+  await desk.action("toggleFolder", "Team");
+  const initial = desk.$("groups").innerHTML;
+  assert.match(initial, /书架 <span>LIBRARY/);
+  assert.doesNotMatch(initial, /文件树|DOMAINS|OVERVIEW|WORKSPACE/);
+  assert.match(initial, /Team\/Work/);
+  for (const [page, active] of [["inbox", "inbox"], ["module", "work"], ["notes", "notes"],
+    ["canvas", "canvas"], ["journal", "journal"], ["editor", "home"], ["classic", "home"]]) {
+    view.active = active;
+    view._embeddedNotePath = page === "editor" ? "散记.md" : "";
+    desk.showPage(page);
+    assert.equal(desk.$("pageFrame").hidden, false);
+    assert.equal(desk.$("surface").hidden, true);
+    assert.equal(desk.root.dataset.page, page);
+    assert.equal(desk.cards.size, 0);
+    assert.equal(desk.$("shell"), shell);
+    assert.equal(desk.$("timeline"), timeline);
+    assert.match(desk.$("pageCord").innerHTML, /class="cord"/);
+    assert.match(desk.$("groups").innerHTML, /Team\/Work/);
+    if (page === "module") assert.match(desk.$("groups").innerHTML, /treeRow selected/);
+    if (active !== "work" && page !== "editor") {
+      assert.match(desk.$("groups").innerHTML, new RegExp('data-action="' + active + '"[^>]+navLink selected'));
+    }
+    assert.equal(desk.$("capture"), input);
+    assert.equal(input.value, "稍后再整理");
+  }
+  const cord = desk.$("pageCord").innerHTML;
+  await plugin.deskStore.change((s) => { s.theme = "清晰绿"; s.rope = "织带"; s.sun = false; });
+  assert.equal(desk.root.dataset.theme, "清晰绿");
+  assert.equal(desk.root.classList.contains("overcast"), true);
+  assert.notEqual(desk.$("pageCord").innerHTML, cord);
+  desk.showPage("");
+  await settle();
+  assert.equal(desk.$("surface").hidden, false);
+  assert.equal(desk.$("pageFrame").hidden, true);
+  assert.equal(desk.cards.size, 6);
+  assert.equal(desk.draft.capture, "稍后再整理");
+  assert.equal(desk.root.dataset.theme, "清晰绿");
+});
+
+test("the shared new-note and import commands use the current shelf folder", async (t) => {
+  const { desk, view } = withTree(t);
+  view.active = "work";
+  view.moduleById = (id) => view.getModules().find((m) => m.id === id);
+  desk.showPage("module");
+  let fields;
+  desk.form = (_, html) => { fields = html; };
+  for (const command of ["newNote", "import"]) {
+    fields = "";
+    await desk.action(command);
+    assert.match(fields, /value="dir:Team\/Work" selected/);
+  }
 });
 
 test("home mounts six real cards, filters sensitive sources and adapts to pane width", async (t) => {

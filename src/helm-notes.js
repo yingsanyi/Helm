@@ -135,6 +135,7 @@ var HelmNotesPanel2 = class {
   /* ---------------- 结构 ---------------- */
   buildHead() {
     const head = this.container.createDiv({ cls: "cl-notes-head" });
+    if (this.container.closest(".helm-desk-page")) head.createEl("h1", { cls: "cl-notes-title", text: "灵感库" });
     head.style.position = "relative";
     const actions = head.createDiv({ cls: "cl-notes-actions cl-notes-toolrow" });
     actions.style.position = "relative";

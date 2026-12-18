@@ -623,6 +623,7 @@ class HelmTimelinePanel {
   }
 
   isAutoHidden() {
+    if (this.railEl?.parentElement?.classList.contains("helm-desk-activity")) return false;
     if (!this.hostView) return false;
     return shouldAutoHideTimeline({
       active: this.hostView.active,
@@ -663,14 +664,17 @@ class HelmTimelinePanel {
 
     const settings = this.getSettings();
     const doc = appEl.ownerDocument || document;
+    const inDesk = appEl.classList.contains("helm-desk-activity");
 
     // 1) 主区右上角恢复按钮（收起后显示，与左侧 .cl-navrestore 完全对称）
-    const restore = mainEl.createDiv({ cls: "helm-tl-restore" });
-    restore.setAttribute("aria-label", "展开右侧时间线");
-    restore.title = "展开右侧时间线";
-    if (typeof setIcon === "function") setIcon(restore, "clock");
-    restore.onclick = () => this.setCollapsed(false);
-    this.restoreBtnEl = restore;
+    if (!inDesk) {
+      const restore = mainEl.createDiv({ cls: "helm-tl-restore" });
+      restore.setAttribute("aria-label", "展开右侧时间线");
+      restore.title = "展开右侧时间线";
+      if (typeof setIcon === "function") setIcon(restore, "clock");
+      restore.onclick = () => this.setCollapsed(false);
+      this.restoreBtnEl = restore;
+    }
 
     // 2) 右侧浮起圆角时间线面板
     const rail = appEl.createEl("aside", {
@@ -762,7 +766,7 @@ class HelmTimelinePanel {
     this.applyVisibility(appEl);
     this.startNowTimer();
 
-    if (!settings.collapsed && !this.isAutoHidden()) {
+    if (inDesk || (!settings.collapsed && !this.isAutoHidden())) {
       void this.refreshContent({ force: true });
     }
   }

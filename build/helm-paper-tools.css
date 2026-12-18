@@ -1,0 +1,408 @@
+/* 内页来自工作台的同一张挂纸。仅调整纸内控件，保留独立画布、侧栏速记和原生编辑页。 */
+.helm-view .cl-app.helm-desk-page:is([data-helm-page="canvas"], [data-helm-page="notes"], [data-helm-page="journal"], [data-helm-page="editor"]) > .cl-main > .cl-scroll {
+  --sheet-inset: clamp(16px, 4cqw, 44px);
+  --sheet-top: clamp(26px, 4cqw, 40px);
+  --sheet-rule: 1px solid var(--helm-line);
+  --sheet-shade: color-mix(in srgb, var(--helm-wash) 43%, transparent);
+  --sheet-shadow: 0 1px 2px rgb(40 32 15 / 7%), 0 5px 12px -6px rgb(40 32 15 / 22%);
+  min-width: 0;
+  padding: 0;
+  color: var(--helm-ink);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+
+  & :is(.nvg-titlewrap h1, .cl-notes-title, .helm-private-identity h1, .helm-private-locked h1) {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    color: var(--helm-ink);
+    font-size: clamp(21px, 3cqw, 26px);
+    font-weight: 620;
+    line-height: 1.35;
+    letter-spacing: 0.015em;
+    overflow-wrap: anywhere;
+  }
+  & :is(.nvg-titlewrap h1, .cl-notes-title, .helm-private-identity h1)::before {
+    content: "";
+    flex: none;
+    width: 21px;
+    height: 21px;
+    mask: var(--sheet-symbol) center / contain no-repeat;
+    background: var(--helm-accent);
+  }
+  & :is(.nvg-search, .cl-notes-search, .helm-private-password) {
+    min-width: 0;
+    height: 32px;
+    background: var(--sheet-shade);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    box-shadow: none;
+    color: var(--helm-ink);
+  }
+  & :is(.nvg-search, .cl-notes-search, .helm-private-password, .qm-composer):focus-within {
+    border-color: var(--helm-accent);
+    background-color: var(--helm-paper);
+    box-shadow: 0 0 0 2px var(--helm-accent-soft);
+    outline-color: var(--helm-accent);
+  }
+  & :is(.nvg-row1, .nvg-row2, .nvg-actions, .cl-notes-head, .helm-emb-topbar, .helm-emb-topbar-right, .helm-journal-header, .helm-journal-masthead, .helm-journal-modebar, .helm-journal-wtb-right, .helm-journal-paper-foot) {
+    flex-wrap: wrap;
+  }
+  & :is(.nvg-seg, .cl-notes-viewseg, .helm-emb-seg, .helm-journal-seg) {
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+  & :is(.nvg-seg button, .cl-notes-viewbtn, .helm-emb-seg-btn, .helm-journal-seg-btn) {
+    border-radius: 5px !important;
+    color: var(--helm-muted);
+    box-shadow: none !important;
+  }
+  & :is(.nvg-seg button.is-on, .cl-notes-viewbtn.is-active, .helm-emb-seg-btn.is-active, .helm-journal-seg-btn.is-active) {
+    background: var(--helm-wash) !important;
+    color: var(--helm-accent) !important;
+  }
+}
+
+/* 画布集：封面留相纸边，保留各自的底图、标签和选中描边。 */
+.helm-view .cl-app.helm-desk-page[data-helm-page="canvas"] .cl-scroll-canvas .cl-root {
+  --sheet-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h11v8H5zM10 16v4h11v-8h-2M2 8v10h4'/%3E%3C/svg%3E");
+  background: transparent;
+  & :is(.nvg-frame, .nvg-top) {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & .nvg-top { padding: var(--sheet-top) var(--sheet-inset) 0; }
+  & .nvg-scroll { padding: 6px var(--sheet-inset) 22px; }
+  & .nvg-head { gap: 8px; }
+  & .nvg-count { transform: none; background: transparent; color: var(--helm-muted); padding: 0; }
+  & .nvg-row2 { border-bottom: var(--sheet-rule); }
+  & .nvg-search { width: clamp(145px, 27cqw, 282px); }
+  & .nvg-search-input { width: 0; }
+  & :is(.nvg-primary, .nvg-iconbtn) { height: 32px; border-radius: 6px; }
+  & .nvg-new { border-radius: 6px 0 0 6px; }
+  & .nvg-caret { border-radius: 0 6px 6px 0; }
+  & .nvg-iconbtn { flex-basis: 30px; border: 0; }
+  & .nvg-grid { grid-template-columns: repeat(auto-fill, minmax(min(184px, 100%), 1fr)); gap: 18px; }
+  & .nvg-card { padding: 6px 6px 0; border-radius: 3px; }
+  & .nvg-card:not(.is-selected) { box-shadow: var(--sheet-shadow); }
+  & .nvg-card:not(.is-selected):hover { border-color: var(--helm-accent); }
+  & .nvg-thumb { border-radius: 1px; }
+  & .vw-empty-art {
+    border-radius: 2px;
+    width: 86px;
+    height: 66px;
+    transform: rotate(-4deg);
+    box-shadow: var(--sheet-shadow);
+    color: var(--helm-accent);
+    background: var(--helm-paper);
+    border: var(--sheet-rule);
+  }
+  & .vw-empty-art::before {
+    content: "";
+    position: absolute;
+    inset: -6px 23% auto;
+    height: 13px;
+    transform: rotate(8deg);
+    background: color-mix(in srgb, var(--helm-gold) 24%, transparent);
+  }
+}
+
+/* 灵感库：输入区和网格使用便笺，列表模式只留日期和横线。 */
+.helm-view .cl-app.helm-desk-page[data-helm-page="notes"] > .cl-main > .cl-scroll.cl-notes-panel {
+  --sheet-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17c0-4-4-4.5-4-9a7 7 0 0 1 14 0c0 4.5-4 5-4 9ZM9 20h6m-4 2h2m-1-7v-4'/%3E%3C/svg%3E");
+  padding: var(--sheet-top) var(--sheet-inset) 0;
+  & :is(.cl-notes-head, .cl-notes-body) { max-width: 1100px; }
+  & .cl-notes-head { gap: 10px 18px; margin-bottom: 18px; }
+  & .cl-notes-actions { flex-basis: 290px; }
+  & .cl-notes-search { width: min(285px, 60%); }
+  & .qm-composer {
+    padding: 12px 14px 9px;
+    border-radius: 3px;
+    background: var(--sheet-shade);
+    border-color: var(--helm-line);
+    box-shadow: none;
+  }
+  & .qm-input { font-size: 14px; line-height: 1.7; }
+  & .qm-composer-foot { border-top: var(--sheet-rule); padding-top: 7px; }
+  & .qm-save { border-radius: 6px; }
+  & .cl-notes-viewbar { border-bottom: var(--sheet-rule); padding-block: 5px 10px; }
+  & .cl-notes-listwrap > .qm-list { padding: 9px 3px 20px; }
+  & .cl-notes-grid { gap: 13px; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); }
+  & .cl-notes-grid > .qm-card { border-radius: 3px; }
+  & .cl-notes-grid > .qm-card:not(.is-picked) {
+    box-shadow: var(--sheet-shadow);
+    background-image: linear-gradient(158deg, var(--sheet-shade), transparent 75%);
+  }
+  & .qm-list:not(.cl-notes-grid) > .qm-card:not(.is-picked, .is-editing) {
+    border-radius: 0;
+    border-bottom: var(--sheet-rule);
+    margin: 0;
+    padding-block: 13px;
+    background: transparent;
+    box-shadow: none;
+    &:hover { background: var(--sheet-shade); }
+  }
+  & .qm-day { color: var(--helm-gold); background: var(--helm-paper); }
+}
+
+/* 私密日记：锁屏可滚动，保留目录位置和明文存储提示。 */
+.helm-view .cl-app.helm-desk-page[data-helm-page="journal"] .helm-private-host {
+  --sheet-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6C9 4 5 4 2 5v14c3-1.1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14'/%3E%3C/svg%3E");
+  &:has(> .helm-private-locked) { overflow-y: auto; }
+  & .helm-private-locked {
+    width: min(452px, 100% - 2 * var(--sheet-inset));
+    flex: none;
+    padding: var(--sheet-top) 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  & .helm-private-locked h1 { justify-content: center; }
+  & .helm-private-lock-icon { text-align: center; font-size: 18px; color: var(--helm-gold); }
+  & .helm-private-locked p { font-size: 13px; margin: 12px 0; }
+  & :is(.helm-private-lock-note, .helm-folder-locked-policy) {
+    border: 0;
+    border-radius: 0;
+    border-left: 2px solid var(--helm-gold);
+    background: var(--sheet-shade);
+    padding: 8px 12px;
+    line-height: 1.7;
+  }
+  & .helm-folder-locked-folder {
+    border: 0;
+    border-bottom: var(--sheet-rule);
+    border-radius: 0;
+    padding: 7px 0;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+  & .helm-private-password { height: 38px; padding-inline: 12px; }
+  & .helm-private-locked-actions .mod-cta { width: 100%; height: 37px; border-radius: 6px; }
+  & .helm-private-status:empty { min-height: 0; }
+  & .helm-journal-header {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    padding: clamp(19px, 3cqw, 32px) var(--sheet-inset) 6px;
+  }
+  & .helm-private-eyebrow { display: none; }
+  & .helm-private-identity { flex-basis: 160px; }
+  & .helm-private-header-actions button:not(.mod-cta, :hover) {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: var(--helm-accent) !important;
+  }
+  & .helm-journal-statusbar { padding: 0 var(--sheet-inset) 7px; }
+  & .helm-journal-masthead { padding-bottom: 8px; gap: 6px; }
+  & .helm-journal-metastrip { padding-block: 6px; gap: 4px 10px; }
+  & .helm-journal-metagroup { gap: 2px; }
+  & .helm-journal-metagroup button.helm-journal-chip { padding-inline: 4px !important; }
+  & .helm-journal-wtoolbar { padding-block: 4px; }
+  & .helm-journal-canvas { container: journal-paper / inline-size; }
+  & .helm-journal-app:not(.is-zen-mode) .helm-journal-body {
+    grid-template-columns: minmax(0, 1fr) clamp(248px, 27cqw, 306px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  & .helm-journal-app.is-zen-mode .helm-journal-body { grid-template-rows: minmax(0, 1fr); }
+  & .helm-journal-rail { overflow-y: auto; }
+  & .helm-jtimeline { min-height: 230px; }
+  & .helm-jtl-top { flex-wrap: wrap; }
+  & .helm-jcal-cell { height: clamp(28px, 3cqw, 36px); }
+  & .helm-jstat { border: 0; background: transparent; }
+  & .helm-jtl-item:not(.is-active) .helm-jtl-card {
+    border: 0;
+    background: transparent;
+    border-bottom: var(--sheet-rule);
+    border-radius: 0;
+    padding-inline: 4px;
+  }
+  & .helm-journal-daynum { color: var(--helm-accent); font-family: Georgia, serif; }
+}
+
+/* 时间轴中的打开与删除是两个独立按钮，触摸和键盘操作也能找到删除入口。 */
+.helm-view .cl-app.helm-desk-page[data-helm-page="journal"] .helm-journal-app {
+  --journal-danger: color-mix(in srgb, var(--text-error, #bc4135) 75%, var(--helm-ink));
+
+  & .helm-jtl-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  & .helm-jtl-item { min-width: 0; margin-bottom: 0; }
+  & .helm-jtl-mood { overflow-wrap: anywhere; }
+  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    gap: 5px;
+    height: 29px;
+    padding-inline: 8px;
+    color: var(--journal-danger) !important;
+    background: transparent !important;
+    border: var(--sheet-rule);
+    border-radius: 5px;
+    box-shadow: none;
+    font-size: 12px;
+    cursor: pointer;
+    & svg { width: 14px; height: 14px; }
+  }
+  & .helm-journal-delete-entry {
+    width: 28px;
+    padding: 0;
+    margin-top: 2px;
+    border: 0;
+    color: var(--helm-muted) !important;
+  }
+  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry):enabled:is(:hover, :focus-visible) {
+    color: var(--journal-danger) !important;
+    border-color: currentColor !important;
+    background: color-mix(in srgb, currentColor 9%, transparent) !important;
+  }
+  & .helm-journal-delete-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(400px, 100vw - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: clamp(16px, 4vw, 24px);
+    border: var(--sheet-rule);
+    border-radius: 9px;
+    background: var(--helm-paper);
+    color: var(--helm-ink);
+    box-shadow: 0 18px 52px rgb(20 16 10 / 25%);
+    &::backdrop { background: rgb(32 27 21 / 36%); backdrop-filter: blur(4px); }
+    & h3 { font-size: 17px; font-weight: 620; margin: 0; }
+    & p { font-size: 13px; line-height: 1.65; margin: 12px 0; color: var(--helm-muted); }
+    & .helm-journal-delete-file {
+      padding: 8px 11px;
+      background: var(--sheet-shade);
+      border-radius: 4px;
+      color: var(--helm-ink);
+      overflow-wrap: anywhere;
+    }
+  }
+  & .helm-journal-delete-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-top: 20px;
+    & button {
+      min-width: 74px;
+      min-height: 34px;
+      padding-inline: 14px;
+      background: var(--helm-surface);
+      border: var(--sheet-rule);
+      color: var(--helm-ink);
+      border-radius: 6px;
+      box-shadow: none;
+    }
+    & button[data-confirm-delete] {
+      background: color-mix(in srgb, var(--text-error, #bc4135) 72%, #581c17);
+      color: white;
+      border-color: transparent;
+    }
+    & button:enabled:hover { filter: brightness(.93); }
+  }
+  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry, .helm-journal-delete-actions button):focus-visible {
+    outline: 2px solid var(--helm-accent);
+    outline-offset: 2px;
+  }
+  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry, .helm-journal-delete-actions button):disabled {
+    opacity: .55;
+    cursor: default;
+  }
+  @media (pointer: coarse) {
+    & .helm-journal-delete-entry { width: 36px; height: 36px; }
+    & .helm-journal-delete-actions button { min-height: 40px; }
+  }
+}
+
+/* 两个编辑器共用纸面。保持 CodeMirror 的字体尺寸、行高和定位不变。 */
+.helm-view .cl-app.helm-desk-page:is([data-helm-page="editor"], [data-helm-page="journal"]) {
+  & :is(.helm-journal-app, .helm-journal-header, .helm-journal-statusbar, .helm-journal-stage, .helm-journal-canvas,
+      .helm-emb-app, .helm-emb-topbar, .helm-emb-canvas) { background: transparent; }
+  & :is(.helm-emb-toc, .helm-journal-rail) { background: var(--sheet-shade); }
+  & .helm-emb-topbar { padding: 17px var(--sheet-inset) 13px; }
+  & :is(.helm-emb-topbar-right, .helm-journal-modebar, .helm-journal-wtb-right) { max-width: 100%; }
+  & :is(.helm-emb-folder-pill, .helm-journal-folder-pill) {
+    color: var(--helm-gold);
+    background: transparent;
+    border: 0;
+    padding-inline: 0;
+    overflow-wrap: anywhere;
+  }
+  & .helm-emb-toc { max-width: 35%; }
+  & :is(.helm-emb-canvas, .helm-journal-canvas) { padding: clamp(14px, 2cqw, 24px) clamp(14px, 2.6cqw, 35px) 48px; }
+  & .helm-je-host .cm-content:focus {
+    outline: 1px solid var(--helm-accent-soft);
+    outline-offset: 4px;
+  }
+  & .helm-emb-title-input { font-weight: 620 !important; letter-spacing: 0.01em; }
+  & :is(.helm-emb-wtoolbar, .helm-journal-wtoolbar) { border-bottom: 1px dashed var(--helm-line); }
+  & .helm-emb-toc-item.is-active { background: var(--helm-accent-soft); color: var(--helm-accent); }
+}
+
+/* 按实际纸张宽度适配分屏，目录变为可折叠的顶部索引。 */
+@container journal-paper (max-width: 805px) {
+  .helm-view .cl-app.helm-desk-page .helm-journal-wtoolbar > .helm-journal-wtb-btn:has(.helm-journal-btn-ico) {
+    min-width: 26px;
+    justify-content: center;
+    padding-inline: 5px !important;
+    & > span:not(.helm-journal-btn-ico) { display: none; }
+  }
+}
+@container journal-paper (max-width: 495px) {
+  .helm-view .cl-app.helm-desk-page .helm-journal-canvas {
+    & .helm-journal-modebar { gap: 4px; }
+    & .helm-journal-modebar .helm-journal-ghost-btn { padding-inline: 6px !important; }
+    & .helm-journal-metagroup button.helm-journal-chip { padding-inline: 1px !important; }
+  }
+}
+@container helm-sheet (max-width: 700px) {
+  .helm-view .cl-app.helm-desk-page {
+    & .cl-root .nvg-actions { flex: 1 1 100%; }
+    & .cl-root .nvg-search, & .cl-notes-search { flex: 1; }
+    & .cl-root .nvg-kbd { display: none; }
+    & .helm-emb-topbar-left { flex-basis: 100%; }
+    & .helm-private-header-actions { justify-content: start; }
+  }
+  .helm-view .cl-app.helm-desk-page[data-helm-page="journal"] .helm-private-host {
+    & .helm-private-identity { flex-basis: 100%; }
+    & .helm-private-header-actions button { padding-inline: 7px; }
+    & .helm-journal-app:not(.is-zen-mode) { overflow-y: auto; }
+    & .helm-journal-app:not(.is-zen-mode) .helm-journal-body {
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: max(390px, 68vh) max(480px, 64vh);
+    }
+    & .helm-journal-rail { border-left: 0; border-top: var(--sheet-rule); }
+  }
+}
+@container helm-sheet (max-width: 580px) or (700px < width <= 810px) {
+  .helm-view .cl-app.helm-desk-page :is(.helm-emb-body, .helm-journal-stage) {
+    flex-direction: column;
+    & .helm-emb-toc {
+      flex: 0 0 min(84px, 24%);
+      width: 100%;
+      max-width: none;
+      border: 0;
+      border-bottom: var(--sheet-rule);
+      &.is-collapsed { height: 0; border: 0; }
+      & .helm-emb-toc-resizer { display: none; }
+    }
+  }
+}

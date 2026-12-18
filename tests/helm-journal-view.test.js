@@ -130,3 +130,109 @@ test("slow Vault reads cannot rewind a new edit or repopulate a locked journal",
   assert.equal(view.contentCache.size, 0);
   view.activeEditor.destroy();
 });
+
+function trashFixture() {
+  const { view, file } = journal();
+  const other = { path: "Demo/2026-12-17-2.md", extension: "md" };
+  const first = { file, path: file.path, dateKey: "2026-12-17" };
+  const second = { file: other, path: other.path, dateKey: first.dateKey };
+  const dialog = { isConnected: true };
+  const files = new Map([[file.path, file], [other.path, other]]);
+  const calls = [];
+  const leaves = [];
+  const vault = view.app.vault;
+  view.entries = [first, second];
+  view.contentCache.set(other.path, "第二篇");
+  view.selectedDateKey = first.dateKey;
+  view.deleteDialog = dialog;
+  view.app.workspace = { iterateAllLeaves: (visit) => leaves.forEach(visit) };
+  vault.getAbstractFileByPath = (path) => files.get(path);
+  vault.read = async (current) => current === file ? template : "第二篇";
+  vault.trash = async (current, system) => {
+    calls.push([current.path, system]);
+    files.delete(current.path);
+  };
+  vault.delete = () => assert.fail("never permanently delete a diary");
+  return { view, vault, first, second, dialog, calls, files, leaves };
+}
+
+test("deleting an inactive diary preserves the editor and trashes only its own Markdown file", async () => {
+  const { view, first, second, dialog, calls } = trashFixture();
+  const editor = view.activeEditor = textarea();
+  await view.trashDiary(second, "第二篇", dialog);
+  assert.deepEqual(calls, [[second.path, false]]);
+  assert.deepEqual(view.entries, [first]);
+  assert.equal(view.activePath, first.path);
+  assert.equal(view.activeEditor, editor);
+  assert(!view.contentCache.has(second.path));
+  editor.destroy();
+});
+
+test("deleting the open diary selects the other entry on the same day and then the empty state", async () => {
+  const { view, first, second, dialog, calls } = trashFixture();
+  let renders = 0;
+  view.renderUnlocked = () => { renders++; };
+  await view.trashDiary(first, template, dialog);
+  assert.equal(view.activePath, second.path);
+  assert.equal(view.selectedDateKey, second.dateKey);
+  await view.trashDiary(second, "第二篇", dialog);
+  assert.deepEqual(calls, [[first.path, false], [second.path, false]]);
+  assert.equal(view.entries.length, 0);
+  assert.equal(view.activePath, "");
+  assert.equal(view.selectedDateKey, "");
+  assert.equal(renders, 2);
+});
+
+test("diary removal waits for a save already underway and rechecks the target afterwards", async () => {
+  const { view, vault, second, dialog, calls, files } = trashFixture();
+  let finish;
+  view.saving = new Promise((resolve) => { finish = resolve; });
+  const pending = view.trashDiary(second, "第二篇", dialog);
+  await assert.rejects(view.trashDiary(second, "第二篇", dialog));
+  assert.deepEqual(calls, []);
+  files.set(second.path, { ...second.file });
+  finish(true);
+  await assert.rejects(pending);
+  assert.deepEqual(calls, []);
+  assert.equal(view.deletingPath, "");
+  assert.equal(view.entries.length, 2);
+  assert.equal(await vault.read(second.file), "第二篇");
+});
+
+test("diary deletion blocks stale confirmations, unsafe paths, unsaved edits and locked views", async () => {
+  for (const change of [
+    ({ view }) => { view.unlocked = false; },
+    ({ view }) => { view.mounted = false; },
+    ({ view }) => { view.deleteDialog = null; },
+    ({ view }) => { view.plugin.settings.secureJournalFolder = "Other"; },
+    ({ view }) => { view.saving = Promise.resolve(false); },
+    ({ view }) => { view.activeEditor = { isComposing: () => true }; },
+    ({ first }) => { first.file.extension = "png"; },
+    ({ first }) => { first.file.path = "Outside/2026-12-17.md"; },
+    ({ vault }) => { vault.read = async () => "外部已改写"; },
+    ({ leaves, first }) => { leaves.push({ view: { file: first.file, editor: { getValue: () => "尚未保存" } } }); },
+    ({ leaves, first }) => {
+      leaves.push({ view: { journal: { folderView: { unlocked: true, activePath: first.path } } } });
+    }
+  ]) {
+    const fixture = trashFixture();
+    change(fixture);
+    const { view, first, dialog, calls } = fixture;
+    await assert.rejects(view.trashDiary(first, template, dialog));
+    assert.deepEqual(calls, []);
+    assert.equal(view.contentCache.get(first.path), template);
+    assert.equal(view.entries.length, 2);
+  }
+});
+
+test("failed or unavailable trash never falls back to deletion or drops the cached draft", async () => {
+  for (const trash of [undefined, async () => { throw Error("read only"); }]) {
+    const { view, first, vault, dialog } = trashFixture();
+    vault.trash = trash;
+    await assert.rejects(view.trashDiary(first, template, dialog));
+    assert.equal(view.deletingPath, "");
+    assert.equal(view.activePath, first.path);
+    assert.equal(view.contentCache.get(first.path), template);
+    assert.equal(view.entries.length, 2);
+  }
+});

@@ -749,7 +749,7 @@ var HelmGalleryPanel2 = class {
     title.textContent = searching ? "\u6CA1\u6709\u5339\u914D\u7684\u753B\u5E03" : "\u8FD8\u6CA1\u6709\u753B\u5E03";
     const hint = document.createElement("p");
     hint.className = "vw-empty-hint";
-    hint.textContent = searching ? "\u6362\u4E2A\u5173\u952E\u8BCD\u8BD5\u8BD5\uFF0C\u641C\u7D22\u8303\u56F4\u5305\u62EC\u753B\u5E03\u540D\u79F0\u548C\u753B\u5E03\u4E0A\u7684\u6587\u5B57\u3002" : "\u65B0\u5EFA\u7684\u753B\u5E03\u4F1A\u5B58\u8FDB\u300C\u753B\u5E03\u300D\u6587\u4EF6\u5939\uFF0C\u548C\u6587\u4EF6\u6811\u5B8C\u5168\u540C\u6B65\u3002";
+    hint.textContent = searching ? "换个关键词试试，搜索范围包括画布名称和画布上的文字。" : "新画布将保存在仓库的「" + boardRootFolder(this.helm.helmFolder) + "」文件夹中。";
     const button = document.createElement("button");
     button.className = "vw-primary is-large";
     if (searching) {

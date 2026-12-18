@@ -737,12 +737,12 @@ var ModuleEditorModal = class extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass("cl-modaleditor");
-    contentEl.createEl("h2", { text: this.module ? "\u7F16\u8F91\u6A21\u5757" : "\u65B0\u5EFA\u6A21\u5757" });
+    contentEl.createEl("h2", { text: this.module ? "编辑文件夹" : "新建文件夹" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
       text: this.module
         ? "模块就是文件夹：名字改了文件夹跟着改，模块内容始终是那个文件夹里的文件。"
-        : "模块就是文件夹：保存时会在库根目录建一个同名文件夹，就像在文件树里新建文件夹一样。"
+        : "保存后会在仓库根目录创建同名文件夹，并显示在书架上。"
     });
     let name = this.module ? this.module.name || "" : this.initialName;
     new Setting(contentEl).setName("\u540D\u79F0").setDesc(
@@ -919,7 +919,7 @@ var RenameModuleModal = class extends Modal {
     contentEl.createEl("h2", { text: "\u91CD\u547D\u540D\u6A21\u5757" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: "\u4F1A\u540C\u6B65\u91CD\u547D\u540D\u6587\u4EF6\u6811\u4E2D\u7684\u6587\u4EF6\u5939\uFF0C\u6A21\u5757\u91CC\u7684\u7B14\u8BB0\u548C\u5B50\u6A21\u5757\u4F1A\u4E00\u8D77\u6539\u540D\u3002"
+      text: "这将同步重命名仓库中的文件夹，文件夹内的笔记和子目录会一起移动。"
     });
     let value = this.name;
     let inputEl = null;
@@ -1025,7 +1025,7 @@ var FolderPickerModal = class extends Modal {
     });
     form.createDiv({
       cls: "cl-modal-hint",
-      text: "\u652F\u6301\u591A\u7EA7\u8DEF\u5F84\uFF0C\u521B\u5EFA\u540E\u4F1A\u7ACB\u5373\u51FA\u73B0\u5728 Obsidian \u6587\u4EF6\u6811\u91CC\u3002"
+      text: "支持多级路径，新建的文件夹会同步显示在书架和仓库中。"
     });
     const formFoot = form.createDiv({ cls: "cl-modalfoot" });
     const backBtn = formFoot.createEl("button", { cls: "cl-btn", text: "\u8FD4\u56DE" });
@@ -1096,7 +1096,7 @@ var ModulePickerModal = class extends Modal {
     contentEl.createEl("h2", { text: "\u5F52\u5165\u6A21\u5757" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: "\u6309\u6587\u4EF6\u6811\u5C42\u7EA7\u5C55\u793A\uFF0C\u70B9\u4EFB\u610F\u4E00\u7EA7\u6A21\u5757\u5373\u53EF\u5F52\u5165\u3002\u9009\u4E2D\u7684\u6587\u4EF6\u4F1A\u79FB\u52A8\u5230\u8BE5\u6A21\u5757\u7684\u4FDD\u5B58\u6587\u4EF6\u5939\uFF0C\u5E76\u8BB0\u5F55\u5F52\u5C5E\uFF1B\u7B14\u8BB0\u540C\u65F6\u5199\u5165 module \u5B57\u6BB5\u3002"
+      text: "选择书架上的文件夹。选中的文件会移动到该目录，笔记还会写入 module 属性。"
     });
     this.listEl = contentEl.createDiv({ cls: "cl-picklist cl-modtree cl-modpick" });
     const expandAll = (mod) => {
@@ -1109,7 +1109,7 @@ var ModulePickerModal = class extends Modal {
     roots.forEach(expandAll);
     this.renderList();
     const foot = contentEl.createDiv({ cls: "cl-modalfoot" });
-    const create = foot.createEl("button", { cls: "cl-btn", text: "\u65B0\u5EFA\u6A21\u5757\u2026" });
+    const create = foot.createEl("button", { cls: "cl-btn", text: "新建文件夹…" });
     create.onclick = () => {
       this.close();
       if (this.options.onCreate) this.options.onCreate();
@@ -1123,7 +1123,7 @@ var ModulePickerModal = class extends Modal {
     list.empty();
     const roots = this.options.getRootModules ? this.options.getRootModules() : [];
     if (!roots.length) {
-      list.createDiv({ cls: "cl-modal-hint", text: "\u8FD8\u6CA1\u6709\u6A21\u5757\uFF0C\u70B9\u4E0B\u9762\u7684\u300C\u65B0\u5EFA\u6A21\u5757\u2026\u300D\u3002" });
+      list.createDiv({ cls: "cl-modal-hint", text: "书架还空着，点下方的「新建文件夹…」。" });
       return;
     }
     const all = this.options.getAllModules ? this.options.getAllModules() : roots;
@@ -1177,15 +1177,15 @@ var ModuleManagerModal = class extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass("cl-modaleditor");
-    contentEl.createEl("h2", { text: "\u7BA1\u7406\u6A21\u5757" });
+    contentEl.createEl("h2", { text: "管理书架" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: "\u6309\u6587\u4EF6\u6811\u5C42\u7EA7\u5C55\u793A\u3002\u5220\u9664\u6A21\u5757\u548C Obsidian \u5220\u9664\u6587\u4EF6\u5939\u4E00\u81F4\uFF1A\u6574\u4E2A\u6587\u4EF6\u5939\u8FDE\u540C\u6587\u4EF6\u548C\u5B50\u6587\u4EF6\u5939\uFF08\u542B\u5B50\u6A21\u5757\uFF09\u4E00\u8D77\u6309\u300C\u5220\u9664\u6587\u4EF6\u300D\u8BBE\u7F6E\u5904\u7406\u3002"
+      text: "删除书架上的文件夹时，Obsidian 会按「删除文件」设置处理整个文件夹，包括其中的所有文件和子目录。"
     });
     this.listEl = contentEl.createDiv({ cls: "cl-picklist cl-modtree" });
     this.renderList();
     const foot = contentEl.createDiv({ cls: "cl-modalfoot" });
-    const create = foot.createEl("button", { cls: "cl-btn cl-btn-accent", text: "\u65B0\u5EFA\u6A21\u5757" });
+    const create = foot.createEl("button", { cls: "cl-btn cl-btn-accent", text: "新建文件夹" });
     create.onclick = () => {
       this.close();
       if (this.options.onCreate) this.options.onCreate();
@@ -1199,7 +1199,7 @@ var ModuleManagerModal = class extends Modal {
     list.empty();
     const roots = this.options.getRootModules ? this.options.getRootModules() : [];
     if (!roots.length) {
-      list.createDiv({ cls: "cl-modal-hint", text: "\u8FD8\u6CA1\u6709\u6A21\u5757\uFF0C\u70B9\u4E0B\u9762\u7684\u300C\u65B0\u5EFA\u6A21\u5757\u300D\u3002" });
+      list.createDiv({ cls: "cl-modal-hint", text: "书架还空着，点下方的「新建文件夹」。" });
       return;
     }
     const all = this.options.getAllModules ? this.options.getAllModules() : roots;
@@ -2093,21 +2093,19 @@ var HelmView = class extends ItemView {
     this._ro.observe(this.containerEl);
   }
   applyLayout() {
-    if (this.sunDesk) return;
+    if (!this.sunDesk?.page) return;
     const app = this.appEl;
     if (!app) return;
     let w = 0;
     try {
-      w = this.containerEl.clientWidth || 0;
+      w = app.clientWidth || this.containerEl.clientWidth || 0;
     } catch (e) {
       w = 0;
     }
     if (w < 40) return;
     app.classList.toggle("is-compact", w < 1120);
     app.classList.toggle("is-mini", w < 940);
-    app.classList.toggle("is-nav-collapsed", !!this.navCollapsed);
-    app.classList.toggle("is-tl-narrow-hidden", w < 980);
-    if (this.timeline) this.timeline.applyVisibility(app);
+
     const pad = Math.max(12, Math.min(28, Math.round(w * 0.026)));
     app.style.setProperty("--cl-pad", pad + "px");
     this.fitHomeNotes(app);
@@ -2548,8 +2546,11 @@ var HelmView = class extends ItemView {
     if (this.active === "canvas") this.destroyGallery();
     if (this.active === "notes") this.destroyNotes();
     if (this.active === "journal" && this.journal) this.journal.destroy();
+    const ownerMod = this.moduleForFile(file);
+    if (ownerMod) {
+      for (const node of this.modulePath(ownerMod)) this._navExpanded.add(moduleIdOf(node));
+    }
     if (["canvas", "notes", "journal"].includes(this.active)) {
-      const ownerMod = typeof this.moduleForFile === "function" ? this.moduleForFile(file) : null;
       this.active = ownerMod ? moduleIdOf(ownerMod) : "home";
     }
     this._embeddedNotePath = file.path;
@@ -2705,8 +2706,8 @@ var HelmView = class extends ItemView {
       })
     );
     menu.addItem(
-      (item) => item.setTitle("\u65B0\u5EFA\u6A21\u5757\u2026").setIcon("folder-plus").onClick(() => {
-        this.promptSubmodule(mod, "\u65B0\u5EFA\u6A21\u5757");
+      (item) => item.setTitle("新建文件夹…").setIcon("folder-plus").onClick(() => {
+        this.promptSubmodule(mod, "新建文件夹");
       })
     );
     menu.addItem(
@@ -3204,6 +3205,7 @@ var HelmView = class extends ItemView {
   }
   clearDropHighlights() {
     this.containerEl.querySelectorAll(".is-drop-target").forEach((el) => el.removeClass("is-drop-target"));
+    this.sunDesk?.shadow.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
   }
   bindDropTarget(el, mode, mod) {
     el.addEventListener("dragover", (evt) => {
@@ -3304,11 +3306,8 @@ var HelmView = class extends ItemView {
       new Notice("\u8BF7\u624B\u52A8\u6253\u5F00\u8BBE\u7F6E \u2192 Helm");
     }
   }
-  setNavCollapsed(on) {
-    this.navCollapsed = !!on;
-    this.plugin.settings.navCollapsed = this.navCollapsed;
-    if (this.plugin.persistSettings) this.plugin.persistSettings();
-    this.applyLayout();
+  openWorkspaceSearch() {
+    openGlobalSearch(this);
   }
   refresh() {
     if (!this.containerEl) return;
@@ -3322,15 +3321,14 @@ var HelmView = class extends ItemView {
     }
     this._needsRefresh = false;
     this._ownership = null;
-    if (this._treeDirty && !this.sunDesk && (this._embeddedNotePath || ["canvas", "notes", "journal"].includes(this.active))) {
-      this.refreshNav();
-    }
-    if (this.sunDesk) {
+    if (!this.sunDesk) return;
+    if (!this.sunDesk.page) {
       this._mdFiles = this.app.vault.getMarkdownFiles();
       this._contentFiles = this._mdFiles.filter(isContentFile);
       this.sunDesk.refresh();
-      return;
-    }
+    } else if (this._treeDirty) this.refreshNav();
+    if (this.activityHost) void this.timeline.refreshContent();
+    if (!this.sunDesk.page) return;
     if (this.active === "canvas" && this.gallery) {
       this.gallery.refresh();
       this.syncBoardNavCount();
@@ -3338,43 +3336,30 @@ var HelmView = class extends ItemView {
     }
     if (this.active === "notes" && this.notes) {
       this.notes.refresh();
-      if (this.timeline) void this.timeline.refreshContent();
       return;
     }
     // The journal watches its own files. Remounting here after an autosave
     // destroys CodeMirror's selection and interrupts an active IME composition.
     if (this.active === "journal" && this.journal) return;
+    if (this.sunDesk.dialog.open || this.sunDesk.closeGallery) return;
+    const focused = this.contentEl.ownerDocument.activeElement;
+    if (this.sheet?.contains(focused) && focused.matches("input,textarea,select,[contenteditable=true]")) return;
     if (this._embeddedNotePath && this.embeddedMd) {
       this.syncBoardNavCount();
       return;
     }
     /* 首页重绘会把待办输入框整个换掉：先记下光标是不是还在这只输入框里，
      * 重建后接着聚焦，否则每存一条就得重新点一次。 */
-    const focused = document.activeElement;
     this._todoHadFocus = !!(focused && focused.classList && focused.classList.contains("cl-hm-todoaddinput"));
     this.render();
   }
-  /* 只重建左侧导航：文件树里增删、重命名文件夹后模块列表变了，
-   * 但不该整页重绘（画布、卡片面板重绘会丢当前状态），所以只换掉 .cl-nav 这棵。 */
   refreshNav() {
-    if (this.sunDesk) return this.sunDesk.nav();
-    if (!this.appEl) return;
-    const main = this.appEl.querySelector(":scope > .cl-main");
-    const old = this.appEl.querySelector(":scope > .cl-nav");
-    if (!main || !old) return;
-    const scrollTop = old.querySelector(".cl-navlist")?.scrollTop;
-    const tmp = this.appEl.ownerDocument.createElement("div");
-    this.renderNav(tmp);
-    const nav = tmp.firstElementChild;
-    if (!nav) return;
-    this.appEl.insertBefore(nav, main);
-    old.remove();
-    if (scrollTop) nav.querySelector(".cl-navlist").scrollTop = scrollTop;
-    this.applyLayout();
+    this.sunDesk?.nav();
   }
   /** 卡片文件写入后只刷新卡片数据，通知里有文件路径时不再整页 load */
   applyFileCards(path, content) {
-    if (this.sunDesk) return this.sunDesk.refresh();
+    this.sunDesk?.refresh();
+    if (!this.sunDesk?.page) return;
     if (this.active === "notes" && this.notes) {
       this.notes.applyFileCards(path, content);
       return;
@@ -3403,6 +3388,9 @@ var HelmView = class extends ItemView {
     this.refreshModulePage();
   }
   go(id) {
+    if (this.sunDesk?.closeGallery) this.sunDesk.exitPhotos();
+    this.sunDesk?.hidePanels();
+    this.sunDesk?.close();
     if (id === "journal" && this.active === id && this.journal) return;
     if (this._embeddedNotePath) this.destroyEmbeddedNote();
     if (id !== this.active && this._officePreviewPath) this.closeOfficePreview();
@@ -3444,51 +3432,14 @@ var HelmView = class extends ItemView {
     }).length;
   }
   syncBoardNavCount() {
-    if (!this.appEl) return;
-    const item = this.appEl.querySelector('.cl-navitem[data-nav="canvas"]');
-    if (!item) return;
-    const total = this.boardCount();
-    let badge = item.querySelector(".cl-navcount");
-    if (!total) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-    const next = String(total);
-    if (badge.textContent !== next) badge.setText(next);
+    this.sunDesk?.updateBadge("canvas", this.boardCount());
   }
-  // 收件箱徽标：文件增删改名后立刻同步数字。
-  // 不能等整页 render——新建笔记会在新标签页打开，本视图此刻不可见，
-  // refresh() 只会记下 _needsRefresh 就返回，数字要等下次手动重绘才变。
   syncInboxNavCount() {
-    if (!this.appEl) return;
-    const item = this.appEl.querySelector('.cl-navitem[data-nav="inbox"]');
-    if (!item) return;
-    const total = this.inboxFiles().length;
-    let badge = item.querySelector(".cl-navcount");
-    if (!total) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-    const next = String(total);
-    if (badge.textContent !== next) badge.setText(next);
+    this.sunDesk?.updateBadge("inbox", this.inboxFiles().length);
   }
-  // 卡片笔记徽标：卡片页同样只做局部刷新，数字由面板读完全部卡片后推过来。
   syncCardNavCount(total) {
-    if (!this.appEl) return;
-    const item = this.appEl.querySelector('.cl-navitem[data-nav="notes"]');
-    if (!item) return;
-    const n = typeof total === "number" ? total : this._cardCount || 0;
-    this._cardCount = n;
-    let badge = item.querySelector(".cl-navcount");
-    if (!n) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-    const next = String(n);
-    if (badge.textContent !== next) badge.setText(next);
+    if (typeof total === "number") this._cardCount = total;
+    this.sunDesk?.updateBadge("notes", this._cardCount);
   }
   // 卡片页以外（此刻停在画布）没有面板缓存，只能重读一次卡片文件。
   async recountCardNav() {
@@ -3504,24 +3455,6 @@ var HelmView = class extends ItemView {
     const notes = this.plugin.childPlugins?.[NOTES_ID];
     if (notes?.listCardFiles) return notes.listCardFiles().slice().sort((a, b) => b.name.localeCompare(a.name));
     return this.app.vault.getFiles().filter((f) => f.extension === "md" && f.path.startsWith(CARD_FOLDER + "/")).sort((a, b) => b.stat.mtime - a.stat.mtime);
-  }
-  // 卡片总数只有读文件才知道，导航先渲染，数字到了再补进徽标。
-  fillCardCount(item) {
-    const helm = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID] || this.app.plugins.plugins && this.app.plugins.plugins[LEGACY.notesId];
-    if (!helm || typeof helm.readAllCards !== "function") return;
-    helm.readAllCards().then((cards) => {
-      const total = Array.isArray(cards) ? cards.length : 0;
-      this._cardCount = total;
-      if (!item.isConnected) return;
-      let badge = item.querySelector(".cl-navcount");
-      if (!total) {
-        if (badge) badge.remove();
-        return;
-      }
-      if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-      badge.setText(String(total));
-    }).catch(() => {
-    });
   }
   parseCards(text, file) {
     const lines = text.split(/\r?\n/);
@@ -3612,303 +3545,91 @@ var HelmView = class extends ItemView {
   destroySunDesk() {
     if (this.sunDesk) this.sunDesk.destroy();
     this.sunDesk = null;
+    this.activityHost = null;
+    this.sheet = null;
   }
   render() {
-    this.destroySunDesk();
     this._mdFiles = this.app.vault.getMarkdownFiles();
     this._contentFiles = this._mdFiles.filter(isContentFile);
     if (this.active !== "canvas") this.destroyGallery();
     if (this.active !== "notes") this.destroyNotes();
-    this.contentEl.empty();
-    this.contentEl.addClass("cl-content");
-    if (this.active === "home" && !this._embeddedNotePath && !this._officePreviewPath && !this.plugin.settings.classicHome) {
-      if (this.timeline) this.timeline.destroy();
+    const embeddedFile = this._embeddedNotePath ? this.app.vault.getAbstractFileByPath(this._embeddedNotePath) : null;
+    const writing = embeddedFile?.extension?.toLowerCase() === "md" && !["journal", "canvas", "notes"].includes(this.active);
+    if (!writing && this._embeddedNotePath) this.destroyEmbeddedNote();
+    const activeModule = this.moduleById(this.active);
+    if (!activeModule && !["home", "inbox", "canvas", "notes", "journal"].includes(this.active)) this.active = "home";
+    const page = writing ? "editor" : activeModule ? "module" :
+      this.active !== "home" ? this.active : this._officePreviewPath ? "preview" :
+      this.plugin.settings.classicHome ? "classic" : "";
+
+    // Keep the real desk mounted. Slot only the changing page so native editor
+    // selection, Obsidian styles and third-party controls stay in the document.
+    if (!this.sunDesk) {
+      this.contentEl.empty();
+      this.contentEl.addClass("cl-content");
       this.timeline = new HelmTimelinePanel(this.app, this.plugin, this);
       this.appEl = this.contentEl.createDiv({ cls: "helm-desk-host" });
       this.sunDesk = new SunDesk(this);
-      this.sunDesk.mount(this.appEl);
-      return;
+      this.sunDesk.mount(this.appEl, page);
+      void this.recountCardNav();
+    } else {
+      this.sheet?.remove();
+      this.sheet = null;
+      this.appEl = this.sunDesk.host;
+      this.sunDesk.showPage(page);
     }
-    const root = this.contentEl.createDiv({ cls: "cl-app" });
-    const themeId = this.plugin.currentTheme();
-    this.containerEl.dataset.helmTheme = themeId;
-    root.dataset.helmTheme = themeId;
-    this.appEl = root;
-    this.renderNav(root);
+    if (!page) return;
+    const root = this.sunDesk.host.createDiv({ cls: "cl-app helm-desk-page", attr: { slot: "page" } });
+    root.dataset.helmPage = page;
+    root.dataset.helmTheme = this.plugin.currentTheme();
+    this.sheet = this.appEl = root;
     const main = root.createDiv({ cls: "cl-main" });
-    const restore = main.createDiv({ cls: "cl-navrestore" });
-    restore.setAttribute("aria-label", "\u5C55\u5F00 Helm \u4FA7\u680F");
-    setIcon(restore, "chevrons-right");
-    restore.onclick = () => this.setNavCollapsed(false);
     const scroll = main.createDiv({ cls: "cl-scroll" });
-    const mountTimelineRail = () => {
-      if (!this.timeline) this.timeline = new HelmTimelinePanel(this.app, this.plugin, this);
-      this.timeline.mount(root, main);
-    };
-    const embeddedFile = this._embeddedNotePath ? this.app.vault.getAbstractFileByPath(this._embeddedNotePath) : null;
-    if (embeddedFile && String(embeddedFile.extension || "").toLowerCase() === "md" && !["journal", "canvas", "notes"].includes(this.active)) {
+    if (writing) {
       if (!this.embeddedMd) this.embeddedMd = new HelmEmbeddedMarkdownView(this.app, this.plugin, this);
       void this.embeddedMd.mount(scroll, embeddedFile, this._embeddedNoteOpts || {});
       this._embeddedNoteOpts = null;
-      mountTimelineRail();
       this.applyLayout();
       return;
-    } else if (this._embeddedNotePath) {
-      this.destroyEmbeddedNote();
     }
-    const activeModule = this.moduleById(this.active);
     if (this.active !== "journal" && !activeModule) this.renderOfficePreviewSlot(scroll);
-    if (this.active === "inbox") {
-      this.renderInbox(scroll);
-    } else if (this.active === "canvas") {
-      this.renderCanvas(scroll);
-    } else if (this.active === "notes") {
-      this.renderNotes(scroll);
-    } else if (this.active === "journal") {
-      this.renderJournal(scroll);
-    } else if (this.active === "home") {
-      this.renderHome(scroll);
-    } else {
-      if (activeModule) this.renderModule(scroll, activeModule);
-      else this.renderHome(scroll);
-    }
-    mountTimelineRail();
+    if (this.active === "inbox") this.renderInbox(scroll);
+    else if (this.active === "canvas") this.renderCanvas(scroll);
+    else if (this.active === "notes") this.renderNotes(scroll);
+    else if (this.active === "journal") this.renderJournal(scroll);
+    else if (activeModule) this.renderModule(scroll, activeModule);
+    else if (page === "classic") this.renderHome(scroll);
     this.applyLayout();
   }
   renderNav(root) {
-    this._treeDirty = false;
-    const nav = root.createDiv({ cls: "cl-nav" });
-    const brand = nav.createDiv({ cls: "cl-brand" });
-    brand.createDiv({ cls: "cl-mark", text: "H" });
-    const brandName = this.plugin.settings.workspaceName || "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0";
-    const brandText = brand.createDiv({ cls: "cl-brand-txt" });
-    brandText.createDiv({ cls: "cl-brand-name", text: brandName });
-    brandText.createDiv({
-      cls: "cl-brand-sub",
-      text: brandName === "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0" ? "Helm Workspace" : "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0"
-    });
-    const collapseBtn = brand.createDiv({ cls: "cl-navtoggle" });
-    collapseBtn.setAttribute("aria-label", "\u6536\u8D77 Helm \u4FA7\u680F");
-    setIcon(collapseBtn, "chevrons-left");
-    collapseBtn.onclick = () => this.setNavCollapsed(true);
-    const navSearch = nav.createDiv({
-      cls: "cl-navsearch",
-      attr: { role: "button", tabindex: "0", "aria-label": "搜索工作台" }
-    });
-    setIcon(navSearch.createSpan({ cls: "cl-navsearch-ico" }), "search");
-    navSearch.createSpan({ cls: "cl-navsearch-ph", text: "搜索工作台…" });
-    navSearch.createEl("kbd", { cls: "cl-navsearch-kbd", text: "⌘K" });
-    navSearch.onclick = () => openGlobalSearch(this);
-    navSearch.onkeydown = (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+    // The same folder controls support context menus and dropping notes on
+    // the shelf in both the home and the working pages.
+    const inbox = root.querySelector('[data-action="inbox"]');
+    if (inbox) this.bindDropTarget(inbox, "root");
+    for (const label of root.querySelectorAll('[data-action="openFolder"]')) {
+      const mod = this.moduleForFolder(label.dataset.id);
+      if (!mod) continue;
+      const row = label.closest(".treeRow");
+      this.bindDropTarget(row, "module", mod);
+      row.oncontextmenu = (event) => {
         event.preventDefault();
-        openGlobalSearch(this);
-      }
-    };
-    const navList = nav.createDiv({ cls: "cl-navlist" });
-    const group = (caption) => {
-      const g = navList.createDiv({ cls: "cl-navgroup" });
-      g.createDiv({ cls: "cl-navcap", text: caption });
-      return g;
-    };
-    const addItem = (parent, { label, icon, tile, color, active, count, navKey, onClick, onContextMenu, depth = 0, chevron = false, hasChildren = false, expanded = false, onToggle }) => {
-      const item = parent.createDiv({
-        cls: "cl-navitem" + (active ? " is-active" : "") + (depth > 0 ? " is-sub" : "")
-      });
-      item.setAttribute("aria-label", label);
-      if (navKey) item.setAttribute("data-nav", navKey);
-      if (depth > 0) item.style.paddingLeft = 9 + depth * 14 + "px";
-      if (chevron) {
-        const chev = item.createDiv({ cls: "cl-navchev" + (hasChildren ? "" : " is-blank") });
-        if (hasChildren) {
-          setIcon(chev, expanded ? "chevron-down" : "chevron-right");
-          chev.onclick = (event) => {
-            event.stopPropagation();
-            if (onToggle) onToggle();
-          };
-        }
-      }
-      const iconEl = item.createDiv({
-        cls: "cl-navicon" + (tile ? " cl-navtile " + tile : "")
-      });
-      if (color) iconEl.style.setProperty("--tint", color);
-      setIcon(iconEl, icon);
-      item.createDiv({ cls: "cl-navlabel", text: label });
-      if (count > 0) item.createDiv({ cls: "cl-navcount", text: String(count) });
-      item.onclick = onClick;
-      if (onContextMenu) {
-        item.oncontextmenu = (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onContextMenu(event);
-        };
-      }
-      return item;
-    };
-    const overview = group("OVERVIEW");
-    addItem(overview, {
-      label: "\u9996\u9875",
-      icon: "home",
-      active: this.active === "home",
-      onClick: () => this.go("home")
-    });
-    const inboxItem = addItem(overview, {
-      label: "\u6536\u96C6\u7BB1",
-      icon: "inbox",
-      active: this.active === "inbox",
-      count: this.inboxFiles().length,
-      navKey: "inbox",
-      onClick: () => this.go("inbox")
-    });
-    this.bindDropTarget(inboxItem, "root");
-    const modules = navList.createDiv({ cls: "cl-navgroup" });
-    const capRow = modules.createDiv({ cls: "cl-navcap-row" });
-    capRow.createDiv({ cls: "cl-navcap", text: "文件树" });
-    const capActs = capRow.createDiv({ cls: "cl-navcap-acts" });
-    const addModule = capActs.createDiv({ cls: "cl-navcap-btn" });
-    addModule.setAttribute("aria-label", "\u65B0\u5EFA\u6A21\u5757");
-    setIcon(addModule, "plus");
-    addModule.onclick = () => this.openModuleEditor(null);
-    const manageModule = capActs.createDiv({ cls: "cl-navcap-btn" });
-    manageModule.setAttribute("aria-label", "\u7BA1\u7406\u6A21\u5757");
-    setIcon(manageModule, "more-horizontal");
-    manageModule.onclick = () => this.openModuleManager();
-    const allModules = this.getModules();
-    const roots = this.rootModules();
-    const drawFile = (file, depth) => {
-      const note = file.extension === "md";
-      const item = addItem(modules, {
-        label: note ? file.basename : file.name,
-        icon: note ? "file-text" : "file",
-        active: file.path === this._embeddedNotePath,
-        depth,
-        onClick: () => {
-          if (treeFile(this, file.path) !== file) return this.refreshNav();
-          if (!note) return this.plugin.openNativeFile(file);
-          if (file.path !== this._embeddedNotePath) this.openFile(file);
-        }
-      });
-      item.title = file.path;
-    };
-    const drawModule = (mod, depth) => {
-      const key = moduleIdOf(mod);
-      const children = this.submodulesOf(mod);
-      const files = treeFiles(this, this.moduleTargetFolder(mod));
-      const hasChildren = children.length > 0 || files.length > 0;
-      const expanded = this._navExpanded.has(key);
-      const index = allModules.indexOf(mod);
-      const navItem = addItem(modules, {
-        label: mod.name,
-        icon: mod.icon || (children.length ? "folder" : "file-text"),
-        tile: "cl-tint-" + (index >= 0 ? index % 5 : depth % 5),
-        color: mod.color,
-        active: this.active === key,
-        // 父模块显示「含子模块」的总数（自身本层 + 所有后代），与页头口径一致；
-        // 没有子模块时就是本层数量，与以前行为相同。
-        count: (children.length ? this.moduleTreeNoteFiles(mod).length + this.moduleTreeOfficeFiles(mod).length : this.moduleNoteFiles(mod).length + this.moduleOfficeFiles(mod).length),
-        depth,
-        chevron: true,
-        hasChildren,
-        expanded,
-        onContextMenu: (event) => this.showModuleMenu(mod, event),
-        onToggle: () => {
-          if (expanded) this._navExpanded.delete(key);
-          else this._navExpanded.add(key);
-          this.refreshNav();
-        },
-        // 与文件树一致：有子模块时，点击模块名本身就展开/折叠；没有子模块则只做导航
-        onClick: () => {
-          if (hasChildren) {
-            if (expanded) this._navExpanded.delete(key);
-            else this._navExpanded.add(key);
-          }
-          this.go(key);
-        }
-      });
-      this.bindDropTarget(navItem, "module", mod);
-      if (expanded) {
-        children.forEach((child) => drawModule(child, depth + 1));
-        files.forEach((file) => drawFile(file, depth + 1));
-      }
-    };
-    roots.forEach((mod) => drawModule(mod, 0));
-    const looseFiles = treeFiles(this, "");
-    looseFiles.forEach((file) => drawFile(file, 0));
-    // 没有文件夹就没有模块：这里只解释一句，不塞任何预置模块
-    if (!roots.length && !looseFiles.length) {
-      modules.createDiv({ cls: "cl-navempty", text: "\u8DDF\u968F\u6587\u4EF6\u5939\uFF1A\u5E93\u91CC\u8FD8\u6CA1\u6709\u6587\u4EF6\u5939" });
+        event.stopPropagation();
+        this.showModuleMenu(mod, event);
+      };
     }
-    const workspace = group("WORKSPACE");
-    addItem(workspace, {
-      label: "\u753B\u5E03",
-      icon: "presentation",
-      active: this.active === "canvas",
-      count: this.boardCount(),
-      navKey: "canvas",
-      onClick: () => this.go("canvas")
-    });
-    const cardsItem = addItem(workspace, {
-      label: "\u5361\u7247\u7B14\u8BB0",
-      icon: "sticky-note",
-      active: this.active === "notes",
-      count: this._cardCount || 0,
-      navKey: "notes",
-      onClick: () => this.go("notes")
-    });
-    this.fillCardCount(cardsItem);
-    addItem(workspace, {
-      label: this.plugin.settings.secureJournalName || DEFAULT_SECURE_MODULE_NAME,
-      icon: "book-heart",
-      active: this.active === "journal",
-      navKey: "journal",
-      onClick: () => this.go("journal")
-    });
-    const foot = nav.createDiv({ cls: "cl-navfoot" });
-    const themeBtn = foot.createDiv({ cls: "cl-navitem cl-navtheme" });
-    themeBtn.createDiv({ cls: "cl-navicon" });
-    themeBtn.createDiv({ cls: "cl-navlabel", text: "\u4E3B\u9898" });
-    themeBtn.createDiv({ cls: "cl-navtheme-pill" });
-    this.syncThemeButton(themeBtn);
-    themeBtn.onclick = (event) => {
-      const menu = new Menu();
-      menu.dom?.classList?.add("helm-menu");
-      const activeId = this.plugin.currentTheme();
-      const activeMd = this.plugin.currentMarkdownStyle();
-      HELM_THEMES.forEach((item) => {
-        menu.addItem((menuItem) => {
-          menuItem.setTitle(item.name).setIcon(item.icon || "palette");
-          if (typeof menuItem.setChecked === "function") menuItem.setChecked(item.id === activeId);
-          menuItem.onClick(() => {
-            void this.plugin.setTheme(item.id);
-          });
-        });
-      });
-      if (typeof menu.addSeparator === "function") menu.addSeparator();
-      HELM_MARKDOWN_STYLES.forEach((mode) => {
-        menu.addItem((menuItem) => {
-          menuItem.setTitle("Markdown \u7F8E\u5316\uFF1A" + mode.name).setIcon(mode.id === "off" ? "eye-off" : "book-open");
-          if (typeof menuItem.setChecked === "function") menuItem.setChecked(mode.id === activeMd);
-          menuItem.onClick(() => {
-            void this.plugin.setMarkdownStyle(mode.id);
-          });
-        });
-      });
-      if (typeof menu.showAtMouseEvent === "function") menu.showAtMouseEvent(event);
-      else if (typeof menu.showAtPosition === "function") menu.showAtPosition({ x: event.clientX, y: event.clientY });
-    };
-    const settingsBtn = foot.createDiv({ cls: "cl-navitem" });
-    settingsBtn.setAttribute("aria-label", "\u8BBE\u7F6E");
-    const settingsIcon = settingsBtn.createDiv({ cls: "cl-navicon" });
-    setIcon(settingsIcon, "settings");
-    settingsBtn.createDiv({ cls: "cl-navlabel", text: "\u8BBE\u7F6E" });
-    settingsBtn.onclick = () => this.openSettings();
+    const selected = root.querySelector(".selected .treeLabel, .selected.navLink");
+    selected?.setAttribute("aria-current", "page");
   }
-  syncThemeButton(button = this.appEl?.querySelector(".cl-navtheme")) {
-    if (!button) return;
-    const theme = getHelmTheme(this.plugin.currentTheme());
-    button.setAttribute("aria-label", "切换主题（当前：" + theme.name + "）");
-    button.querySelector(".cl-navtheme-pill").textContent = theme.shortName;
-    setIcon(button.querySelector(".cl-navicon"), theme.icon);
+  showDeskActivity(open) {
+    if (!open) {
+      this.timeline.unmountDomOnly();
+      this.activityHost?.remove();
+      this.activityHost = null;
+      return;
+    }
+    if (this.activityHost) return;
+    this.activityHost = this.sunDesk.host.createDiv({ cls: "helm-desk-activity", attr: { slot: "activity" } });
+    this.timeline.mount(this.activityHost, this.activityHost);
   }
   renderHome(el) {
     this._contentFiles = this._contentFiles.filter((file) => visibleDeskNote(this.plugin, file));
@@ -4058,7 +3779,7 @@ var HelmView = class extends ItemView {
       if (board && typeof board.createBoard === "function") void board.createBoard();
       else this.go("canvas");
     });
-    addNewItem("\u65B0\u5EFA\u6A21\u5757", "folder-plus", () => this.openModuleEditor(null));
+    addNewItem("新建文件夹", "folder-plus", () => this.openModuleEditor(null));
     page.addEventListener("click", (evt) => {
       if (!evt.target.closest(".cl-hm-newwrap")) newPop.classList.remove("is-on");
       if (!evt.target.closest(".cl-hm-cmd")) results.classList.remove("is-on");
@@ -4323,7 +4044,7 @@ var HelmView = class extends ItemView {
     });
     const addTile = modGrid.createDiv({ cls: "cl-hm-mod cl-hm-modadd" });
     setIcon(addTile.createDiv(), "plus");
-    addTile.createSpan({ text: "\u65B0\u5EFA\u6A21\u5757" });
+    addTile.createSpan({ text: "新建文件夹" });
     addTile.onclick = () => this.openModuleEditor(null);
 
     const noteCard = grid.createDiv({ cls: "cl-hm-card cl-hm-s5 cl-hm-notecard" });
@@ -4786,30 +4507,32 @@ var HelmView = class extends ItemView {
     });
     el.addClass("cl-inbox-scroll");
     const page = el.createDiv({ cls: "cl-inbox-page" });
-    const head = page.createDiv({ cls: "cl-inbox-head" });
+    const lead = page.createDiv({ cls: "cl-inbox-lead" });
+    const head = lead.createDiv({ cls: "cl-inbox-head" });
     const headMain = head.createDiv({ cls: "cl-inbox-head-main" });
     const titleRow = headMain.createDiv({ cls: "cl-inbox-title-row" });
-    titleRow.createEl("h1", { text: "\u6536\u4EF6\u7BB1" });
-    if (files.length) {
-      titleRow.createDiv({ cls: "cl-inbox-count", text: files.length + " \u5F85\u5904\u7406" });
-    }
+    setIcon(titleRow.createSpan({ cls: "cl-shelf-symbol" }), "inbox");
+    titleRow.createEl("h1", { text: "收集箱" });
+    titleRow.createSpan({ cls: "cl-shelf-imprint", text: "INBOX" });
+    const policy = this.inboxPolicy();
+    const scope = policy === "root" ? "仓库根目录" : policy === "all" ? "整个仓库" : "尚未归类的文件";
     headMain.createDiv({
       cls: "cl-inbox-sub",
-      text: "\u53EA\u663E\u793A\u6563\u843D\u5728\u5E93\u6839\u76EE\u5F55\u3001\u8FD8\u6CA1\u8FDB\u4EFB\u4F55\u6587\u4EF6\u5939\u7684\u6587\u4EF6\uFF1B\u5F52\u5165\u6A21\u5757\u540E\u81EA\u52A8\u79BB\u5F00"
+      text: policy === "root" ? "将根目录中的文件归入文件夹后，就会从这里移出。" : "选择文件夹，整理笔记与附件。"
     });
     const headActions = head.createDiv({ cls: "cl-inbox-head-actions" });
     const refreshBtn = headActions.createEl("button", { cls: "cl-inbox-refresh" });
     setIcon(refreshBtn, "refresh-cw");
-    refreshBtn.setAttribute("aria-label", "\u5237\u65B0\u6536\u4EF6\u7BB1");
+    refreshBtn.setAttribute("aria-label", "刷新收集箱");
     refreshBtn.onclick = () => this.refresh();
     const weekCount = files.filter(
       (f) => Date.now() - f.stat.mtime < 7 * 864e5
     ).length;
-    const stats = page.createDiv({ cls: "cl-inbox-stats" });
+    const stats = lead.createDiv({ cls: "cl-inbox-stats" });
     [
-      ["\u6839\u76EE\u5F55\u5F85\u5904\u7406", files.length],
-      ["\u6709\u5F52\u5C5E\u5EFA\u8BAE", suggestions.size],
-      ["\u672C\u5468\u65B0\u589E", weekCount]
+      [policy === "all" ? "全部文件" : "待整理", files.length],
+      ["归类建议", suggestions.size],
+      ["近 7 天更新", weekCount]
     ].forEach(([label, value]) => {
       const cell = stats.createDiv({ cls: "cl-inbox-stat" });
       cell.createDiv({ cls: "cl-inbox-stat-value", text: String(value) });
@@ -4820,10 +4543,10 @@ var HelmView = class extends ItemView {
     setIcon(search.createDiv({ cls: "cl-inbox-searchico" }), "search");
     const query = search.createEl("input", {
       cls: "cl-inbox-query",
-      attr: { type: "text", placeholder: "\u7B5B\u9009\u6807\u9898\u6216\u8DEF\u5F84" }
+      attr: { type: "text", placeholder: "筛选标题或路径", "aria-label": "筛选标题或路径" }
     });
     query.value = this._inboxQuery || "";
-    const seg = controls.createDiv({ cls: "cl-inbox-seg" });
+    const seg = controls.createDiv({ cls: "cl-inbox-seg", attr: { role: "group", "aria-label": "文件类型" } });
     const kinds = [
       ["all", "\u5168\u90E8"],
       ["note", "\u7B14\u8BB0"],
@@ -4834,18 +4557,22 @@ var HelmView = class extends ItemView {
       ["other", "\u5176\u4ED6"]
     ];
     const segButtons = /* @__PURE__ */ new Map();
+    const setActive = (button, active) => {
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    };
     kinds.forEach(([key, label]) => {
       const btn = seg.createEl("button", { cls: "cl-inbox-segbtn", text: label });
       btn.onclick = () => {
         this._inboxFilter = key;
-        segButtons.forEach((b, k) => b.classList.toggle("is-active", k === key));
+        segButtons.forEach((b, k) => setActive(b, k === key));
         paint();
       };
       segButtons.set(key, btn);
     });
     if (!this._inboxFilter) this._inboxFilter = "all";
-    segButtons.get(this._inboxFilter).classList.add("is-active");
-    const viewSeg = controls.createDiv({ cls: "cl-inbox-viewseg" });
+    segButtons.forEach((btn, key) => setActive(btn, key === this._inboxFilter));
+    const viewSeg = controls.createDiv({ cls: "cl-inbox-viewseg", attr: { role: "group", "aria-label": "排列方式" } });
     const viewButtons = /* @__PURE__ */ new Map();
     [
       ["list", "\u5217\u8868"],
@@ -4862,7 +4589,7 @@ var HelmView = class extends ItemView {
     if (!this._inboxView) this._inboxView = "list";
     const syncView = () => {
       const mode = this._inboxView || "list";
-      viewButtons.forEach((btn, key) => btn.classList.toggle("is-active", key === mode));
+      viewButtons.forEach((btn, key) => setActive(btn, key === mode));
     };
     syncView();
     const sortWrap = controls.createDiv({ cls: "cl-inbox-sort" });
@@ -4905,13 +4632,8 @@ var HelmView = class extends ItemView {
     });
     const list = page.createDiv({ cls: "cl-inbox-list" });
     const foot = page.createDiv({ cls: "cl-inbox-foot" });
-    foot.createSpan({
-      text: this.inboxPolicy() === "root" ? "\u5E93\u6839\u76EE\u5F55 " + this.rootFiles().length + " \u4E2A\u6587\u4EF6 \xB7 \u6587\u4EF6\u5939\u5185\u7684\u6587\u4EF6\u4E0D\u8FDB\u5165\u6536\u4EF6\u7BB1" : "\u5168\u5E93\u626B\u63CF " + (this.vaultFiles().length + this.vaultAttachments().length) + " \u4E2A\u6587\u4EF6"
-    });
-    foot.createSpan({
-      cls: "cl-inbox-footright",
-      text: "\u5171 " + files.length + " \u6761\u5F85\u5904\u7406"
-    });
+    foot.createSpan({ text: scope });
+    const resultCount = foot.createSpan({ cls: "cl-inbox-footright", attr: { "aria-live": "polite" } });
     const selectedFiles = () => files.filter((f) => this._inboxSel.has(f.path));
     bulkAssign.onclick = () => {
       const chosen = selectedFiles();
@@ -4941,7 +4663,7 @@ var HelmView = class extends ItemView {
       const now = /* @__PURE__ */ new Date();
       const date = new Date(ts);
       if (date.toDateString() === now.toDateString()) return "\u4ECA\u5929";
-      if (now.getTime() - ts < 7 * 864e5) return "\u672C\u5468";
+      if (now.getTime() - ts < 7 * 864e5) return "近 7 天";
       return "\u66F4\u65E9";
     };
     let current = [];
@@ -4958,6 +4680,18 @@ var HelmView = class extends ItemView {
       bulkNum.setText(String(n));
       bulkAssign.disabled = n === 0;
       bulkDelete.disabled = n === 0;
+    };
+    const filePicker = (parent, file, withLabel = false) => {
+      const button = parent.createEl("button", {
+        cls: withLabel ? "cl-shelf-pick" : "cl-inbox-act",
+        attr: { type: "button", "aria-label": "为「" + file.name + "」选择文件夹" }
+      });
+      setIcon(button, "folder");
+      if (withLabel) button.appendText("选择文件夹");
+      button.onclick = (event) => {
+        event.stopPropagation();
+        this.openModulePicker([file]);
+      };
     };
     const renderGrid = (parent, items) => {
       const grid = parent.createDiv({ cls: "cl-md-grid" });
@@ -5015,15 +4749,7 @@ var HelmView = class extends ItemView {
           };
         }
         const acts = tile.createDiv({ cls: "cl-inbox-tileacts" });
-        if (file.extension === "md") {
-          const assign = acts.createEl("button", { cls: "cl-inbox-act" });
-          setIcon(assign, "folder");
-          assign.setAttribute("aria-label", "\u5F52\u5165\u6A21\u5757");
-          assign.onclick = (evt) => {
-            evt.stopPropagation();
-            this.openModulePicker([file]);
-          };
-        }
+        filePicker(acts, file);
         const open = acts.createEl("button", { cls: "cl-inbox-act" });
         setIcon(open, "corner-up-right");
         open.setAttribute("aria-label", "\u6253\u5F00");
@@ -5043,6 +4769,7 @@ var HelmView = class extends ItemView {
     };
     const paint = () => {
       current = files.filter(matches).slice();
+      resultCount.setText(current.length === files.length ? "共 " + files.length + " 项" : "显示 " + current.length + " / " + files.length + " 项");
       const sortBy = this._inboxSort || "recent";
       current.sort(
         (a, b) => sortBy === "name" ? a.basename.localeCompare(b.basename, "zh") : b.stat.mtime - a.stat.mtime
@@ -5054,10 +4781,10 @@ var HelmView = class extends ItemView {
         const empty = list.createDiv({ cls: "cl-inbox-empty" });
         const art = empty.createDiv({ cls: "cl-inbox-emptyart" });
         setIcon(art, "inbox");
-        empty.createEl("h2", { text: "\u6536\u4EF6\u7BB1\u5DF2\u6E05\u7A7A" });
+        empty.createEl("h2", { text: "收集箱已清空" });
         empty.createDiv({
           cls: "cl-inbox-emptysub",
-          text: "\u6240\u6709\u7B14\u8BB0\u90FD\u5DF2\u5F52\u5165\u6A21\u5757\u3002\u65B0\u7684\u6563\u843D\u6587\u4EF6\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u8FD9\u91CC\u3002"
+          text: "新文件会自动出现在这里。"
         });
         const acts = empty.createDiv({ cls: "cl-inbox-emptyacts" });
         const home = acts.createEl("button", { cls: "cl-btn cl-btn-accent", text: "\u56DE\u5230\u9996\u9875" });
@@ -5084,7 +4811,7 @@ var HelmView = class extends ItemView {
         updateBulk();
         return;
       }
-      const buckets = [["\u4ECA\u5929", []], ["\u672C\u5468", []], ["\u66F4\u65E9", []]];
+      const buckets = [["\u4ECA\u5929", []], ["近 7 天", []], ["\u66F4\u65E9", []]];
       current.forEach((file) => {
         const bucket = buckets.find((b) => b[0] === groupFor(file.stat.mtime));
         if (bucket) bucket[1].push(file);
@@ -5142,19 +4869,11 @@ var HelmView = class extends ItemView {
               this.assignToModule([file], suggest);
             };
           } else {
-            swap.createSpan({ cls: "cl-inbox-nosug", text: "\u6682\u65E0\u5EFA\u8BAE" });
+            filePicker(swap, file, true);
           }
           card.createDiv({ cls: "cl-inbox-time", text: formatTime(file.stat.mtime) });
           const acts = card.createDiv({ cls: "cl-inbox-actions" });
-          if (file.extension === "md") {
-            const assign = acts.createEl("button", { cls: "cl-inbox-act" });
-            setIcon(assign, "folder");
-            assign.setAttribute("aria-label", "\u5F52\u5165\u6A21\u5757");
-            assign.onclick = (evt) => {
-              evt.stopPropagation();
-              this.openModulePicker([file]);
-            };
-          }
+          if (suggest) filePicker(acts, file);
           const open = acts.createEl("button", { cls: "cl-inbox-act" });
           setIcon(open, "corner-up-right");
           open.setAttribute("aria-label", "\u6253\u5F00");
@@ -5188,7 +4907,7 @@ var HelmView = class extends ItemView {
       const actions = banner.createDiv({ cls: "cl-banner-actions" });
       const create = actions.createEl("button", {
         cls: "cl-btn cl-btn-accent",
-        text: "\u65B0\u5EFA\u6A21\u5757"
+        text: "新建文件夹"
       });
       create.onclick = () => this.openModuleEditor(null, value);
       const pick = actions.createEl("button", { cls: "cl-btn", text: "\u5F52\u5165\u73B0\u6709\u6A21\u5757" });
@@ -5251,7 +4970,7 @@ var HelmView = class extends ItemView {
     today.setHours(0, 0, 0, 0);
     const todayTs = today.getTime();
     const weekTs = todayTs - 6 * 864e5;
-    const groupOf = (ts) => ts >= todayTs ? "\u4ECA\u5929" : ts >= weekTs ? "\u672C\u5468" : "\u66F4\u65E9";
+    const groupOf = (ts) => ts >= todayTs ? "今天" : ts >= weekTs ? "近 7 天" : "更早";
     const pad2 = (n) => String(n).padStart(2, "0");
     const fmtDate = (ts) => {
       const d = new Date(ts);
@@ -5361,6 +5080,7 @@ var HelmView = class extends ItemView {
     const head = page.createDiv({ cls: "cl-mdv-head" });
     const headMain = head.createDiv({ cls: "cl-mdv-headmain" });
     const titleRow = headMain.createDiv({ cls: "cl-mdv-title" });
+    setIcon(titleRow.createSpan({ cls: "cl-shelf-symbol" }), "folder-open");
     titleRow.createEl("h1", { text: mod.name });
     titleRow.createSpan({ cls: "cl-mdv-num", text: "\u672C\u5C42 " + allNotes.length + " \u7BC7" });
     if (liveToday) {
@@ -5368,15 +5088,15 @@ var HelmView = class extends ItemView {
       live.createEl("i");
       live.appendText("\u4ECA\u5929\u6709\u66F4\u65B0");
     }
-    const treeNotes = children.length ? this.moduleTreeNoteFiles(mod).length : allNotes.length;
+    const treeNotes = children.length ? treeFiles.length : allNotes.length;
     const newest = allNotes.length ? allNotes.reduce((max, file) => Math.max(max, file.stat.mtime), 0) : 0;
     const meta = headMain.createDiv({ cls: "cl-mdv-meta" });
     const metaPart = (text) => meta.createSpan({ text });
     const metaDot = () => meta.createSpan({ cls: "cl-mdv-dotsep", text: "\xB7" });
-    metaPart(children.length + " \u4E2A\u5B50\u6A21\u5757");
+    metaPart(parentDir && parentDir !== mod.name ? parentDir : children.length + " 个子文件夹");
     if (children.length) {
       metaDot();
-      metaPart("\u542B\u5B50\u6A21\u5757 " + treeNotes + " \u7BC7");
+      metaPart("含子文件夹共 " + treeNotes + " 篇");
     } else if (newest) {
       metaDot();
       metaPart("\u6700\u540E\u6D3B\u52A8 " + fmtDate(newest));
@@ -5396,7 +5116,7 @@ var HelmView = class extends ItemView {
       const menu = new Menu();
       menu.dom?.classList?.add("helm-menu");
       menu.addItem(
-        (item) => item.setTitle("\u7F16\u8F91\u6A21\u5757").setIcon("settings").onClick(() => this.openModuleEditor(mod))
+        (item) => item.setTitle("编辑文件夹").setIcon("settings").onClick(() => this.openModuleEditor(mod))
       );
       menu.addItem(
         (item) => item.setTitle("\u91CD\u547D\u540D\u6A21\u5757\u2026").setIcon("pencil").onClick(() => this.renameModule(mod))
@@ -5415,7 +5135,7 @@ var HelmView = class extends ItemView {
         })
       );
       menu.addItem(
-        (item) => item.setTitle("\u7BA1\u7406\u6A21\u5757").setIcon("folder-cog").onClick(() => this.openModuleManager())
+        (item) => item.setTitle("管理书架").setIcon("folder-cog").onClick(() => this.openModuleManager())
       );
       anchorMenuBelow(menu, moreBtn);
     };
@@ -5430,7 +5150,7 @@ var HelmView = class extends ItemView {
         (item) => item.setTitle("\u65B0\u5EFA\u7B14\u8BB0").setIcon("file-plus").onClick(() => this.createModuleNote(mod))
       );
       menu.addItem(
-        (item) => item.setTitle("\u65B0\u5EFA\u5B50\u6A21\u5757").setIcon("folder-plus").onClick(() => this.promptSubmodule(mod))
+        (item) => item.setTitle("新建子文件夹").setIcon("folder-plus").onClick(() => this.promptSubmodule(mod))
       );
       menu.addSeparator();
       menu.addItem(
@@ -5454,7 +5174,7 @@ var HelmView = class extends ItemView {
       if (searching) queryInput.focus();
     };
     const subSec = page.createDiv({ cls: "cl-mdv-sec" });
-    subSec.createEl("h3", { text: "\u5B50\u6A21\u5757" });
+    subSec.createEl("h3", { text: "子文件夹" });
     subSec.createSpan({ cls: "cl-mdv-count", text: String(children.length) });
     subSec.createSpan({ cls: "cl-mdv-line" });
     if (children.length) {
@@ -5475,12 +5195,12 @@ var HelmView = class extends ItemView {
         top.createSpan({ cls: "cl-mdv-huedot" });
         top.createSpan({ cls: "cl-mdv-mcname", text: child.name });
         const num = card.createDiv({ cls: "cl-mdv-mcnum" });
-        /* 与侧栏、页头的「含子模块 N 篇」同一口径：本层 + 所有后代。
+        /* 与侧栏、页头的「含子文件夹共 N 篇」同一口径：本层 + 所有后代。
            以前这里用本层数量，只有孙模块、本层没有笔记的模块会显示 0 篇。 */
         num.appendText(String(childTree.length));
         num.createSpan({ text: "\u7BC7" });
         const metaBits = [];
-        if (childKids.length) metaBits.push("\u542B " + childKids.length + " \u4E2A\u5B50\u6A21\u5757");
+        if (childKids.length) metaBits.push("\u542B " + childKids.length + " 个子文件夹");
         if (childNewest) metaBits.push("\u6700\u8FD1 " + fmtDate(childNewest));
         card.createDiv({
           cls: "cl-mdv-mcmeta",
@@ -5496,25 +5216,25 @@ var HelmView = class extends ItemView {
       const addCard = grid.createDiv({ cls: "cl-mdv-modcard is-add" });
       const addInner = addCard.createDiv({ cls: "cl-mdv-addinner" });
       setIcon(addInner.createSpan({ cls: "cl-mdv-addicon" }), "plus");
-      addInner.appendText("\u65B0\u5EFA\u5B50\u6A21\u5757");
+      addInner.appendText("新建子文件夹");
       addCard.onclick = () => this.promptSubmodule(mod);
     } else {
       const shelf = page.createDiv({ cls: "cl-mdv-shelf" });
       const shelfIcon = shelf.createDiv({ cls: "cl-mdv-shelf-icon" });
       setIcon(shelfIcon, "folder-plus");
       const shelfText = shelf.createDiv({ cls: "cl-mdv-shelf-text" });
-      shelfText.createDiv({ cls: "cl-mdv-shelf-title", text: "\u8FD8\u6CA1\u6709\u5B50\u6A21\u5757" });
+      shelfText.createDiv({ cls: "cl-mdv-shelf-title", text: "还没有子文件夹" });
       shelfText.createDiv({
         cls: "cl-mdv-shelf-sub",
-        text: "\u5B50\u6A21\u5757\u5C31\u662F\u6587\u4EF6\u5939\uFF0C\u7528\u6765\u7EE7\u7EED\u5206\u5C42\u3002\u4E5F\u53EF\u4EE5\u4E0D\u5EFA\uFF0C\u76F4\u63A5\u5728\u8FD9\u4E00\u5C42\u5199\u7B14\u8BB0\u3002"
+        text: "可以直接在这里写笔记，也可以先建一个子文件夹。"
       });
       const shelfBtn = shelf.createEl("button", { cls: "cl-mdv-shelf-btn" });
       setIcon(shelfBtn.createSpan({ cls: "cl-mdv-addicon" }), "plus");
-      shelfBtn.appendText("\u65B0\u5EFA\u5B50\u6A21\u5757");
+      shelfBtn.appendText("新建子文件夹");
       shelfBtn.onclick = () => this.promptSubmodule(mod);
     }
     const noteSec = page.createDiv({ cls: "cl-mdv-sec" });
-    noteSec.createEl("h3", { text: "\u672C\u5C42\u7B14\u8BB0" });
+    const noteHeading = noteSec.createEl("h3");
     const noteCount = noteSec.createSpan({ cls: "cl-mdv-count", text: String(allNotes.length) });
     noteSec.createSpan({ cls: "cl-mdv-line" });
     let treeBtn = null;
@@ -5522,7 +5242,7 @@ var HelmView = class extends ItemView {
       treeBtn = noteSec.createSpan({ cls: "cl-mdv-treebtn" + (includeChildren ? " is-on" : "") });
       const treeDot = treeBtn.createSpan({ cls: "cl-mdv-treedot" });
       setIcon(treeDot, includeChildren ? "check" : "chevron-down");
-      treeBtn.createSpan({ cls: "cl-mdv-treetxt", text: "\u5305\u542B\u5B50\u6A21\u5757" });
+      treeBtn.createSpan({ cls: "cl-mdv-treetxt", text: "包含子文件夹" });
       treeBtn.onclick = () => {
         includeChildren = !includeChildren;
         this._mdIncludeChildren = includeChildren;
@@ -5558,7 +5278,7 @@ var HelmView = class extends ItemView {
       });
     };
     const renderList = (items) => {
-      const groups = /* @__PURE__ */ new Map([["\u4ECA\u5929", []], ["\u672C\u5468", []], ["\u66F4\u65E9", []]]);
+      const groups = /* @__PURE__ */ new Map([["今天", []], ["近 7 天", []], ["更早", []]]);
       items.forEach((entry) => groups.get(groupOf(entry.file.stat.mtime)).push(entry));
       groups.forEach((list, name) => {
         if (!list.length) return;
@@ -5581,7 +5301,7 @@ var HelmView = class extends ItemView {
             badge.title = "\u8DF3\u8F6C\u5230\u300C" + entry.owner.name + "\u300D";
             badge.onclick = (event) => {
               event.stopPropagation();
-              this.go(this.moduleIdOf(entry.owner));
+              this.go(moduleIdOf(entry.owner));
             };
             row.classList.add("has-child-note");
           }
@@ -5695,6 +5415,7 @@ var HelmView = class extends ItemView {
       selBar.classList.toggle("is-on", !!this._mdMulti && currentPool.length > 0);
       selCount.setText("\u5DF2\u9009 " + selected.size + " \u9879");
       selDelete.disabled = selected.size === 0;
+      noteHeading.setText(includeChildren ? "全部笔记" : "本层笔记");
       noteCount.setText(String(currentPool.length));
       const q = query.trim().toLowerCase();
       const items = currentPool.filter((entry) => !q || entry.file.path.toLowerCase().includes(q));
@@ -5736,16 +5457,16 @@ var HelmView = class extends ItemView {
         setIcon(blankIcon, "file-text");
         const blankText = blank.createDiv({ cls: "cl-mdv-blank-text" });
         if (includeChildren) {
-          blankText.createDiv({ cls: "cl-mdv-blank-title", text: "\u8FD9\u4E2A\u6A21\u5757\uFF08\u542B\u5B50\u6A21\u5757\uFF09\u8FD8\u6CA1\u6709\u7B14\u8BB0" });
+          blankText.createDiv({ cls: "cl-mdv-blank-title", text: "当前文件夹及子文件夹还没有笔记" });
           blankText.createDiv({
             cls: "cl-mdv-blank-sub",
-            text: "\u5173\u6389\u300C\u5305\u542B\u5B50\u6A21\u5757\u300D\u53EF\u4EE5\u53EA\u770B\u672C\u5C42\uFF1B\u6216\u5728\u672C\u5C42\u76F4\u63A5\u65B0\u5EFA\u7B14\u8BB0\u3002"
+            text: "新建笔记将保存在当前文件夹。"
           });
         } else {
           blankText.createDiv({ cls: "cl-mdv-blank-title", text: "\u8FD9\u4E00\u5C42\u8FD8\u6CA1\u6709\u7B14\u8BB0" });
           blankText.createDiv({
             cls: "cl-mdv-blank-sub",
-            text: "\u76F4\u63A5\u5728\u7236\u6A21\u5757\u5199\u53EF\u4EE5\uFF1B\u4E5F\u53EF\u4EE5\u70B9\u4E0A\u9762\u7684\u5B50\u6A21\u5757\u7EE7\u7EED\u5206\u5C42\u3002"
+            text: "新建笔记将保存在当前文件夹。"
           });
         }
         const blankBtn = blank.createEl("button", { cls: "cl-mdv-blank-btn", text: "\u65B0\u5EFA\u7B14\u8BB0" });
@@ -6179,16 +5900,16 @@ var HelmSettingTab = class extends PluginSettingTab {
     });
     containerEl.createEl("p", { cls: "cl-settings-hint", text: "\u7B14\u8BB0\u4E5F\u53EF\u4EE5\u5728 YAML \u524D\u7F6E\u533A\u8BBE\u7F6E helm_private: true \u6765\u963B\u6B62\u753B\u5E03 AI \u52A0\u8F7D\u5176\u6B63\u6587\u3002\u5355\u7BC7\u6587\u4EF6\u52A0\u5BC6\u652F\u6301 Markdown\uFF0C\u6587\u4EF6\u5939\u52A0\u5BC6\u652F\u6301\u6240\u6709\u6587\u4EF6\u7C7B\u578B\u3002" });
     new Setting(containerEl).setName("\u6A21\u5757").setHeading();
-    new Setting(containerEl).setName("\u6A21\u5757\u4E0E\u6587\u4EF6\u6811").setDesc(
-      "\u6A21\u5757\u4E0E\u6587\u4EF6\u5939\u4E00\u4E00\u5BF9\u5E94\uFF1A\u6A21\u5757\u9875\u53EA\u663E\u793A\u8BE5\u6587\u4EF6\u5939\u4E0B\u76F4\u63A5\u5B58\u653E\u7684\u7B14\u8BB0\uFF0C\u5B50\u6587\u4EF6\u5939\u4F1A\u81EA\u52A8\u6210\u4E3A\u5B50\u6A21\u5757\u3002\u65B0\u5EFA\u6A21\u5757\u65F6\u4F1A\u540C\u6B65\u521B\u5EFA\u540C\u540D\u6587\u4EF6\u5939\u3002"
+    new Setting(containerEl).setName("书架与文件夹").setDesc(
+      "书架会自动显示仓库里的文件夹和子目录。新建文件夹会同步写入当前仓库。"
     );
-    new Setting(containerEl).setName("\u7BA1\u7406\u6A21\u5757").setDesc("\u65B0\u5EFA\u3001\u7F16\u8F91\u3001\u5220\u9664\u6A21\u5757\uFF0C\u6216\u67E5\u770B\u6A21\u5757\u5BF9\u5E94\u7684\u6587\u4EF6\u6811\u5C42\u7EA7\u3002").addButton(
-      (button) => button.setButtonText("\u6253\u5F00\u6A21\u5757\u7BA1\u7406").onClick(() => {
+    new Setting(containerEl).setName("管理书架").setDesc("在书架中管理仓库文件夹，或查看它们的层级。").addButton(
+      (button) => button.setButtonText("打开书架管理").onClick(() => {
         const leaf = this.plugin.currentHelmLeaf();
         if (leaf && leaf.view && leaf.view.openModuleManager) {
           leaf.view.openModuleManager();
         } else {
-          new Notice("\u8BF7\u5148\u6253\u5F00 Helm \u5DE5\u4F5C\u53F0\uFF0C\u518D\u7BA1\u7406\u6A21\u5757\u3002");
+          new Notice("请先打开 Helm 工作台，再管理书架。");
         }
       })
     );
@@ -7551,10 +7272,7 @@ module.exports = class HelmPlugin extends Plugin {
       name: "\u5207\u6362 Helm \u4FA7\u680F",
       callback: () => {
         const leaf = this.currentHelmLeaf();
-        if (leaf?.view?.sunDesk) return leaf.view.sunDesk.togglePanel(true);
-        if (leaf && leaf.view && leaf.view.setNavCollapsed) {
-          leaf.view.setNavCollapsed(!leaf.view.navCollapsed);
-        }
+        leaf?.view?.sunDesk?.togglePanel(true);
       }
     });
     this.addCommand({
@@ -8024,7 +7742,6 @@ module.exports = class HelmPlugin extends Plugin {
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((leaf) => {
         if (leaf.view && leaf.view.containerEl) leaf.view.containerEl.dataset.helmTheme = themeId;
         if (leaf.view && leaf.view.appEl) leaf.view.appEl.dataset.helmTheme = themeId;
-        leaf.view?.syncThemeButton?.();
       });
     }
     this.helmSettingTab?.syncTheme?.();

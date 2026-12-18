@@ -22,7 +22,10 @@ const deskTemplate = `<div id="shell">
         <button data-action="photo" title="进入拾光照片墙" aria-label="拾光照片墙"><span><i data-icon="image"></i>拾光照片墙</span></button>
       </div>
     </div>
-    <div id="appearance"><button data-action="look"><i data-icon="palette"></i>挂绳与外观<span id="paletteDots" aria-hidden="true"></span></button></div>
+    <div id="appearance">
+      <button data-action="look"><i data-icon="palette"></i>挂绳与外观<span id="paletteDots" aria-hidden="true"></span></button>
+      <button class="square" data-action="settings" title="插件设置" aria-label="插件设置"><i data-icon="settings"></i></button>
+    </div>
   </aside>
   <section class="center">
     <header id="tools">
@@ -45,6 +48,14 @@ const deskTemplate = `<div id="shell">
       <div id="board" aria-label="首页挂墙"></div>
       <p class="desk-slogan"><strong>在 0 与 1 之间，留一扇向阳的窗。</strong></p>
     </main>
+    <main id="pageFrame" hidden>
+      <div id="pageCord" aria-hidden="true"></div>
+      <div class="deskPage">
+        <i aria-hidden="true" class="clothespin pinLeft"></i>
+        <i aria-hidden="true" class="clothespin pinRight"></i>
+        <slot name="page"></slot>
+      </div>
+    </main>
   </section>
     <div id="sunRoom" aria-hidden="true">
       <div class="sunWash"></div><div id="rays"></div><div id="boughs"></div><div id="pollen"></div>
@@ -56,6 +67,8 @@ const deskTemplate = `<div id="shell">
     <div id="logInput"><input id="mood" aria-label="记录今日状态" placeholder="记一句今日状态…" maxlength="360" autocomplete="off"><button data-action="mood" aria-label="记录"><i data-icon="return"></i></button></div>
     <div id="events"></div>
     <button class="archive" data-action="history"><i data-icon="history"></i>全部记录</button>
+    <slot name="activity"></slot>
+    <button class="activitySwitch" data-action="activityRail" aria-pressed="false"><i data-icon="cal"></i><span>近期动态与今日时间轴</span></button>
   </aside>
 </div>
 <dialog id="modal" class="modal"><div class="modal-h"><h2 id="modalTitle"></h2><button class="square" aria-label="关闭" data-action="close"><i data-icon="x"></i></button></div><div id="modalContent"></div></dialog>
@@ -80,6 +93,7 @@ const Art = (() => {
     settings:
       '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    more: '<path stroke-width="3" stroke-linecap="round" d="M5 12h.01M12 12h.01M19 12h.01"/>',
     folder: '<path d="M2.5 7V5a2 2 0 0 1 2-2H10l2.5 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 9h18"/>',
     x: '<path d="m6 6 12 12M6 18 18 6"/>',
     sun: '<circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m7.8.2-2.1 2.1M23 12h-3m-.2 7.8-2.1-2.1M12 23v-3m-7.8-.2 2.1-2.1M1 12h3m.2-7.8 2.1 2.1"/>',

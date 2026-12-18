@@ -18607,7 +18607,7 @@ var require_helm_gallery = __commonJS({
         title.textContent = searching ? "\u6CA1\u6709\u5339\u914D\u7684\u753B\u5E03" : "\u8FD8\u6CA1\u6709\u753B\u5E03";
         const hint = document.createElement("p");
         hint.className = "vw-empty-hint";
-        hint.textContent = searching ? "\u6362\u4E2A\u5173\u952E\u8BCD\u8BD5\u8BD5\uFF0C\u641C\u7D22\u8303\u56F4\u5305\u62EC\u753B\u5E03\u540D\u79F0\u548C\u753B\u5E03\u4E0A\u7684\u6587\u5B57\u3002" : "\u65B0\u5EFA\u7684\u753B\u5E03\u4F1A\u5B58\u8FDB\u300C\u753B\u5E03\u300D\u6587\u4EF6\u5939\uFF0C\u548C\u6587\u4EF6\u6811\u5B8C\u5168\u540C\u6B65\u3002";
+        hint.textContent = searching ? "\u6362\u4E2A\u5173\u952E\u8BCD\u8BD5\u8BD5\uFF0C\u641C\u7D22\u8303\u56F4\u5305\u62EC\u753B\u5E03\u540D\u79F0\u548C\u753B\u5E03\u4E0A\u7684\u6587\u5B57\u3002" : "\u65B0\u753B\u5E03\u5C06\u4FDD\u5B58\u5728\u4ED3\u5E93\u7684\u300C" + boardRootFolder(this.helm.helmFolder) + "\u300D\u6587\u4EF6\u5939\u4E2D\u3002";
         const button = document.createElement("button");
         button.className = "vw-primary is-large";
         if (searching) {
@@ -20596,6 +20596,7 @@ var require_helm_notes = __commonJS({
       /* ---------------- 结构 ---------------- */
       buildHead() {
         const head = this.container.createDiv({ cls: "cl-notes-head" });
+        if (this.container.closest(".helm-desk-page")) head.createEl("h1", { cls: "cl-notes-title", text: "\u7075\u611F\u5E93" });
         head.style.position = "relative";
         const actions = head.createDiv({ cls: "cl-notes-actions cl-notes-toolrow" });
         actions.style.position = "relative";
@@ -56417,6 +56418,9 @@ var require_helm_journal_editor = __commonJS({
           selection: { anchor: initialAnchor(initialText, options.startAfterTitle) },
           extensions
         }),
+        // The writing surface is projected through a slot. Its focus and selection
+        // still belong to the light DOM, not the desk's surrounding shadow root.
+        root: host.getRootNode(),
         parent: host
       });
       composition = trackComposition(view.contentDOM, () => {
@@ -59165,6 +59169,7 @@ var require_secure_folder_view = __commonJS({
     var { encryptText: encryptText2, unlockText: unlockText2 } = require_local_crypto();
     var { renderMarkdownPreview } = require_markdown_preview();
     var { createJournalEditor } = require_helm_journal_editor();
+    var { openEditorsMatchSource: openEditorsMatchSource2, openLeavesForPath: openLeavesForPath2 } = require_secure_file_guards();
     var { createEmbeddedTocSidebar, collectRenderedHeadingEls } = require_helm_embedded_markdown();
     var { isOfficePreviewableFile: isOfficePreviewableFile2, mountOfficeDocumentPreview: mountOfficeDocumentPreview2 } = require_document_preview();
     var {
@@ -59356,6 +59361,9 @@ var require_secure_folder_view = __commonJS({
         this.otherFiles = [];
         this.contentCache = /* @__PURE__ */ new Map();
         this.pendingSave = null;
+        this.saving = null;
+        this.deletingPath = "";
+        this.deleteDialog = null;
         this.selfModifyingPath = "";
         this.renderComponent = null;
         this.activeEditor = null;
@@ -59388,6 +59396,7 @@ var require_secure_folder_view = __commonJS({
         }
       }
       destroy() {
+        this.dismissDelete();
         this.closeOfficePreview();
         this.mounted = false;
         this.detachVaultWatchers();
@@ -59491,6 +59500,7 @@ var require_secure_folder_view = __commonJS({
           const folder = this.folderPath();
           if (!folder || !file || !file.path || !pathIsInside2(file.path, folder)) return;
           if (this.selfModifyingPath && file.path === this.selfModifyingPath) return;
+          if (file.path === this.deletingPath) return;
           if (this.reloadTimer) window.clearTimeout(this.reloadTimer);
           this.reloadTimer = window.setTimeout(() => {
             this.reloadTimer = null;
@@ -59521,6 +59531,7 @@ var require_secure_folder_view = __commonJS({
         if (this.statusEl && this.statusEl.isConnected) this.statusEl.setText(message || "");
       }
       renderLocked(message) {
+        this.dismissDelete();
         if (!this.containerEl || !this.mounted) return;
         this.closeOfficePreview();
         this.detachVaultWatchers();
@@ -59728,20 +59739,32 @@ var require_secure_folder_view = __commonJS({
         }, minutes * 60 * 1e3);
       }
       async flushActiveSave() {
-        if (!this.pendingSave) return;
+        if (!this.pendingSave) return this.saving || true;
         const job = this.pendingSave;
         this.pendingSave = null;
         if (job.timer) window.clearTimeout(job.timer);
-        const file = this.app.vault.getAbstractFileByPath(job.path);
-        if (!file) return;
-        this.selfModifyingPath = job.path;
+        const previous = this.saving;
+        const save = (async () => {
+          if (previous) await previous;
+          const file = this.app.vault.getAbstractFileByPath(job.path);
+          if (!file || file !== job.file || !pathIsInside2(job.path, this.folderPath())) return false;
+          this.selfModifyingPath = job.path;
+          try {
+            await this.app.vault.modify(file, job.content);
+            return true;
+          } catch (_3) {
+            return false;
+          } finally {
+            window.setTimeout(() => {
+              if (this.selfModifyingPath === job.path) this.selfModifyingPath = "";
+            }, 150);
+          }
+        })();
+        this.saving = save;
         try {
-          await this.app.vault.modify(file, job.content);
-        } catch (e) {
+          return await save;
         } finally {
-          window.setTimeout(() => {
-            if (this.selfModifyingPath === job.path) this.selfModifyingPath = "";
-          }, 150);
+          if (this.saving === save) this.saving = null;
         }
       }
       scheduleAutoSave(file, nextRaw, statusBadge) {
@@ -59755,13 +59778,17 @@ var require_secure_folder_view = __commonJS({
         const modeTag = this.viewMode === "write" ? this.sourceMode ? "\u6E90\u7801\u6A21\u5F0F \xB7 " : "\u5373\u65F6\u6E32\u67D3 \xB7 " : "";
         if (statusBadge) statusBadge.setText(modeTag + "\u6B63\u5728\u4FDD\u5B58\u2026");
         const timer = window.setTimeout(async () => {
-          await this.flushActiveSave();
+          const saved = await this.flushActiveSave();
           if (!this.unlocked || this.contentCache.get(file.path) !== nextRaw) return;
+          if (!saved) {
+            if (statusBadge?.isConnected) statusBadge.setText("\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u72B6\u6001");
+            return;
+          }
           const doneTag = this.viewMode === "write" ? this.sourceMode ? "\u6E90\u7801\u6A21\u5F0F \xB7 " : "\u5373\u65F6\u6E32\u67D3 \xB7 " : "";
           if (statusBadge && statusBadge.isConnected) statusBadge.setText(doneTag + "\u5DF2\u81EA\u52A8\u4FDD\u5B58");
           this.refreshEntryInMemory(file, nextRaw);
         }, 550);
-        this.pendingSave = { path: file.path, content: nextRaw, timer };
+        this.pendingSave = { file, path: file.path, content: nextRaw, timer };
       }
       refreshEntryInMemory(file, raw) {
         const idx = this.entries.findIndex((item) => item.path === file.path);
@@ -59771,6 +59798,7 @@ var require_secure_folder_view = __commonJS({
         }
       }
       async lock(message, announce = false) {
+        this.dismissDelete();
         if (this.lockPromise) return this.lockPromise;
         if (this.lockTimer) window.clearTimeout(this.lockTimer);
         this.lockTimer = null;
@@ -59965,6 +59993,118 @@ var require_secure_folder_view = __commonJS({
       async createMarkdownFile() {
         await this.createDiaryForDate(this.selectedDateKey || formatDateKey(/* @__PURE__ */ new Date()), true);
       }
+      dismissDelete() {
+        const dialog = this.deleteDialog;
+        this.deleteDialog = null;
+        if (dialog?.open) dialog.close();
+        dialog?.remove();
+      }
+      deleteButton(parent, entry, compact2 = false) {
+        const label = "\u5220\u9664\u65E5\u8BB0 " + entry.path.split("/").pop();
+        const cls = compact2 ? "helm-journal-delete-entry" : "helm-journal-ghost-btn helm-journal-delete-btn";
+        const button = makeButton(parent, "", "clickable-icon " + cls, (event) => {
+          event.stopPropagation();
+          this.confirmDelete(entry);
+        }, label);
+        if (setIcon2) setIcon2(button.createSpan({ cls: "helm-journal-btn-ico" }), "trash-2");
+        if (!compact2 || !setIcon2) button.createSpan({ text: "\u5220\u9664" });
+      }
+      confirmDelete(entry) {
+        if (!this.mounted || !this.unlocked || this.deleteDialog || this.deletingPath || !this._shellEl?.isConnected) return;
+        this.resetLockTimer();
+        const dialog = this.deleteDialog = this._shellEl.createEl("dialog", {
+          cls: "helm-journal-delete-dialog",
+          attr: { "aria-label": "\u5220\u9664\u65E5\u8BB0" }
+        });
+        dialog.createEl("h3", { text: "\u5C06\u8FD9\u7BC7\u65E5\u8BB0\u79FB\u5165\u56DE\u6536\u7AD9\uFF1F" });
+        dialog.createEl("p", { cls: "helm-journal-delete-file", text: entry.path.slice(this.folderPath().length + 1) });
+        const message = dialog.createEl("p", {
+          text: "\u4EC5\u79FB\u8D70\u8FD9\u7BC7 Markdown \u6587\u4EF6\uFF0C\u4FDD\u7559\u9644\u4EF6\u3002\u53EF\u5728\u4ED3\u5E93\u7684 .trash \u6587\u4EF6\u5939\u4E2D\u6062\u590D\uFF0C\u56DE\u6536\u7AD9\u91CC\u7684\u6587\u4EF6\u4ECD\u4E3A\u660E\u6587\u3002",
+          attr: { role: "status" }
+        });
+        const actions = dialog.createDiv({ cls: "helm-journal-delete-actions" });
+        const cancel = makeButton(actions, "\u53D6\u6D88", "", () => this.dismissDelete());
+        const snapshot = this.contentCache.get(entry.path);
+        const confirm = makeButton(actions, "\u79FB\u5165\u56DE\u6536\u7AD9", "mod-warning", async () => {
+          if (confirm.disabled || this.deleteDialog !== dialog) return;
+          cancel.disabled = confirm.disabled = true;
+          try {
+            await this.trashDiary(entry, snapshot, dialog);
+            if (this.deleteDialog === dialog) this.dismissDelete();
+          } catch (error) {
+            if (this.deleteDialog !== dialog) return;
+            message.setText(error.diaryMessage || "\u79FB\u5165\u56DE\u6536\u7AD9\u5931\u8D25\uFF0C\u65E5\u8BB0\u5DF2\u4FDD\u7559\u3002\u8BF7\u68C0\u67E5\u6587\u4EF6\u72B6\u6001\u540E\u91CD\u8BD5\u3002");
+            cancel.disabled = false;
+            cancel.focus();
+          }
+        });
+        confirm.setAttribute("data-confirm-delete", "");
+        dialog.oncancel = (event) => {
+          event.preventDefault();
+          if (!cancel.disabled) this.dismissDelete();
+        };
+        dialog.showModal();
+        cancel.focus();
+      }
+      async trashDiary(entry, snapshot, dialog) {
+        const { file, path } = entry;
+        const { vault, workspace } = this.app;
+        const folder = this.folderPath();
+        const fail = (diaryMessage) => {
+          throw Object.assign(new Error(diaryMessage), { diaryMessage });
+        };
+        const validate = () => {
+          if (!this.mounted || !this.unlocked || !dialog?.isConnected || this.deleteDialog !== dialog || !folder || folder !== this.folderPath() || folder !== normalizeFolderPath2(this.plugin.settings.secureJournalFolder) || !path.startsWith(folder + "/") || path.split("/").some((part) => !part || part.startsWith(".")) || file?.path !== path || file.extension?.toLowerCase() !== "md" || Array.isArray(file.children) || vault.getAbstractFileByPath(path) !== file || !this.entries.some((e) => e.path === path && e.file === file) || typeof snapshot !== "string" || this.contentCache.get(path) !== snapshot) {
+            fail("\u65E5\u8BB0\u6216\u6240\u5728\u76EE\u5F55\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+          }
+          if (this.activePath === path && this.activeEditor?.isComposing()) fail("\u8BF7\u5148\u5B8C\u6210\u4E2D\u6587\u8F93\u5165\u3002");
+        };
+        if (this.deletingPath) fail("\u6B63\u5728\u5904\u7406\u53E6\u4E00\u7BC7\u65E5\u8BB0\u3002");
+        validate();
+        this.deletingPath = path;
+        try {
+          if (!await this.flushActiveSave()) fail("\u81EA\u52A8\u4FDD\u5B58\u5931\u8D25\uFF0C\u5DF2\u53D6\u6D88\u5220\u9664\u3002");
+          validate();
+          const source = await vault.read(file);
+          validate();
+          if (source !== snapshot || this.pendingSave?.path === path || this.saving) {
+            fail("\u65E5\u8BB0\u5185\u5BB9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u786E\u8BA4\u6700\u65B0\u5185\u5BB9\u540E\u91CD\u8BD5\u3002");
+          }
+          const open = openLeavesForPath2(workspace, path);
+          if (!openEditorsMatchSource2(open, path, source)) fail("\u5176\u4ED6\u6807\u7B7E\u9875\u8FD8\u6709\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u8BF7\u5148\u4FDD\u5B58\u540E\u518D\u8BD5\u3002");
+          workspace.iterateAllLeaves((leaf) => {
+            const other = leaf.view?.journal?.folderView;
+            if (other && other !== this && other.unlocked && (other.activePath === path || other.pendingSave?.path === path)) {
+              fail("\u8FD9\u7BC7\u65E5\u8BB0\u6B63\u5728\u53E6\u4E00\u4E2A\u62FE\u5149\u7A97\u53E3\u4E2D\u6253\u5F00\uFF0C\u8BF7\u5148\u5173\u95ED\u540E\u518D\u8BD5\u3002");
+            }
+          });
+          await vault.trash(file, false);
+        } finally {
+          this.deletingPath = "";
+        }
+        this.loadSeq++;
+        this.contentCache.delete(path);
+        if (!this.mounted || !this.unlocked || this.folderPath() !== folder) return;
+        const index = this.entries.findIndex((item) => item.path === path);
+        this.entries = this.entries.filter((item) => item.path !== path);
+        if (this.activePath === path) {
+          const next = this.entries.find((item) => item.dateKey === entry.dateKey) || this.entries[Math.min(index, this.entries.length - 1)];
+          this.activePath = next?.path || "";
+          this.selectedDateKey = this.selectedDateKey && next ? next.dateKey : "";
+          const date = next && parseDateKey(next.dateKey);
+          if (date) {
+            this.calYear = date.getFullYear();
+            this.calMonth = date.getMonth() + 1;
+          } else {
+            this.zenMode = false;
+          }
+          this.renderUnlocked();
+        } else {
+          this.todayButton?.setText(this.entries.some((item) => item.dateKey === formatDateKey(/* @__PURE__ */ new Date())) ? "\u7EE7\u7EED\u4ECA\u65E5" : "\u5199\u4ECA\u5929");
+          this.paintRightRail();
+        }
+        this.setStatus("\u65E5\u8BB0\u5DF2\u79FB\u5165\u4ED3\u5E93\u56DE\u6536\u7AD9\uFF0C\u53EF\u4ECE .trash \u6062\u590D\u3002");
+      }
       async updateEntryMeta(entry, patch) {
         if (!entry || !entry.file) return;
         await this.flushActiveSave();
@@ -60012,6 +60152,7 @@ var require_secure_folder_view = __commonJS({
       }
       renderUnlocked() {
         if (!this.unlocked || !this.containerEl || !this.mounted) return;
+        this.dismissDelete();
         const container = this.containerEl;
         this.destroyActiveEditor();
         this.destroyTocSidebar();
@@ -60031,7 +60172,7 @@ var require_secure_folder_view = __commonJS({
         const actions = header.createDiv({ cls: "helm-private-header-actions" });
         const todayKey = formatDateKey(/* @__PURE__ */ new Date());
         const hasToday = this.entries.some((e) => e.dateKey === todayKey);
-        makeButton(actions, hasToday ? "\u7EE7\u7EED\u4ECA\u65E5" : "\u5199\u4ECA\u5929", "mod-cta", () => void this.createDiaryForDate(todayKey, false));
+        this.todayButton = makeButton(actions, hasToday ? "\u7EE7\u7EED\u4ECA\u65E5" : "\u5199\u4ECA\u5929", "mod-cta", () => void this.createDiaryForDate(todayKey, false));
         makeButton(actions, "\u65B0\u5EFA\u65E5\u8BB0", "", () => void this.createDiaryForDate(this.selectedDateKey || todayKey, true));
         makeButton(actions, "\u66F4\u6362\u76EE\u5F55", "", () => this.pickFolder());
         makeButton(actions, "\u4FEE\u6539\u5BC6\u7801", "", () => this.changePassword());
@@ -60185,6 +60326,7 @@ var require_secure_folder_view = __commonJS({
           setIcon2(ico, "external-link");
           openTabBtn.prepend(ico);
         }
+        this.deleteButton(modeBar, entry);
         const metaStrip = paper.createDiv({ cls: "helm-journal-metastrip" });
         const moodGroup = metaStrip.createDiv({ cls: "helm-journal-metagroup" });
         moodGroup.createSpan({ cls: "helm-journal-metalabel", text: "\u5FC3\u60C5" });
@@ -60663,10 +60805,12 @@ var require_secure_folder_view = __commonJS({
             const track = sec.createDiv({ cls: "helm-jtl-track" });
             for (const item of group2.entries) {
               const isActive = item.path === this.activePath;
-              const node = track.createDiv({
+              const row = track.createDiv({ cls: "helm-jtl-row" });
+              const node = row.createDiv({
                 cls: "helm-jtl-item" + (isActive ? " is-active" : ""),
                 attr: { role: "button", tabindex: "0" }
               });
+              this.deleteButton(row, item, true);
               node.createSpan({ cls: "helm-jtl-dot" });
               const card = node.createDiv({ cls: "helm-jtl-card" });
               const top = card.createDiv({ cls: "helm-jtl-top" });
@@ -63403,7 +63547,10 @@ var require_helm_desk_art = __commonJS({
         <button data-action="photo" title="\u8FDB\u5165\u62FE\u5149\u7167\u7247\u5899" aria-label="\u62FE\u5149\u7167\u7247\u5899"><span><i data-icon="image"></i>\u62FE\u5149\u7167\u7247\u5899</span></button>
       </div>
     </div>
-    <div id="appearance"><button data-action="look"><i data-icon="palette"></i>\u6302\u7EF3\u4E0E\u5916\u89C2<span id="paletteDots" aria-hidden="true"></span></button></div>
+    <div id="appearance">
+      <button data-action="look"><i data-icon="palette"></i>\u6302\u7EF3\u4E0E\u5916\u89C2<span id="paletteDots" aria-hidden="true"></span></button>
+      <button class="square" data-action="settings" title="\u63D2\u4EF6\u8BBE\u7F6E" aria-label="\u63D2\u4EF6\u8BBE\u7F6E"><i data-icon="settings"></i></button>
+    </div>
   </aside>
   <section class="center">
     <header id="tools">
@@ -63426,6 +63573,14 @@ var require_helm_desk_art = __commonJS({
       <div id="board" aria-label="\u9996\u9875\u6302\u5899"></div>
       <p class="desk-slogan"><strong>\u5728 0 \u4E0E 1 \u4E4B\u95F4\uFF0C\u7559\u4E00\u6247\u5411\u9633\u7684\u7A97\u3002</strong></p>
     </main>
+    <main id="pageFrame" hidden>
+      <div id="pageCord" aria-hidden="true"></div>
+      <div class="deskPage">
+        <i aria-hidden="true" class="clothespin pinLeft"></i>
+        <i aria-hidden="true" class="clothespin pinRight"></i>
+        <slot name="page"></slot>
+      </div>
+    </main>
   </section>
     <div id="sunRoom" aria-hidden="true">
       <div class="sunWash"></div><div id="rays"></div><div id="boughs"></div><div id="pollen"></div>
@@ -63437,6 +63592,8 @@ var require_helm_desk_art = __commonJS({
     <div id="logInput"><input id="mood" aria-label="\u8BB0\u5F55\u4ECA\u65E5\u72B6\u6001" placeholder="\u8BB0\u4E00\u53E5\u4ECA\u65E5\u72B6\u6001\u2026" maxlength="360" autocomplete="off"><button data-action="mood" aria-label="\u8BB0\u5F55"><i data-icon="return"></i></button></div>
     <div id="events"></div>
     <button class="archive" data-action="history"><i data-icon="history"></i>\u5168\u90E8\u8BB0\u5F55</button>
+    <slot name="activity"></slot>
+    <button class="activitySwitch" data-action="activityRail" aria-pressed="false"><i data-icon="cal"></i><span>\u8FD1\u671F\u52A8\u6001\u4E0E\u4ECA\u65E5\u65F6\u95F4\u8F74</span></button>
   </aside>
 </div>
 <dialog id="modal" class="modal"><div class="modal-h"><h2 id="modalTitle"></h2><button class="square" aria-label="\u5173\u95ED" data-action="close"><i data-icon="x"></i></button></div><div id="modalContent"></div></dialog>
@@ -63458,6 +63615,7 @@ var require_helm_desk_art = __commonJS({
         palette: '<path d="M13 3C6 3 2 7 2 12s4 9 9 9c2 0 3-1 3-2.5S12.5 17 13 15.5c.6-1.5 2.2-1 4.2-1 7 .1 6.1-10.8-4.2-11.5Z"/><path d="M7 10h.1M10 7h.1M15 7h.1M18 10h.1M6.8 14h.1" stroke-width="2.5"/>',
         settings: '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
         plus: '<path d="M12 5v14M5 12h14"/>',
+        more: '<path stroke-width="3" stroke-linecap="round" d="M5 12h.01M12 12h.01M19 12h.01"/>',
         folder: '<path d="M2.5 7V5a2 2 0 0 1 2-2H10l2.5 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 9h18"/>',
         x: '<path d="m6 6 12 12M6 18 18 6"/>',
         sun: '<circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m7.8.2-2.1 2.1M23 12h-3m-.2 7.8-2.1-2.1M12 23v-3m-7.8-.2 2.1-2.1M1 12h3m.2-7.8 2.1 2.1"/>',
@@ -67463,6 +67621,7 @@ var require_helm_timeline = __commonJS({
         return this.schedule.tail;
       }
       isAutoHidden() {
+        if (this.railEl?.parentElement?.classList.contains("helm-desk-activity")) return false;
         if (!this.hostView) return false;
         return shouldAutoHideTimeline({
           active: this.hostView.active,
@@ -67498,12 +67657,15 @@ var require_helm_timeline = __commonJS({
         if (!appEl || !mainEl) return;
         const settings = this.getSettings();
         const doc = appEl.ownerDocument || document;
-        const restore = mainEl.createDiv({ cls: "helm-tl-restore" });
-        restore.setAttribute("aria-label", "\u5C55\u5F00\u53F3\u4FA7\u65F6\u95F4\u7EBF");
-        restore.title = "\u5C55\u5F00\u53F3\u4FA7\u65F6\u95F4\u7EBF";
-        if (typeof setIcon2 === "function") setIcon2(restore, "clock");
-        restore.onclick = () => this.setCollapsed(false);
-        this.restoreBtnEl = restore;
+        const inDesk = appEl.classList.contains("helm-desk-activity");
+        if (!inDesk) {
+          const restore = mainEl.createDiv({ cls: "helm-tl-restore" });
+          restore.setAttribute("aria-label", "\u5C55\u5F00\u53F3\u4FA7\u65F6\u95F4\u7EBF");
+          restore.title = "\u5C55\u5F00\u53F3\u4FA7\u65F6\u95F4\u7EBF";
+          if (typeof setIcon2 === "function") setIcon2(restore, "clock");
+          restore.onclick = () => this.setCollapsed(false);
+          this.restoreBtnEl = restore;
+        }
         const rail = appEl.createEl("aside", {
           cls: "helm-tl-rail",
           attr: { "aria-label": "\u5DE5\u4F5C\u53F0\u65F6\u95F4\u7EBF" }
@@ -67581,7 +67743,7 @@ var require_helm_timeline = __commonJS({
         this.bodyEl = rail.createDiv({ cls: "helm-tl-body" });
         this.applyVisibility(appEl);
         this.startNowTimer();
-        if (!settings.collapsed && !this.isAutoHidden()) {
+        if (inDesk || !settings.collapsed && !this.isAutoHidden()) {
           void this.refreshContent({ force: true });
         }
       }
@@ -69232,6 +69394,7 @@ var require_helm_desk_dialogs = __commonJS({
       writeProjectTask
     } = require_helm_tasks();
     var { stripEncryptedBlocks } = require_privacy_boundary();
+    var { HELM_MARKDOWN_STYLES: HELM_MARKDOWN_STYLES2 } = require_helm_themes();
     var { folderKey, folderNode, folderOptions, suggestedFolder } = require_helm_vault_tree();
     var templates = [
       ["\u6668\u95F4\u542F\u52A8", "\u65E5\u5E38", "## \u4ECA\u5929\u6700\u91CD\u8981\u7684\u4E00\u4EF6\u4E8B\n\n- [ ] \n\n## \u7B49\u5F85\u53CD\u9988\n\n## \u4ECA\u65E5\u72B6\u6001\n"],
@@ -69337,6 +69500,10 @@ var require_helm_desk_dialogs = __commonJS({
         input.focus();
       }
       search() {
+        if (this.view.openWorkspaceSearch) {
+          this.hidePanels();
+          return this.view.openWorkspaceSearch();
+        }
         this.pickNote("\u641C\u7D22\u7B14\u8BB0", (f) => this.openNote(f.path));
       }
       async createNote(name, body, domain, open = true) {
@@ -69354,7 +69521,12 @@ var require_helm_desk_dialogs = __commonJS({
         }
         return file;
       }
-      noteForm(title = "", body = "", domain = this.draft?.mode?.startsWith("dir:") ? this.draft.mode : "\u6536\u96C6\u7BB1", onSaved) {
+      currentDestination() {
+        const mod = this.view.moduleById?.(this.view.active);
+        if (mod) return folderKey(this.view.moduleTargetFolder(mod));
+        return this.draft?.mode?.startsWith("dir:") ? this.draft.mode : "\u6536\u96C6\u7BB1";
+      }
+      noteForm(title = "", body = "", domain = this.currentDestination(), onSaved) {
         this.form(
           "\u65B0\u5EFA Markdown \u7B14\u8BB0",
           field("title", "\u6807\u9898", title) + folderField(this.view, domain) + field("body", "\u6B63\u6587", body, "textarea", ""),
@@ -69509,7 +69681,12 @@ var require_helm_desk_dialogs = __commonJS({
         ).join("");
         const el = this.modal(
           "\u6302\u7EF3\u4E0E\u5916\u89C2",
-          '<h3>\u5DE5\u4F5C\u53F0\u914D\u8272</h3><div class="themeChoices">' + tiles + "</div><h3>\u6302\u7EF3\u6750\u8D28</h3>" + option("rope", ROPES, s.rope) + "<h3>\u7A97\u8FB9\u65E5\u7167</h3>" + option("light", ["\u67D4\u5149", "\u9633\u5149"], s.sun ? "\u9633\u5149" : "\u67D4\u5149") + "<h3>\u7EB8\u5F20\u98CE\u6548</h3>" + option("breeze", ["\u9759\u6B62", "\u5FAE\u98CE", "\u9635\u98CE"], s.wind ? s.gust ? "\u9635\u98CE" : "\u5FAE\u98CE" : "\u9759\u6B62") + (this.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? empty("\u7CFB\u7EDF\u5DF2\u5F00\u542F\u51CF\u5C11\u52A8\u6001\u6548\u679C\uFF0C\u7EB8\u5361\u4FDD\u6301\u9759\u6B62\u3002") : "") + '<div class="formEnd">' + mini("layout", "\u7F16\u8F91\u6302\u5361\u5E03\u5C40") + mini("close", "\u5B8C\u6210", "", "solid") + "</div>"
+          '<h3>\u5DE5\u4F5C\u53F0\u914D\u8272</h3><div class="themeChoices">' + tiles + "</div><h3>\u6302\u7EF3\u6750\u8D28</h3>" + option("rope", ROPES, s.rope) + "<h3>\u7A97\u8FB9\u65E5\u7167</h3>" + option("light", ["\u67D4\u5149", "\u9633\u5149"], s.sun ? "\u9633\u5149" : "\u67D4\u5149") + "<h3>\u7EB8\u5F20\u98CE\u6548</h3>" + option("breeze", ["\u9759\u6B62", "\u5FAE\u98CE", "\u9635\u98CE"], s.wind ? s.gust ? "\u9635\u98CE" : "\u5FAE\u98CE" : "\u9759\u6B62") + (this.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? empty("\u7CFB\u7EDF\u5DF2\u5F00\u542F\u51CF\u5C11\u52A8\u6001\u6548\u679C\uFF0C\u7EB8\u5361\u4FDD\u6301\u9759\u6B62\u3002") : "") + '<h3>Markdown \u7F8E\u5316</h3><div class="options">' + HELM_MARKDOWN_STYLES2.map((mode) => mini(
+            "markdownStyle",
+            mode.id === "off" ? "\u5173\u95ED" : mode.shortName,
+            mode.id,
+            mode.id === this.plugin.currentMarkdownStyle?.() ? "chosen" : ""
+          )).join("") + '</div><div class="formEnd">' + mini("layout", "\u7F16\u8F91\u6302\u5361\u5E03\u5C40") + mini("close", "\u5B8C\u6210", "", "solid") + "</div>"
         );
         for (const t of el.querySelectorAll(".themePick"))
           t.setAttribute("aria-pressed", String(t.dataset.id === s.theme));
@@ -69576,6 +69753,9 @@ var require_helm_desk_dialogs = __commonJS({
           case "showCard":
             this.layoutDraft.push({ id: +id, size: "M" });
             return this.layout();
+          case "markdownStyle":
+            await this.plugin.setMarkdownStyle(id);
+            return this.look();
           case "rope":
           case "theme":
           case "light":
@@ -69600,7 +69780,7 @@ var require_helm_desk_dialogs = __commonJS({
                 ["journal", "book", "\u62FE\u5149\u65E5\u8BB0"],
                 ["settings", "settings", "\u63D2\u4EF6\u8BBE\u7F6E"],
                 ["layout", "grid", "\u7F16\u8F91\u5E03\u5C40"],
-                ["newModule", "plus", "\u65B0\u5EFA\u6A21\u5757"],
+                ["newModule", "plus", "\u65B0\u5EFA\u6587\u4EF6\u5939"],
                 ["schedule", "cal", "\u65F6\u95F4\u6392\u671F"],
                 ["atlas", "canvas", "\u6700\u8FD1\u753B\u5E03"],
                 ["activity", "history", "\u7B14\u8BB0\u6D3B\u52A8"]
@@ -69637,7 +69817,7 @@ var require_helm_desk_dialogs = __commonJS({
                 ["templates", "template", "\u4ECE\u6A21\u677F\u65B0\u5EFA"],
                 ["import", "upload", "\u5BFC\u5165 Markdown"],
                 ["newBoard", "canvas", "\u753B\u5E03"],
-                ["newModule", "plus", "\u6A21\u5757"]
+                ["newModule", "folder", "\u6587\u4EF6\u5939"]
               ])
             );
           case "newBoard": {
@@ -69646,7 +69826,7 @@ var require_helm_desk_dialogs = __commonJS({
             return board ? board.createBoard() : this.view.go("canvas");
           }
           case "import":
-            return this.form("\u5BFC\u5165 Markdown", folderField(this.view, this.draft.mode.startsWith("dir:") ? this.draft.mode : "\u6536\u96C6\u7BB1"), (v) => {
+            return this.form("\u5BFC\u5165 Markdown", folderField(this.view, this.currentDestination()), (v) => {
               this.importFolder = v.folder;
               this.$("mdImport").click();
             }, "\u9009\u62E9\u6587\u4EF6");
@@ -70626,6 +70806,85 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 :host-context(.theme-dark) #timeline :is(.event, .event time,.timelineHead h2,.timelineHead time,.energy,h4,.archive,.mini){color:#eee8d5}
 :host-context(.theme-dark) #timeline .event .dot{box-shadow:0 0 0 4px #242822}
 :host-context(.theme-dark) #timeline #logInput{background:#faf9f4;color:#302f28}
+
+/* \u5185\u9875\u4E0E\u9996\u9875\u5171\u7528\u7A97\u666F\u3001\u5149\u5F71\u3001\u6302\u7EF3\u548C\u5939\u5B50\u3002\u5199\u4F5C\u548C\u5217\u8868\u4FDD\u6301\u5E73\u7A33\u3002 */
+#pageFrame{
+  --rH:clamp(34px,5.1cqh,53px);
+  position:relative;flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;
+  padding:calc(var(--rH) * .95) clamp(16px,1.8cqw,34px) clamp(19px,3.1cqh,40px);
+}
+#pageCord .cord{top:calc(var(--rH) * .32)}
+.deskPage{
+  position:relative;flex:1;min-height:0;min-width:0;border-radius:3px 4px 5px 2px;
+  background-color:var(--helm-paper,var(--card));
+  background-image:linear-gradient(112deg,rgba(255,255,255,.1),transparent 36%,#9c6c2310),var(--fiber);
+  background-blend-mode:normal,soft-light;
+  box-shadow:inset 0 1px #ffffff7a,inset -1px -1px #906c2f1f,1px 2px 4px #472d121c,6px 13px 19px -6px #472a104a;
+}
+.deskPage .pinLeft{left:19%;--peg:5deg}
+.deskPage .pinRight{left:81%;--peg:-5deg}
+.deskPage::before,.deskPage::after{
+  content:"";pointer-events:none;position:absolute;z-index:-1;bottom:4px;width:31%;height:20%;
+  box-shadow:0 7px 10px #4826063d;transform:rotate(-1.6deg);left:1%;
+}
+.deskPage::after{left:auto;right:1%;transform:rotate(1.6deg)}
+.desk[data-page]:not([data-page=""]) #sunRoom{
+  mask-image:linear-gradient(100deg,#000 3%,#000a 19%,#0002 49%,#0003 95%),linear-gradient(#000c,transparent 33%);
+}
+#nav #appearance{display:flex;align-items:center;gap:2px}
+#shell #nav #appearance button[data-action="look"]{min-width:0;flex:1;gap:6px;padding-inline:5px;font-size:.86rem}
+#shell #nav #appearance .square{flex:none;width:27px;padding:0;justify-content:center}
+#shell #nav #appearance .square .ico{margin:0}
+#nav .treeHeading .treeIcon+.treeIcon{margin-left:1px}
+#nav .treeRow.selected,#nav .treeRow.is-drop-target,#nav .navLink.is-drop-target{
+  background:color-mix(in srgb,var(--forest) 91%,transparent);color:white;
+}
+#nav .treeRow.selected :is(.ico,.treeLabel,.treeIcon),#nav .treeRow.is-drop-target :is(.ico,.treeLabel,.treeIcon){color:inherit}
+#nav .treeRow.selected .treeLabel{font-weight:650}
+#nav .treeRow.selected .treeIcon:hover{background:#ffffff30}
+#nav .is-drop-target{outline:2px dashed currentColor;outline-offset:-3px}
+#timeline .activitySwitch{
+  flex:none;padding:11px 0 15px;gap:7px;border-top:1px solid var(--line);
+  font-size:.8rem;color:var(--grey);line-height:1.3
+}
+#timeline .activitySwitch .ico{width:15px;height:15px}
+#timeline .activitySwitch:hover{color:var(--forest)}
+#timeline.detailed :is(.energy,#logInput,#events,.scheduleLink,.archive){display:none}
+#timeline.detailed slot[name="activity"]{display:flex;flex:1;min-height:0;margin-inline:-9px}
+#timeline:not(.detailed) slot[name="activity"]{display:none}
+@container desk (max-width:820px){
+  #pageFrame{--rH:31px;padding-inline:10px;padding-bottom:13px}
+}
+@container desk (max-height:550px){
+  #pageFrame{--rH:25px;padding-bottom:9px}
+}
+:host-context(.theme-dark) #nav :is(.treeIcon,.treeLabel,.treeLabel .ico,#appearance button .ico){color:var(--ink)}
+:host-context(.theme-dark) #nav .treeRow:hover{background:#ffffff1d}
+:host-context(.theme-dark) .deskPage{background-image:var(--fiber);background-blend-mode:soft-light}
+@container desk style(--desk-writing: active){
+  #shell #room :is(#nav,#tools,#pageCord,.clothespin,#sunRoom),#shell #timeline,#shell #scrim{display:none}
+  #pageFrame{padding:0}
+}
+:host-context(.theme-dark) .desk[data-theme="\u590D\u53E4\u6591\u9A73"]{--forest:#874b2b;--ink:#fff1d7;--grey:#dfcaba;--line:#705540}
+:host-context(.theme-dark) .desk[data-theme="\u753B\u5ECA\u767D"]{--forest:#475c5a;--ink:#fcfcfa;--grey:#c9d1d0;--line:#505b59}
+:host-context(.theme-dark) .desk[data-theme="\u6E05\u6670\u7EFF"]{--forest:#176148;--ink:#eefff7;--grey:#beded1;--line:#3b6254}
+:host-context(.theme-dark) #shell #nav .navLink.selected{background:var(--forest)}
+:host-context(.theme-dark) #nav .treeRow.selected,:host-context(.theme-dark) #nav .navLink.selected{color:#fff}
+:host-context(.theme-dark) #nav .navLink:not(.selected) small{color:var(--ink);background:#10140f57}
+:host-context(.theme-dark) #shell #nav :is(.treeRow,.navLink:not(.selected)):hover{background:#ffffff1c}
+:host-context(.theme-dark) #shell #timeline{color:var(--ink);background-color:var(--helm-surface,#242822);background-image:none}
+:host-context(.theme-dark) #shell #timeline .activitySwitch{color:var(--ink)}
+@container desk (min-width:470px){
+  #modalContent:has(> .themeChoices){
+    display:grid;grid-template-columns:104px minmax(0,1fr);gap:13px 8px;align-items:center;
+  }
+  #modalContent:has(> .themeChoices) > :is(h3:first-child,.themeChoices,.emptyMsg,.formEnd){grid-column:1/-1}
+  #modalContent:has(> .themeChoices) > :is(h3,.options){margin:0}
+  #modalContent:has(> .themeChoices) > h3:not(:first-child){font-size:.88rem;font-weight:550}
+  #modalContent:has(> .themeChoices) > .options button{font-size:.84rem;padding:7px 10px}
+  #modalContent:has(> .themeChoices) .themeChoices{margin-bottom:8px}
+  #modalContent:has(> .themeChoices) .formEnd{margin-top:3px;padding-top:15px;border-top:1px solid var(--line)}
+}
 `;
   }
 });
@@ -70683,8 +70942,9 @@ var require_helm_desk2 = __commonJS({
         this.data = viewData(this.plugin, this.store.state);
         this.draft = view.deskDraft || (view.deskDraft = { mode: "\u7075\u611F", capture: "", mood: "" });
       }
-      mount(host) {
+      mount(host, page = "") {
         this.host = host;
+        this.page = page;
         this.shadow = host.attachShadow({ mode: "open" });
         this.win = host.ownerDocument.defaultView;
         const style = host.ownerDocument.createElement("style");
@@ -70698,6 +70958,8 @@ var require_helm_desk2 = __commonJS({
         this.$ = (id) => this.shadow.getElementById(id);
         this.shadow.querySelectorAll("[data-icon]").forEach((el) => el.outerHTML = icon(el.dataset.icon));
         this.dialog = this.$("modal");
+        this.root.classList.toggle("noNav", !!this.plugin.settings.navCollapsed);
+        this.root.classList.toggle("noTimeline", !!this.plugin.settings.timeline?.collapsed);
         this.dialog.addEventListener("click", (event) => {
           if (event.target === this.dialog) this.close();
         });
@@ -70707,8 +70969,13 @@ var require_helm_desk2 = __commonJS({
         this.modeLabel();
         this.$("timeline").querySelector(".archive").insertAdjacentHTML("beforebegin", mini("schedule", "\u4ECA\u65E5\u6392\u671F", "", "mini scheduleLink"));
         this.$("scrim").onclick = () => this.hidePanels();
-        this.root.addEventListener("click", (e) => this.click(e));
-        this.root.addEventListener("keydown", (e) => this.keydown(e));
+        this.root.addEventListener("click", (e) => {
+          if (this.root.contains(e.target)) this.click(e);
+          else this.$("modeMenu").hidden = true;
+        });
+        this.root.addEventListener("keydown", (e) => {
+          if (this.root.contains(e.target)) this.keydown(e);
+        });
         this.$("capture").oninput = (e) => {
           const value = e.target.value;
           if (/^\/f(?:\s|$)/.test(value) && value.length > 2) {
@@ -70730,8 +70997,10 @@ var require_helm_desk2 = __commonJS({
         };
         this.unsubscribe = this.store.subscribe(() => this.refresh());
         this.resize = new this.win.ResizeObserver(() => {
+          if (this.disposed) return;
           const cols = columnCount(this.$("surface").clientWidth);
           if (this.columns !== cols) this.board();
+          if (this.page) this.view.applyLayout?.();
           if (this.outerWidth !== host.clientWidth) {
             this.outerWidth = host.clientWidth;
             this.hidePanels();
@@ -70751,11 +71020,41 @@ var require_helm_desk2 = __commonJS({
           this.visibility.observe(host);
         }
         this.resize.observe(this.$("surface"));
+        this.resize.observe(this.$("pageFrame"));
         this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
         this.onMotion = () => this.paint();
         this.motion?.addEventListener?.("change", this.onMotion);
         this.clock = this.win.setInterval(() => this.renderTimer(), 1e3);
+        this.$("surface").hidden = !!page;
+        this.$("pageFrame").hidden = !page;
         this.refresh();
+      }
+      showPage(page) {
+        if (this.closeGallery) this.exitPhotos();
+        this.close();
+        this.hidePanels();
+        this.page = page;
+        this.$("surface").hidden = !!page;
+        this.$("pageFrame").hidden = !page;
+        if (page && this.cards.size) {
+          this.$("board").replaceChildren();
+          this.cards.clear();
+          this.shape = null;
+          this.wind.attach();
+        }
+        if (page) this.paint();
+        else this.refresh();
+      }
+      updateBadge(action, count) {
+        const item = this.root.querySelector(`.navLink[data-action="${action}"]`);
+        if (!item) return;
+        let badge = item.querySelector("small");
+        if (!count) return badge?.remove();
+        if (!badge) {
+          badge = this.host.ownerDocument.createElement("small");
+          item.append(badge);
+        }
+        badge.textContent = String(count);
       }
       destroy() {
         this.disposed = true;
@@ -70877,6 +71176,8 @@ var require_helm_desk2 = __commonJS({
       paint() {
         const s = this.data;
         this.root.dataset.theme = s.theme;
+        this.root.dataset.page = this.page;
+        if (this.page) replaceContent(this.$("pageCord"), Art.rope(0, s.rope));
         this.root.classList.toggle("overcast", !s.sun);
         const wind = s.wind && !this.motion?.matches;
         this.root.classList.toggle("wind-on", wind);
@@ -70901,21 +71202,29 @@ var require_helm_desk2 = __commonJS({
         this.board();
       }
       nav() {
+        const brand = this.root.querySelector(".brand small");
+        if (brand) brand.textContent = this.plugin.settings.workspaceName || "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0";
+        const active = this.view._embeddedNotePath ? "editor" : this.view.active || "home";
         const link = (a, title, i, id = "", badge = "") => btn(
           a,
           (i ? icon(i) : '<i class="dot" style="--dot:#688b76"></i>') + span(title) + (badge ? small(badge) : ""),
           id,
-          "navLink" + (a === "home" ? " selected" : "")
+          "navLink" + (a === active ? " selected" : "")
         );
         const section = (cn, en, body) => `<div class="navgroup"><h3>${cn} <span>${en}</span></h3>${body}</div>`;
         const tree = this.fileRows("");
-        const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">\u6587\u4EF6\u6811 <span>FILES</span>' + btn("newModule", icon("plus"), "", "treeIcon", "\u65B0\u5EFA\u6587\u4EF6\u5939\u6A21\u5757") + '</h3><div class="vaultTree">' + (tree || '<button class="treeEmpty" type="button" data-action="newModule">\u65B0\u5EFA\u6587\u4EF6\u5939\u6A21\u5757</button>') + "</div></div>";
-        const rhythm = link("home", "\u9996\u9875\u6302\u5899", "grid") + link("inbox", "\u6536\u96C6\u7BB1", "inbox") + link("history", "\u590D\u76D8\u4E0E\u7F57\u76D8", "compass") + link("finance", "\u7406\u8D22", "finance", "", isReviewDue(this.plugin) ? "\u6709\u5F85\u590D\u76D8" : "");
-        const studio = link("notes", "\u7075\u611F\u5E93", "bulb") + link("canvas", "\u753B\u5E03", "canvas") + link("journal", this.plugin.settings.secureJournalName || "\u62FE\u5149\u65E5\u8BB0", "book") + link("templates", "\u6A21\u677F\u7BB1", "template") + link("more", "\u66F4\u591A\u5DE5\u5177", "settings");
+        const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">\u4E66\u67B6 <span>LIBRARY</span>' + btn("newModule", icon("plus"), "", "treeIcon", "\u65B0\u5EFA\u6587\u4EF6\u5939") + btn("manageShelf", icon("more"), "", "treeIcon", "\u7BA1\u7406\u4E66\u67B6") + '</h3><div class="vaultTree">' + (tree || '<button class="treeEmpty" type="button" data-action="newModule">\u65B0\u5EFA\u6587\u4EF6\u5939</button>') + "</div></div>";
+        const rhythm = link("home", this.plugin.settings.classicHome ? "\u9996\u9875" : "\u9996\u9875\u6302\u5899", "grid") + link("inbox", "\u6536\u96C6\u7BB1", "inbox", "", this.view.inboxFiles?.().length) + link("history", "\u590D\u76D8\u4E0E\u7F57\u76D8", "compass") + link("finance", "\u7406\u8D22", "finance", "", isReviewDue(this.plugin) ? "\u6709\u5F85\u590D\u76D8" : "");
+        const studio = link("notes", "\u7075\u611F\u5E93", "bulb", "", this.view._cardCount) + link("canvas", "\u753B\u5E03", "canvas", "", this.view.boardCount?.()) + link("journal", this.plugin.settings.secureJournalName || "\u62FE\u5149\u65E5\u8BB0", "book") + link("templates", "\u6A21\u677F\u7BB1", "template") + link("more", "\u66F4\u591A\u5DE5\u5177", "settings");
         const groups = this.$("groups");
-        const top = groups.querySelector(".vaultTree")?.scrollTop;
-        replaceContent(groups, section("\u8282\u5F8B", "RHYTHM", rhythm) + files + section("\u5DE5\u574A", "STUDIO", studio));
-        if (top) groups.querySelector(".vaultTree").scrollTop = top;
+        const content = section("\u8282\u5F8B", "RHYTHM", rhythm) + files + section("\u5DE5\u574A", "STUDIO", studio);
+        if (groups.deskHTML !== content) {
+          const top = groups.querySelector(".vaultTree")?.scrollTop;
+          replaceContent(groups, content);
+          this.view.renderNav?.(groups);
+          if (top) groups.querySelector(".vaultTree").scrollTop = top;
+        }
+        this.view._treeDirty = false;
       }
       fileRows(path, depth = 0) {
         const indent = 'style="--depth:' + Math.min(depth, 6) + '"';
@@ -70928,18 +71237,18 @@ var require_helm_desk2 = __commonJS({
           const label = mod.name || folder.name;
           const hint = (open ? "\u6298\u53E0 " : "\u5C55\u5F00 ") + folder.path;
           rows.push(
-            '<div class="treeRow" ' + indent + `><button type="button" data-action="toggleFolder" data-id="${escape(folder.path)}" class="treeIcon" aria-expanded="${open}" aria-label="${escape(hint)}">${icon("down")}</button>` + btn("openFolder", icon("folder") + span(label), folder.path, "treeLabel", "\u6253\u5F00\u6A21\u5757 \xB7 " + folder.path) + btn("newNote", icon("plus"), folderKey(folder.path), "treeIcon treeNew", "\u5728 " + folder.path + " \u65B0\u5EFA\u7B14\u8BB0") + "</div>"
+            '<div class="treeRow' + (key === this.view.active && !this.view._embeddedNotePath ? " selected" : "") + '" ' + indent + `><button type="button" data-action="toggleFolder" data-id="${escape(folder.path)}" class="treeIcon" aria-expanded="${open}" aria-label="${escape(hint)}">${icon("down")}</button>` + btn("openFolder", icon("folder") + span(label), folder.path, "treeLabel", "\u6253\u5F00\u6587\u4EF6\u5939 \xB7 " + folder.path) + btn("newNote", icon("plus"), folderKey(folder.path), "treeIcon treeNew", "\u5728 " + folder.path + " \u65B0\u5EFA\u7B14\u8BB0") + "</div>"
           );
           if (open) rows.push(this.fileRows(folder.path, depth + 1));
         }
         for (const file of treeFiles2(this.view, path)) {
           const name = file.extension === "md" ? file.basename : file.name;
-          rows.push('<div class="treeRow treeFile" ' + indent + ">" + btn("treeFile", icon("file") + span(name), file.path, "treeLabel", file.path) + "</div>");
+          rows.push('<div class="treeRow treeFile' + (file.path === this.view._embeddedNotePath ? " selected" : "") + '" ' + indent + ">" + btn("treeFile", icon("file") + span(name), file.path, "treeLabel", file.path) + "</div>");
         }
         return rows.join("");
       }
       board() {
-        if (this.$("shell").hidden || this.offscreen) return;
+        if (this.page || this.$("shell").hidden || this.offscreen) return;
         const board = this.$("board");
         const columns = this.columns = columnCount(this.$("surface").clientWidth);
         const rows = packRows(this.data.layout, columns);
@@ -70973,6 +71282,7 @@ var require_helm_desk2 = __commonJS({
         this.renderTimer();
       }
       renderTimer() {
+        if (this.page) return;
         const t = this.store.state.timer;
         const left = Math.ceil((t.end ? Math.max(0, t.end - Date.now()) : t.remaining) / 1e3);
         const label = this.$("timerText");
@@ -70997,10 +71307,20 @@ var require_helm_desk2 = __commonJS({
         if (this.host.clientWidth <= (nav ? 1e3 : 1220)) {
           this.root.classList.toggle("show" + id, !open);
           this.$("scrim").hidden = open;
-        } else this.root.classList.toggle("no" + id);
+        } else {
+          const collapsed = this.root.classList.toggle("no" + id);
+          if (nav) {
+            this.view.navCollapsed = this.plugin.settings.navCollapsed = collapsed;
+            void this.plugin.persistSettings?.();
+          } else this.view.timeline?.saveSettingsPatch({ collapsed });
+        }
       }
-      photos() {
+      async photos() {
         if (this.closeGallery) return;
+        if (this.view.active === "journal" && this.view.journal?.isFolderUnlocked()) {
+          await this.view.journal.lock("\u5DF2\u79BB\u5F00\u62FE\u5149\u65E5\u8BB0\uFF0C\u91CD\u65B0\u8FDB\u5165\u65F6\u8BF7\u89E3\u9501\u3002");
+          if (!this.active) return;
+        }
         this.hidePanels();
         this.wind.pause();
         const container = this.$("memory");
@@ -71013,15 +71333,17 @@ var require_helm_desk2 = __commonJS({
           wind: s.wind && !this.motion?.matches,
           gust: s.gust,
           sun: s.sun,
-          onClose: () => {
-            this.closeGallery?.();
-            this.closeGallery = null;
-            container.hidden = true;
-            this.$("shell").hidden = false;
-            this.shape = null;
-            this.refresh();
-          }
+          onClose: () => this.exitPhotos()
         });
+      }
+      exitPhotos() {
+        this.closeGallery?.();
+        this.closeGallery = null;
+        this.$("memory").hidden = true;
+        this.$("shell").hidden = false;
+        this.shape = null;
+        this.wind.attach();
+        this.refresh();
       }
       finance() {
         this.close();
@@ -71159,8 +71481,18 @@ var require_helm_desk2 = __commonJS({
                 return this.close();
               case "home":
                 this.hidePanels();
+                if (this.page) return this.view.go("home");
                 this.$("surface").scrollTop = 0;
                 return;
+              case "manageShelf":
+                this.hidePanels();
+                return this.view.openModuleManager();
+              case "activityRail": {
+                const open = this.$("timeline").classList.toggle("detailed");
+                el.setAttribute("aria-pressed", String(open));
+                el.querySelector("span").textContent = open ? "\u8FD4\u56DE\u4ECA\u65E5\u8BB0\u5F55" : "\u8FD1\u671F\u52A8\u6001\u4E0E\u4ECA\u65E5\u65F6\u95F4\u8F74";
+                return this.view.showDeskActivity(open);
+              }
               case "timeline":
                 return this.togglePanel(false);
               case "nav":
@@ -71206,6 +71538,7 @@ var require_helm_desk2 = __commonJS({
               case "treeFile": {
                 const file = treeFile2(this.view, id);
                 if (!file) return this.toast("\u6587\u4EF6\u5DF2\u79FB\u52A8\u6216\u4E0D\u53EF\u7528");
+                if (this.view._embeddedNotePath === file.path) return this.hidePanels();
                 if (file.extension !== "md") return this.plugin.openNativeFile(file);
                 return this.view.openFile(file);
               }
@@ -72007,10 +72340,10 @@ var ModuleEditorModal = class extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass("cl-modaleditor");
-    contentEl.createEl("h2", { text: this.module ? "\u7F16\u8F91\u6A21\u5757" : "\u65B0\u5EFA\u6A21\u5757" });
+    contentEl.createEl("h2", { text: this.module ? "\u7F16\u8F91\u6587\u4EF6\u5939" : "\u65B0\u5EFA\u6587\u4EF6\u5939" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: this.module ? "\u6A21\u5757\u5C31\u662F\u6587\u4EF6\u5939\uFF1A\u540D\u5B57\u6539\u4E86\u6587\u4EF6\u5939\u8DDF\u7740\u6539\uFF0C\u6A21\u5757\u5185\u5BB9\u59CB\u7EC8\u662F\u90A3\u4E2A\u6587\u4EF6\u5939\u91CC\u7684\u6587\u4EF6\u3002" : "\u6A21\u5757\u5C31\u662F\u6587\u4EF6\u5939\uFF1A\u4FDD\u5B58\u65F6\u4F1A\u5728\u5E93\u6839\u76EE\u5F55\u5EFA\u4E00\u4E2A\u540C\u540D\u6587\u4EF6\u5939\uFF0C\u5C31\u50CF\u5728\u6587\u4EF6\u6811\u91CC\u65B0\u5EFA\u6587\u4EF6\u5939\u4E00\u6837\u3002"
+      text: this.module ? "\u6A21\u5757\u5C31\u662F\u6587\u4EF6\u5939\uFF1A\u540D\u5B57\u6539\u4E86\u6587\u4EF6\u5939\u8DDF\u7740\u6539\uFF0C\u6A21\u5757\u5185\u5BB9\u59CB\u7EC8\u662F\u90A3\u4E2A\u6587\u4EF6\u5939\u91CC\u7684\u6587\u4EF6\u3002" : "\u4FDD\u5B58\u540E\u4F1A\u5728\u4ED3\u5E93\u6839\u76EE\u5F55\u521B\u5EFA\u540C\u540D\u6587\u4EF6\u5939\uFF0C\u5E76\u663E\u793A\u5728\u4E66\u67B6\u4E0A\u3002"
     });
     let name = this.module ? this.module.name || "" : this.initialName;
     new Setting(contentEl).setName("\u540D\u79F0").setDesc(
@@ -72186,7 +72519,7 @@ var RenameModuleModal = class extends Modal {
     contentEl.createEl("h2", { text: "\u91CD\u547D\u540D\u6A21\u5757" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: "\u4F1A\u540C\u6B65\u91CD\u547D\u540D\u6587\u4EF6\u6811\u4E2D\u7684\u6587\u4EF6\u5939\uFF0C\u6A21\u5757\u91CC\u7684\u7B14\u8BB0\u548C\u5B50\u6A21\u5757\u4F1A\u4E00\u8D77\u6539\u540D\u3002"
+      text: "\u8FD9\u5C06\u540C\u6B65\u91CD\u547D\u540D\u4ED3\u5E93\u4E2D\u7684\u6587\u4EF6\u5939\uFF0C\u6587\u4EF6\u5939\u5185\u7684\u7B14\u8BB0\u548C\u5B50\u76EE\u5F55\u4F1A\u4E00\u8D77\u79FB\u52A8\u3002"
     });
     let value = this.name;
     let inputEl = null;
@@ -72292,7 +72625,7 @@ var FolderPickerModal = class extends Modal {
     });
     form.createDiv({
       cls: "cl-modal-hint",
-      text: "\u652F\u6301\u591A\u7EA7\u8DEF\u5F84\uFF0C\u521B\u5EFA\u540E\u4F1A\u7ACB\u5373\u51FA\u73B0\u5728 Obsidian \u6587\u4EF6\u6811\u91CC\u3002"
+      text: "\u652F\u6301\u591A\u7EA7\u8DEF\u5F84\uFF0C\u65B0\u5EFA\u7684\u6587\u4EF6\u5939\u4F1A\u540C\u6B65\u663E\u793A\u5728\u4E66\u67B6\u548C\u4ED3\u5E93\u4E2D\u3002"
     });
     const formFoot = form.createDiv({ cls: "cl-modalfoot" });
     const backBtn = formFoot.createEl("button", { cls: "cl-btn", text: "\u8FD4\u56DE" });
@@ -72363,7 +72696,7 @@ var ModulePickerModal = class extends Modal {
     contentEl.createEl("h2", { text: "\u5F52\u5165\u6A21\u5757" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: "\u6309\u6587\u4EF6\u6811\u5C42\u7EA7\u5C55\u793A\uFF0C\u70B9\u4EFB\u610F\u4E00\u7EA7\u6A21\u5757\u5373\u53EF\u5F52\u5165\u3002\u9009\u4E2D\u7684\u6587\u4EF6\u4F1A\u79FB\u52A8\u5230\u8BE5\u6A21\u5757\u7684\u4FDD\u5B58\u6587\u4EF6\u5939\uFF0C\u5E76\u8BB0\u5F55\u5F52\u5C5E\uFF1B\u7B14\u8BB0\u540C\u65F6\u5199\u5165 module \u5B57\u6BB5\u3002"
+      text: "\u9009\u62E9\u4E66\u67B6\u4E0A\u7684\u6587\u4EF6\u5939\u3002\u9009\u4E2D\u7684\u6587\u4EF6\u4F1A\u79FB\u52A8\u5230\u8BE5\u76EE\u5F55\uFF0C\u7B14\u8BB0\u8FD8\u4F1A\u5199\u5165 module \u5C5E\u6027\u3002"
     });
     this.listEl = contentEl.createDiv({ cls: "cl-picklist cl-modtree cl-modpick" });
     const expandAll = (mod) => {
@@ -72376,7 +72709,7 @@ var ModulePickerModal = class extends Modal {
     roots.forEach(expandAll);
     this.renderList();
     const foot = contentEl.createDiv({ cls: "cl-modalfoot" });
-    const create2 = foot.createEl("button", { cls: "cl-btn", text: "\u65B0\u5EFA\u6A21\u5757\u2026" });
+    const create2 = foot.createEl("button", { cls: "cl-btn", text: "\u65B0\u5EFA\u6587\u4EF6\u5939\u2026" });
     create2.onclick = () => {
       this.close();
       if (this.options.onCreate) this.options.onCreate();
@@ -72390,7 +72723,7 @@ var ModulePickerModal = class extends Modal {
     list.empty();
     const roots = this.options.getRootModules ? this.options.getRootModules() : [];
     if (!roots.length) {
-      list.createDiv({ cls: "cl-modal-hint", text: "\u8FD8\u6CA1\u6709\u6A21\u5757\uFF0C\u70B9\u4E0B\u9762\u7684\u300C\u65B0\u5EFA\u6A21\u5757\u2026\u300D\u3002" });
+      list.createDiv({ cls: "cl-modal-hint", text: "\u4E66\u67B6\u8FD8\u7A7A\u7740\uFF0C\u70B9\u4E0B\u65B9\u7684\u300C\u65B0\u5EFA\u6587\u4EF6\u5939\u2026\u300D\u3002" });
       return;
     }
     const all = this.options.getAllModules ? this.options.getAllModules() : roots;
@@ -72444,15 +72777,15 @@ var ModuleManagerModal = class extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass("cl-modaleditor");
-    contentEl.createEl("h2", { text: "\u7BA1\u7406\u6A21\u5757" });
+    contentEl.createEl("h2", { text: "\u7BA1\u7406\u4E66\u67B6" });
     contentEl.createDiv({
       cls: "cl-modal-hint",
-      text: "\u6309\u6587\u4EF6\u6811\u5C42\u7EA7\u5C55\u793A\u3002\u5220\u9664\u6A21\u5757\u548C Obsidian \u5220\u9664\u6587\u4EF6\u5939\u4E00\u81F4\uFF1A\u6574\u4E2A\u6587\u4EF6\u5939\u8FDE\u540C\u6587\u4EF6\u548C\u5B50\u6587\u4EF6\u5939\uFF08\u542B\u5B50\u6A21\u5757\uFF09\u4E00\u8D77\u6309\u300C\u5220\u9664\u6587\u4EF6\u300D\u8BBE\u7F6E\u5904\u7406\u3002"
+      text: "\u5220\u9664\u4E66\u67B6\u4E0A\u7684\u6587\u4EF6\u5939\u65F6\uFF0CObsidian \u4F1A\u6309\u300C\u5220\u9664\u6587\u4EF6\u300D\u8BBE\u7F6E\u5904\u7406\u6574\u4E2A\u6587\u4EF6\u5939\uFF0C\u5305\u62EC\u5176\u4E2D\u7684\u6240\u6709\u6587\u4EF6\u548C\u5B50\u76EE\u5F55\u3002"
     });
     this.listEl = contentEl.createDiv({ cls: "cl-picklist cl-modtree" });
     this.renderList();
     const foot = contentEl.createDiv({ cls: "cl-modalfoot" });
-    const create2 = foot.createEl("button", { cls: "cl-btn cl-btn-accent", text: "\u65B0\u5EFA\u6A21\u5757" });
+    const create2 = foot.createEl("button", { cls: "cl-btn cl-btn-accent", text: "\u65B0\u5EFA\u6587\u4EF6\u5939" });
     create2.onclick = () => {
       this.close();
       if (this.options.onCreate) this.options.onCreate();
@@ -72466,7 +72799,7 @@ var ModuleManagerModal = class extends Modal {
     list.empty();
     const roots = this.options.getRootModules ? this.options.getRootModules() : [];
     if (!roots.length) {
-      list.createDiv({ cls: "cl-modal-hint", text: "\u8FD8\u6CA1\u6709\u6A21\u5757\uFF0C\u70B9\u4E0B\u9762\u7684\u300C\u65B0\u5EFA\u6A21\u5757\u300D\u3002" });
+      list.createDiv({ cls: "cl-modal-hint", text: "\u4E66\u67B6\u8FD8\u7A7A\u7740\uFF0C\u70B9\u4E0B\u65B9\u7684\u300C\u65B0\u5EFA\u6587\u4EF6\u5939\u300D\u3002" });
       return;
     }
     const all = this.options.getAllModules ? this.options.getAllModules() : roots;
@@ -73325,21 +73658,18 @@ var HelmView = class extends ItemView {
     this._ro.observe(this.containerEl);
   }
   applyLayout() {
-    if (this.sunDesk) return;
+    if (!this.sunDesk?.page) return;
     const app = this.appEl;
     if (!app) return;
     let w = 0;
     try {
-      w = this.containerEl.clientWidth || 0;
+      w = app.clientWidth || this.containerEl.clientWidth || 0;
     } catch (e) {
       w = 0;
     }
     if (w < 40) return;
     app.classList.toggle("is-compact", w < 1120);
     app.classList.toggle("is-mini", w < 940);
-    app.classList.toggle("is-nav-collapsed", !!this.navCollapsed);
-    app.classList.toggle("is-tl-narrow-hidden", w < 980);
-    if (this.timeline) this.timeline.applyVisibility(app);
     const pad = Math.max(12, Math.min(28, Math.round(w * 0.026)));
     app.style.setProperty("--cl-pad", pad + "px");
     this.fitHomeNotes(app);
@@ -73777,8 +74107,11 @@ var HelmView = class extends ItemView {
     if (this.active === "canvas") this.destroyGallery();
     if (this.active === "notes") this.destroyNotes();
     if (this.active === "journal" && this.journal) this.journal.destroy();
+    const ownerMod = this.moduleForFile(file);
+    if (ownerMod) {
+      for (const node of this.modulePath(ownerMod)) this._navExpanded.add(moduleIdOf(node));
+    }
     if (["canvas", "notes", "journal"].includes(this.active)) {
-      const ownerMod = typeof this.moduleForFile === "function" ? this.moduleForFile(file) : null;
       this.active = ownerMod ? moduleIdOf(ownerMod) : "home";
     }
     this._embeddedNotePath = file.path;
@@ -73934,8 +74267,8 @@ var HelmView = class extends ItemView {
       })
     );
     menu.addItem(
-      (item) => item.setTitle("\u65B0\u5EFA\u6A21\u5757\u2026").setIcon("folder-plus").onClick(() => {
-        this.promptSubmodule(mod, "\u65B0\u5EFA\u6A21\u5757");
+      (item) => item.setTitle("\u65B0\u5EFA\u6587\u4EF6\u5939\u2026").setIcon("folder-plus").onClick(() => {
+        this.promptSubmodule(mod, "\u65B0\u5EFA\u6587\u4EF6\u5939");
       })
     );
     menu.addItem(
@@ -74425,6 +74758,7 @@ var HelmView = class extends ItemView {
   }
   clearDropHighlights() {
     this.containerEl.querySelectorAll(".is-drop-target").forEach((el) => el.removeClass("is-drop-target"));
+    this.sunDesk?.shadow.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
   }
   bindDropTarget(el, mode, mod) {
     el.addEventListener("dragover", (evt) => {
@@ -74525,11 +74859,8 @@ var HelmView = class extends ItemView {
       new Notice("\u8BF7\u624B\u52A8\u6253\u5F00\u8BBE\u7F6E \u2192 Helm");
     }
   }
-  setNavCollapsed(on) {
-    this.navCollapsed = !!on;
-    this.plugin.settings.navCollapsed = this.navCollapsed;
-    if (this.plugin.persistSettings) this.plugin.persistSettings();
-    this.applyLayout();
+  openWorkspaceSearch() {
+    openGlobalSearch(this);
   }
   refresh() {
     if (!this.containerEl) return;
@@ -74541,15 +74872,14 @@ var HelmView = class extends ItemView {
     }
     this._needsRefresh = false;
     this._ownership = null;
-    if (this._treeDirty && !this.sunDesk && (this._embeddedNotePath || ["canvas", "notes", "journal"].includes(this.active))) {
-      this.refreshNav();
-    }
-    if (this.sunDesk) {
+    if (!this.sunDesk) return;
+    if (!this.sunDesk.page) {
       this._mdFiles = this.app.vault.getMarkdownFiles();
       this._contentFiles = this._mdFiles.filter(isContentFile);
       this.sunDesk.refresh();
-      return;
-    }
+    } else if (this._treeDirty) this.refreshNav();
+    if (this.activityHost) void this.timeline.refreshContent();
+    if (!this.sunDesk.page) return;
     if (this.active === "canvas" && this.gallery) {
       this.gallery.refresh();
       this.syncBoardNavCount();
@@ -74557,39 +74887,26 @@ var HelmView = class extends ItemView {
     }
     if (this.active === "notes" && this.notes) {
       this.notes.refresh();
-      if (this.timeline) void this.timeline.refreshContent();
       return;
     }
     if (this.active === "journal" && this.journal) return;
+    if (this.sunDesk.dialog.open || this.sunDesk.closeGallery) return;
+    const focused = this.contentEl.ownerDocument.activeElement;
+    if (this.sheet?.contains(focused) && focused.matches("input,textarea,select,[contenteditable=true]")) return;
     if (this._embeddedNotePath && this.embeddedMd) {
       this.syncBoardNavCount();
       return;
     }
-    const focused = document.activeElement;
     this._todoHadFocus = !!(focused && focused.classList && focused.classList.contains("cl-hm-todoaddinput"));
     this.render();
   }
-  /* 只重建左侧导航：文件树里增删、重命名文件夹后模块列表变了，
-   * 但不该整页重绘（画布、卡片面板重绘会丢当前状态），所以只换掉 .cl-nav 这棵。 */
   refreshNav() {
-    if (this.sunDesk) return this.sunDesk.nav();
-    if (!this.appEl) return;
-    const main = this.appEl.querySelector(":scope > .cl-main");
-    const old = this.appEl.querySelector(":scope > .cl-nav");
-    if (!main || !old) return;
-    const scrollTop = old.querySelector(".cl-navlist")?.scrollTop;
-    const tmp = this.appEl.ownerDocument.createElement("div");
-    this.renderNav(tmp);
-    const nav = tmp.firstElementChild;
-    if (!nav) return;
-    this.appEl.insertBefore(nav, main);
-    old.remove();
-    if (scrollTop) nav.querySelector(".cl-navlist").scrollTop = scrollTop;
-    this.applyLayout();
+    this.sunDesk?.nav();
   }
   /** 卡片文件写入后只刷新卡片数据，通知里有文件路径时不再整页 load */
   applyFileCards(path, content) {
-    if (this.sunDesk) return this.sunDesk.refresh();
+    this.sunDesk?.refresh();
+    if (!this.sunDesk?.page) return;
     if (this.active === "notes" && this.notes) {
       this.notes.applyFileCards(path, content);
       return;
@@ -74618,6 +74935,9 @@ var HelmView = class extends ItemView {
     this.refreshModulePage();
   }
   go(id) {
+    if (this.sunDesk?.closeGallery) this.sunDesk.exitPhotos();
+    this.sunDesk?.hidePanels();
+    this.sunDesk?.close();
     if (id === "journal" && this.active === id && this.journal) return;
     if (this._embeddedNotePath) this.destroyEmbeddedNote();
     if (id !== this.active && this._officePreviewPath) this.closeOfficePreview();
@@ -74659,51 +74979,14 @@ var HelmView = class extends ItemView {
     }).length;
   }
   syncBoardNavCount() {
-    if (!this.appEl) return;
-    const item = this.appEl.querySelector('.cl-navitem[data-nav="canvas"]');
-    if (!item) return;
-    const total = this.boardCount();
-    let badge = item.querySelector(".cl-navcount");
-    if (!total) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-    const next = String(total);
-    if (badge.textContent !== next) badge.setText(next);
+    this.sunDesk?.updateBadge("canvas", this.boardCount());
   }
-  // 收件箱徽标：文件增删改名后立刻同步数字。
-  // 不能等整页 render——新建笔记会在新标签页打开，本视图此刻不可见，
-  // refresh() 只会记下 _needsRefresh 就返回，数字要等下次手动重绘才变。
   syncInboxNavCount() {
-    if (!this.appEl) return;
-    const item = this.appEl.querySelector('.cl-navitem[data-nav="inbox"]');
-    if (!item) return;
-    const total = this.inboxFiles().length;
-    let badge = item.querySelector(".cl-navcount");
-    if (!total) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-    const next = String(total);
-    if (badge.textContent !== next) badge.setText(next);
+    this.sunDesk?.updateBadge("inbox", this.inboxFiles().length);
   }
-  // 卡片笔记徽标：卡片页同样只做局部刷新，数字由面板读完全部卡片后推过来。
   syncCardNavCount(total) {
-    if (!this.appEl) return;
-    const item = this.appEl.querySelector('.cl-navitem[data-nav="notes"]');
-    if (!item) return;
-    const n = typeof total === "number" ? total : this._cardCount || 0;
-    this._cardCount = n;
-    let badge = item.querySelector(".cl-navcount");
-    if (!n) {
-      if (badge) badge.remove();
-      return;
-    }
-    if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-    const next = String(n);
-    if (badge.textContent !== next) badge.setText(next);
+    if (typeof total === "number") this._cardCount = total;
+    this.sunDesk?.updateBadge("notes", this._cardCount);
   }
   // 卡片页以外（此刻停在画布）没有面板缓存，只能重读一次卡片文件。
   async recountCardNav() {
@@ -74719,24 +75002,6 @@ var HelmView = class extends ItemView {
     const notes = this.plugin.childPlugins?.[NOTES_ID];
     if (notes?.listCardFiles) return notes.listCardFiles().slice().sort((a, b) => b.name.localeCompare(a.name));
     return this.app.vault.getFiles().filter((f) => f.extension === "md" && f.path.startsWith(CARD_FOLDER + "/")).sort((a, b) => b.stat.mtime - a.stat.mtime);
-  }
-  // 卡片总数只有读文件才知道，导航先渲染，数字到了再补进徽标。
-  fillCardCount(item) {
-    const helm = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID] || this.app.plugins.plugins && this.app.plugins.plugins[LEGACY.notesId];
-    if (!helm || typeof helm.readAllCards !== "function") return;
-    helm.readAllCards().then((cards) => {
-      const total = Array.isArray(cards) ? cards.length : 0;
-      this._cardCount = total;
-      if (!item.isConnected) return;
-      let badge = item.querySelector(".cl-navcount");
-      if (!total) {
-        if (badge) badge.remove();
-        return;
-      }
-      if (!badge) badge = item.createDiv({ cls: "cl-navcount" });
-      badge.setText(String(total));
-    }).catch(() => {
-    });
   }
   parseCards(text, file) {
     const lines = text.split(/\r?\n/);
@@ -74827,302 +75092,84 @@ var HelmView = class extends ItemView {
   destroySunDesk() {
     if (this.sunDesk) this.sunDesk.destroy();
     this.sunDesk = null;
+    this.activityHost = null;
+    this.sheet = null;
   }
   render() {
-    this.destroySunDesk();
     this._mdFiles = this.app.vault.getMarkdownFiles();
     this._contentFiles = this._mdFiles.filter(isContentFile);
     if (this.active !== "canvas") this.destroyGallery();
     if (this.active !== "notes") this.destroyNotes();
-    this.contentEl.empty();
-    this.contentEl.addClass("cl-content");
-    if (this.active === "home" && !this._embeddedNotePath && !this._officePreviewPath && !this.plugin.settings.classicHome) {
-      if (this.timeline) this.timeline.destroy();
+    const embeddedFile = this._embeddedNotePath ? this.app.vault.getAbstractFileByPath(this._embeddedNotePath) : null;
+    const writing = embeddedFile?.extension?.toLowerCase() === "md" && !["journal", "canvas", "notes"].includes(this.active);
+    if (!writing && this._embeddedNotePath) this.destroyEmbeddedNote();
+    const activeModule = this.moduleById(this.active);
+    if (!activeModule && !["home", "inbox", "canvas", "notes", "journal"].includes(this.active)) this.active = "home";
+    const page = writing ? "editor" : activeModule ? "module" : this.active !== "home" ? this.active : this._officePreviewPath ? "preview" : this.plugin.settings.classicHome ? "classic" : "";
+    if (!this.sunDesk) {
+      this.contentEl.empty();
+      this.contentEl.addClass("cl-content");
       this.timeline = new HelmTimelinePanel(this.app, this.plugin, this);
       this.appEl = this.contentEl.createDiv({ cls: "helm-desk-host" });
       this.sunDesk = new SunDesk(this);
-      this.sunDesk.mount(this.appEl);
-      return;
+      this.sunDesk.mount(this.appEl, page);
+      void this.recountCardNav();
+    } else {
+      this.sheet?.remove();
+      this.sheet = null;
+      this.appEl = this.sunDesk.host;
+      this.sunDesk.showPage(page);
     }
-    const root2 = this.contentEl.createDiv({ cls: "cl-app" });
-    const themeId = this.plugin.currentTheme();
-    this.containerEl.dataset.helmTheme = themeId;
-    root2.dataset.helmTheme = themeId;
-    this.appEl = root2;
-    this.renderNav(root2);
+    if (!page) return;
+    const root2 = this.sunDesk.host.createDiv({ cls: "cl-app helm-desk-page", attr: { slot: "page" } });
+    root2.dataset.helmPage = page;
+    root2.dataset.helmTheme = this.plugin.currentTheme();
+    this.sheet = this.appEl = root2;
     const main = root2.createDiv({ cls: "cl-main" });
-    const restore = main.createDiv({ cls: "cl-navrestore" });
-    restore.setAttribute("aria-label", "\u5C55\u5F00 Helm \u4FA7\u680F");
-    setIcon(restore, "chevrons-right");
-    restore.onclick = () => this.setNavCollapsed(false);
     const scroll = main.createDiv({ cls: "cl-scroll" });
-    const mountTimelineRail = () => {
-      if (!this.timeline) this.timeline = new HelmTimelinePanel(this.app, this.plugin, this);
-      this.timeline.mount(root2, main);
-    };
-    const embeddedFile = this._embeddedNotePath ? this.app.vault.getAbstractFileByPath(this._embeddedNotePath) : null;
-    if (embeddedFile && String(embeddedFile.extension || "").toLowerCase() === "md" && !["journal", "canvas", "notes"].includes(this.active)) {
+    if (writing) {
       if (!this.embeddedMd) this.embeddedMd = new HelmEmbeddedMarkdownView(this.app, this.plugin, this);
       void this.embeddedMd.mount(scroll, embeddedFile, this._embeddedNoteOpts || {});
       this._embeddedNoteOpts = null;
-      mountTimelineRail();
       this.applyLayout();
       return;
-    } else if (this._embeddedNotePath) {
-      this.destroyEmbeddedNote();
     }
-    const activeModule = this.moduleById(this.active);
     if (this.active !== "journal" && !activeModule) this.renderOfficePreviewSlot(scroll);
-    if (this.active === "inbox") {
-      this.renderInbox(scroll);
-    } else if (this.active === "canvas") {
-      this.renderCanvas(scroll);
-    } else if (this.active === "notes") {
-      this.renderNotes(scroll);
-    } else if (this.active === "journal") {
-      this.renderJournal(scroll);
-    } else if (this.active === "home") {
-      this.renderHome(scroll);
-    } else {
-      if (activeModule) this.renderModule(scroll, activeModule);
-      else this.renderHome(scroll);
-    }
-    mountTimelineRail();
+    if (this.active === "inbox") this.renderInbox(scroll);
+    else if (this.active === "canvas") this.renderCanvas(scroll);
+    else if (this.active === "notes") this.renderNotes(scroll);
+    else if (this.active === "journal") this.renderJournal(scroll);
+    else if (activeModule) this.renderModule(scroll, activeModule);
+    else if (page === "classic") this.renderHome(scroll);
     this.applyLayout();
   }
   renderNav(root2) {
-    this._treeDirty = false;
-    const nav = root2.createDiv({ cls: "cl-nav" });
-    const brand = nav.createDiv({ cls: "cl-brand" });
-    brand.createDiv({ cls: "cl-mark", text: "H" });
-    const brandName = this.plugin.settings.workspaceName || "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0";
-    const brandText = brand.createDiv({ cls: "cl-brand-txt" });
-    brandText.createDiv({ cls: "cl-brand-name", text: brandName });
-    brandText.createDiv({
-      cls: "cl-brand-sub",
-      text: brandName === "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0" ? "Helm Workspace" : "\u4E2A\u4EBA\u5DE5\u4F5C\u53F0"
-    });
-    const collapseBtn = brand.createDiv({ cls: "cl-navtoggle" });
-    collapseBtn.setAttribute("aria-label", "\u6536\u8D77 Helm \u4FA7\u680F");
-    setIcon(collapseBtn, "chevrons-left");
-    collapseBtn.onclick = () => this.setNavCollapsed(true);
-    const navSearch = nav.createDiv({
-      cls: "cl-navsearch",
-      attr: { role: "button", tabindex: "0", "aria-label": "\u641C\u7D22\u5DE5\u4F5C\u53F0" }
-    });
-    setIcon(navSearch.createSpan({ cls: "cl-navsearch-ico" }), "search");
-    navSearch.createSpan({ cls: "cl-navsearch-ph", text: "\u641C\u7D22\u5DE5\u4F5C\u53F0\u2026" });
-    navSearch.createEl("kbd", { cls: "cl-navsearch-kbd", text: "\u2318K" });
-    navSearch.onclick = () => openGlobalSearch(this);
-    navSearch.onkeydown = (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+    const inbox = root2.querySelector('[data-action="inbox"]');
+    if (inbox) this.bindDropTarget(inbox, "root");
+    for (const label of root2.querySelectorAll('[data-action="openFolder"]')) {
+      const mod = this.moduleForFolder(label.dataset.id);
+      if (!mod) continue;
+      const row = label.closest(".treeRow");
+      this.bindDropTarget(row, "module", mod);
+      row.oncontextmenu = (event) => {
         event.preventDefault();
-        openGlobalSearch(this);
-      }
-    };
-    const navList = nav.createDiv({ cls: "cl-navlist" });
-    const group2 = (caption) => {
-      const g = navList.createDiv({ cls: "cl-navgroup" });
-      g.createDiv({ cls: "cl-navcap", text: caption });
-      return g;
-    };
-    const addItem = (parent, { label, icon, tile, color, active, count, navKey, onClick, onContextMenu, depth = 0, chevron = false, hasChildren = false, expanded = false, onToggle }) => {
-      const item = parent.createDiv({
-        cls: "cl-navitem" + (active ? " is-active" : "") + (depth > 0 ? " is-sub" : "")
-      });
-      item.setAttribute("aria-label", label);
-      if (navKey) item.setAttribute("data-nav", navKey);
-      if (depth > 0) item.style.paddingLeft = 9 + depth * 14 + "px";
-      if (chevron) {
-        const chev = item.createDiv({ cls: "cl-navchev" + (hasChildren ? "" : " is-blank") });
-        if (hasChildren) {
-          setIcon(chev, expanded ? "chevron-down" : "chevron-right");
-          chev.onclick = (event) => {
-            event.stopPropagation();
-            if (onToggle) onToggle();
-          };
-        }
-      }
-      const iconEl = item.createDiv({
-        cls: "cl-navicon" + (tile ? " cl-navtile " + tile : "")
-      });
-      if (color) iconEl.style.setProperty("--tint", color);
-      setIcon(iconEl, icon);
-      item.createDiv({ cls: "cl-navlabel", text: label });
-      if (count > 0) item.createDiv({ cls: "cl-navcount", text: String(count) });
-      item.onclick = onClick;
-      if (onContextMenu) {
-        item.oncontextmenu = (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onContextMenu(event);
-        };
-      }
-      return item;
-    };
-    const overview = group2("OVERVIEW");
-    addItem(overview, {
-      label: "\u9996\u9875",
-      icon: "home",
-      active: this.active === "home",
-      onClick: () => this.go("home")
-    });
-    const inboxItem = addItem(overview, {
-      label: "\u6536\u96C6\u7BB1",
-      icon: "inbox",
-      active: this.active === "inbox",
-      count: this.inboxFiles().length,
-      navKey: "inbox",
-      onClick: () => this.go("inbox")
-    });
-    this.bindDropTarget(inboxItem, "root");
-    const modules = navList.createDiv({ cls: "cl-navgroup" });
-    const capRow = modules.createDiv({ cls: "cl-navcap-row" });
-    capRow.createDiv({ cls: "cl-navcap", text: "\u6587\u4EF6\u6811" });
-    const capActs = capRow.createDiv({ cls: "cl-navcap-acts" });
-    const addModule = capActs.createDiv({ cls: "cl-navcap-btn" });
-    addModule.setAttribute("aria-label", "\u65B0\u5EFA\u6A21\u5757");
-    setIcon(addModule, "plus");
-    addModule.onclick = () => this.openModuleEditor(null);
-    const manageModule = capActs.createDiv({ cls: "cl-navcap-btn" });
-    manageModule.setAttribute("aria-label", "\u7BA1\u7406\u6A21\u5757");
-    setIcon(manageModule, "more-horizontal");
-    manageModule.onclick = () => this.openModuleManager();
-    const allModules = this.getModules();
-    const roots = this.rootModules();
-    const drawFile = (file, depth) => {
-      const note = file.extension === "md";
-      const item = addItem(modules, {
-        label: note ? file.basename : file.name,
-        icon: note ? "file-text" : "file",
-        active: file.path === this._embeddedNotePath,
-        depth,
-        onClick: () => {
-          if (treeFile(this, file.path) !== file) return this.refreshNav();
-          if (!note) return this.plugin.openNativeFile(file);
-          if (file.path !== this._embeddedNotePath) this.openFile(file);
-        }
-      });
-      item.title = file.path;
-    };
-    const drawModule = (mod, depth) => {
-      const key = moduleIdOf(mod);
-      const children = this.submodulesOf(mod);
-      const files = treeFiles(this, this.moduleTargetFolder(mod));
-      const hasChildren = children.length > 0 || files.length > 0;
-      const expanded = this._navExpanded.has(key);
-      const index = allModules.indexOf(mod);
-      const navItem = addItem(modules, {
-        label: mod.name,
-        icon: mod.icon || (children.length ? "folder" : "file-text"),
-        tile: "cl-tint-" + (index >= 0 ? index % 5 : depth % 5),
-        color: mod.color,
-        active: this.active === key,
-        // 父模块显示「含子模块」的总数（自身本层 + 所有后代），与页头口径一致；
-        // 没有子模块时就是本层数量，与以前行为相同。
-        count: children.length ? this.moduleTreeNoteFiles(mod).length + this.moduleTreeOfficeFiles(mod).length : this.moduleNoteFiles(mod).length + this.moduleOfficeFiles(mod).length,
-        depth,
-        chevron: true,
-        hasChildren,
-        expanded,
-        onContextMenu: (event) => this.showModuleMenu(mod, event),
-        onToggle: () => {
-          if (expanded) this._navExpanded.delete(key);
-          else this._navExpanded.add(key);
-          this.refreshNav();
-        },
-        // 与文件树一致：有子模块时，点击模块名本身就展开/折叠；没有子模块则只做导航
-        onClick: () => {
-          if (hasChildren) {
-            if (expanded) this._navExpanded.delete(key);
-            else this._navExpanded.add(key);
-          }
-          this.go(key);
-        }
-      });
-      this.bindDropTarget(navItem, "module", mod);
-      if (expanded) {
-        children.forEach((child) => drawModule(child, depth + 1));
-        files.forEach((file) => drawFile(file, depth + 1));
-      }
-    };
-    roots.forEach((mod) => drawModule(mod, 0));
-    const looseFiles = treeFiles(this, "");
-    looseFiles.forEach((file) => drawFile(file, 0));
-    if (!roots.length && !looseFiles.length) {
-      modules.createDiv({ cls: "cl-navempty", text: "\u8DDF\u968F\u6587\u4EF6\u5939\uFF1A\u5E93\u91CC\u8FD8\u6CA1\u6709\u6587\u4EF6\u5939" });
+        event.stopPropagation();
+        this.showModuleMenu(mod, event);
+      };
     }
-    const workspace = group2("WORKSPACE");
-    addItem(workspace, {
-      label: "\u753B\u5E03",
-      icon: "presentation",
-      active: this.active === "canvas",
-      count: this.boardCount(),
-      navKey: "canvas",
-      onClick: () => this.go("canvas")
-    });
-    const cardsItem = addItem(workspace, {
-      label: "\u5361\u7247\u7B14\u8BB0",
-      icon: "sticky-note",
-      active: this.active === "notes",
-      count: this._cardCount || 0,
-      navKey: "notes",
-      onClick: () => this.go("notes")
-    });
-    this.fillCardCount(cardsItem);
-    addItem(workspace, {
-      label: this.plugin.settings.secureJournalName || DEFAULT_SECURE_MODULE_NAME,
-      icon: "book-heart",
-      active: this.active === "journal",
-      navKey: "journal",
-      onClick: () => this.go("journal")
-    });
-    const foot = nav.createDiv({ cls: "cl-navfoot" });
-    const themeBtn = foot.createDiv({ cls: "cl-navitem cl-navtheme" });
-    themeBtn.createDiv({ cls: "cl-navicon" });
-    themeBtn.createDiv({ cls: "cl-navlabel", text: "\u4E3B\u9898" });
-    themeBtn.createDiv({ cls: "cl-navtheme-pill" });
-    this.syncThemeButton(themeBtn);
-    themeBtn.onclick = (event) => {
-      const menu = new Menu();
-      menu.dom?.classList?.add("helm-menu");
-      const activeId = this.plugin.currentTheme();
-      const activeMd = this.plugin.currentMarkdownStyle();
-      HELM_THEMES.forEach((item) => {
-        menu.addItem((menuItem) => {
-          menuItem.setTitle(item.name).setIcon(item.icon || "palette");
-          if (typeof menuItem.setChecked === "function") menuItem.setChecked(item.id === activeId);
-          menuItem.onClick(() => {
-            void this.plugin.setTheme(item.id);
-          });
-        });
-      });
-      if (typeof menu.addSeparator === "function") menu.addSeparator();
-      HELM_MARKDOWN_STYLES.forEach((mode) => {
-        menu.addItem((menuItem) => {
-          menuItem.setTitle("Markdown \u7F8E\u5316\uFF1A" + mode.name).setIcon(mode.id === "off" ? "eye-off" : "book-open");
-          if (typeof menuItem.setChecked === "function") menuItem.setChecked(mode.id === activeMd);
-          menuItem.onClick(() => {
-            void this.plugin.setMarkdownStyle(mode.id);
-          });
-        });
-      });
-      if (typeof menu.showAtMouseEvent === "function") menu.showAtMouseEvent(event);
-      else if (typeof menu.showAtPosition === "function") menu.showAtPosition({ x: event.clientX, y: event.clientY });
-    };
-    const settingsBtn = foot.createDiv({ cls: "cl-navitem" });
-    settingsBtn.setAttribute("aria-label", "\u8BBE\u7F6E");
-    const settingsIcon = settingsBtn.createDiv({ cls: "cl-navicon" });
-    setIcon(settingsIcon, "settings");
-    settingsBtn.createDiv({ cls: "cl-navlabel", text: "\u8BBE\u7F6E" });
-    settingsBtn.onclick = () => this.openSettings();
+    const selected = root2.querySelector(".selected .treeLabel, .selected.navLink");
+    selected?.setAttribute("aria-current", "page");
   }
-  syncThemeButton(button = this.appEl?.querySelector(".cl-navtheme")) {
-    if (!button) return;
-    const theme = getHelmTheme(this.plugin.currentTheme());
-    button.setAttribute("aria-label", "\u5207\u6362\u4E3B\u9898\uFF08\u5F53\u524D\uFF1A" + theme.name + "\uFF09");
-    button.querySelector(".cl-navtheme-pill").textContent = theme.shortName;
-    setIcon(button.querySelector(".cl-navicon"), theme.icon);
+  showDeskActivity(open) {
+    if (!open) {
+      this.timeline.unmountDomOnly();
+      this.activityHost?.remove();
+      this.activityHost = null;
+      return;
+    }
+    if (this.activityHost) return;
+    this.activityHost = this.sunDesk.host.createDiv({ cls: "helm-desk-activity", attr: { slot: "activity" } });
+    this.timeline.mount(this.activityHost, this.activityHost);
   }
   renderHome(el) {
     this._contentFiles = this._contentFiles.filter((file) => visibleDeskNote(this.plugin, file));
@@ -75310,7 +75357,7 @@ var HelmView = class extends ItemView {
       if (board && typeof board.createBoard === "function") void board.createBoard();
       else this.go("canvas");
     });
-    addNewItem("\u65B0\u5EFA\u6A21\u5757", "folder-plus", () => this.openModuleEditor(null));
+    addNewItem("\u65B0\u5EFA\u6587\u4EF6\u5939", "folder-plus", () => this.openModuleEditor(null));
     page.addEventListener("click", (evt) => {
       if (!evt.target.closest(".cl-hm-newwrap")) newPop.classList.remove("is-on");
       if (!evt.target.closest(".cl-hm-cmd")) results.classList.remove("is-on");
@@ -75577,7 +75624,7 @@ var HelmView = class extends ItemView {
     });
     const addTile = modGrid.createDiv({ cls: "cl-hm-mod cl-hm-modadd" });
     setIcon(addTile.createDiv(), "plus");
-    addTile.createSpan({ text: "\u65B0\u5EFA\u6A21\u5757" });
+    addTile.createSpan({ text: "\u65B0\u5EFA\u6587\u4EF6\u5939" });
     addTile.onclick = () => this.openModuleEditor(null);
     const noteCard = grid.createDiv({ cls: "cl-hm-card cl-hm-s5 cl-hm-notecard" });
     const noteHead = noteCard.createDiv({ cls: "cl-hm-head" });
@@ -76015,30 +76062,32 @@ var HelmView = class extends ItemView {
     });
     el.addClass("cl-inbox-scroll");
     const page = el.createDiv({ cls: "cl-inbox-page" });
-    const head = page.createDiv({ cls: "cl-inbox-head" });
+    const lead = page.createDiv({ cls: "cl-inbox-lead" });
+    const head = lead.createDiv({ cls: "cl-inbox-head" });
     const headMain = head.createDiv({ cls: "cl-inbox-head-main" });
     const titleRow = headMain.createDiv({ cls: "cl-inbox-title-row" });
-    titleRow.createEl("h1", { text: "\u6536\u4EF6\u7BB1" });
-    if (files.length) {
-      titleRow.createDiv({ cls: "cl-inbox-count", text: files.length + " \u5F85\u5904\u7406" });
-    }
+    setIcon(titleRow.createSpan({ cls: "cl-shelf-symbol" }), "inbox");
+    titleRow.createEl("h1", { text: "\u6536\u96C6\u7BB1" });
+    titleRow.createSpan({ cls: "cl-shelf-imprint", text: "INBOX" });
+    const policy = this.inboxPolicy();
+    const scope = policy === "root" ? "\u4ED3\u5E93\u6839\u76EE\u5F55" : policy === "all" ? "\u6574\u4E2A\u4ED3\u5E93" : "\u5C1A\u672A\u5F52\u7C7B\u7684\u6587\u4EF6";
     headMain.createDiv({
       cls: "cl-inbox-sub",
-      text: "\u53EA\u663E\u793A\u6563\u843D\u5728\u5E93\u6839\u76EE\u5F55\u3001\u8FD8\u6CA1\u8FDB\u4EFB\u4F55\u6587\u4EF6\u5939\u7684\u6587\u4EF6\uFF1B\u5F52\u5165\u6A21\u5757\u540E\u81EA\u52A8\u79BB\u5F00"
+      text: policy === "root" ? "\u5C06\u6839\u76EE\u5F55\u4E2D\u7684\u6587\u4EF6\u5F52\u5165\u6587\u4EF6\u5939\u540E\uFF0C\u5C31\u4F1A\u4ECE\u8FD9\u91CC\u79FB\u51FA\u3002" : "\u9009\u62E9\u6587\u4EF6\u5939\uFF0C\u6574\u7406\u7B14\u8BB0\u4E0E\u9644\u4EF6\u3002"
     });
     const headActions = head.createDiv({ cls: "cl-inbox-head-actions" });
     const refreshBtn = headActions.createEl("button", { cls: "cl-inbox-refresh" });
     setIcon(refreshBtn, "refresh-cw");
-    refreshBtn.setAttribute("aria-label", "\u5237\u65B0\u6536\u4EF6\u7BB1");
+    refreshBtn.setAttribute("aria-label", "\u5237\u65B0\u6536\u96C6\u7BB1");
     refreshBtn.onclick = () => this.refresh();
     const weekCount = files.filter(
       (f) => Date.now() - f.stat.mtime < 7 * 864e5
     ).length;
-    const stats = page.createDiv({ cls: "cl-inbox-stats" });
+    const stats = lead.createDiv({ cls: "cl-inbox-stats" });
     [
-      ["\u6839\u76EE\u5F55\u5F85\u5904\u7406", files.length],
-      ["\u6709\u5F52\u5C5E\u5EFA\u8BAE", suggestions.size],
-      ["\u672C\u5468\u65B0\u589E", weekCount]
+      [policy === "all" ? "\u5168\u90E8\u6587\u4EF6" : "\u5F85\u6574\u7406", files.length],
+      ["\u5F52\u7C7B\u5EFA\u8BAE", suggestions.size],
+      ["\u8FD1 7 \u5929\u66F4\u65B0", weekCount]
     ].forEach(([label, value]) => {
       const cell = stats.createDiv({ cls: "cl-inbox-stat" });
       cell.createDiv({ cls: "cl-inbox-stat-value", text: String(value) });
@@ -76049,10 +76098,10 @@ var HelmView = class extends ItemView {
     setIcon(search.createDiv({ cls: "cl-inbox-searchico" }), "search");
     const query = search.createEl("input", {
       cls: "cl-inbox-query",
-      attr: { type: "text", placeholder: "\u7B5B\u9009\u6807\u9898\u6216\u8DEF\u5F84" }
+      attr: { type: "text", placeholder: "\u7B5B\u9009\u6807\u9898\u6216\u8DEF\u5F84", "aria-label": "\u7B5B\u9009\u6807\u9898\u6216\u8DEF\u5F84" }
     });
     query.value = this._inboxQuery || "";
-    const seg = controls.createDiv({ cls: "cl-inbox-seg" });
+    const seg = controls.createDiv({ cls: "cl-inbox-seg", attr: { role: "group", "aria-label": "\u6587\u4EF6\u7C7B\u578B" } });
     const kinds = [
       ["all", "\u5168\u90E8"],
       ["note", "\u7B14\u8BB0"],
@@ -76063,18 +76112,22 @@ var HelmView = class extends ItemView {
       ["other", "\u5176\u4ED6"]
     ];
     const segButtons = /* @__PURE__ */ new Map();
+    const setActive = (button, active) => {
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    };
     kinds.forEach(([key, label]) => {
       const btn = seg.createEl("button", { cls: "cl-inbox-segbtn", text: label });
       btn.onclick = () => {
         this._inboxFilter = key;
-        segButtons.forEach((b, k) => b.classList.toggle("is-active", k === key));
+        segButtons.forEach((b, k) => setActive(b, k === key));
         paint();
       };
       segButtons.set(key, btn);
     });
     if (!this._inboxFilter) this._inboxFilter = "all";
-    segButtons.get(this._inboxFilter).classList.add("is-active");
-    const viewSeg = controls.createDiv({ cls: "cl-inbox-viewseg" });
+    segButtons.forEach((btn, key) => setActive(btn, key === this._inboxFilter));
+    const viewSeg = controls.createDiv({ cls: "cl-inbox-viewseg", attr: { role: "group", "aria-label": "\u6392\u5217\u65B9\u5F0F" } });
     const viewButtons = /* @__PURE__ */ new Map();
     [
       ["list", "\u5217\u8868"],
@@ -76091,7 +76144,7 @@ var HelmView = class extends ItemView {
     if (!this._inboxView) this._inboxView = "list";
     const syncView = () => {
       const mode = this._inboxView || "list";
-      viewButtons.forEach((btn, key) => btn.classList.toggle("is-active", key === mode));
+      viewButtons.forEach((btn, key) => setActive(btn, key === mode));
     };
     syncView();
     const sortWrap = controls.createDiv({ cls: "cl-inbox-sort" });
@@ -76134,13 +76187,8 @@ var HelmView = class extends ItemView {
     });
     const list = page.createDiv({ cls: "cl-inbox-list" });
     const foot = page.createDiv({ cls: "cl-inbox-foot" });
-    foot.createSpan({
-      text: this.inboxPolicy() === "root" ? "\u5E93\u6839\u76EE\u5F55 " + this.rootFiles().length + " \u4E2A\u6587\u4EF6 \xB7 \u6587\u4EF6\u5939\u5185\u7684\u6587\u4EF6\u4E0D\u8FDB\u5165\u6536\u4EF6\u7BB1" : "\u5168\u5E93\u626B\u63CF " + (this.vaultFiles().length + this.vaultAttachments().length) + " \u4E2A\u6587\u4EF6"
-    });
-    foot.createSpan({
-      cls: "cl-inbox-footright",
-      text: "\u5171 " + files.length + " \u6761\u5F85\u5904\u7406"
-    });
+    foot.createSpan({ text: scope });
+    const resultCount = foot.createSpan({ cls: "cl-inbox-footright", attr: { "aria-live": "polite" } });
     const selectedFiles = () => files.filter((f) => this._inboxSel.has(f.path));
     bulkAssign.onclick = () => {
       const chosen = selectedFiles();
@@ -76170,7 +76218,7 @@ var HelmView = class extends ItemView {
       const now = /* @__PURE__ */ new Date();
       const date = new Date(ts);
       if (date.toDateString() === now.toDateString()) return "\u4ECA\u5929";
-      if (now.getTime() - ts < 7 * 864e5) return "\u672C\u5468";
+      if (now.getTime() - ts < 7 * 864e5) return "\u8FD1 7 \u5929";
       return "\u66F4\u65E9";
     };
     let current = [];
@@ -76187,6 +76235,18 @@ var HelmView = class extends ItemView {
       bulkNum.setText(String(n));
       bulkAssign.disabled = n === 0;
       bulkDelete.disabled = n === 0;
+    };
+    const filePicker = (parent, file, withLabel = false) => {
+      const button = parent.createEl("button", {
+        cls: withLabel ? "cl-shelf-pick" : "cl-inbox-act",
+        attr: { type: "button", "aria-label": "\u4E3A\u300C" + file.name + "\u300D\u9009\u62E9\u6587\u4EF6\u5939" }
+      });
+      setIcon(button, "folder");
+      if (withLabel) button.appendText("\u9009\u62E9\u6587\u4EF6\u5939");
+      button.onclick = (event) => {
+        event.stopPropagation();
+        this.openModulePicker([file]);
+      };
     };
     const renderGrid = (parent, items) => {
       const grid = parent.createDiv({ cls: "cl-md-grid" });
@@ -76244,15 +76304,7 @@ var HelmView = class extends ItemView {
           };
         }
         const acts = tile.createDiv({ cls: "cl-inbox-tileacts" });
-        if (file.extension === "md") {
-          const assign = acts.createEl("button", { cls: "cl-inbox-act" });
-          setIcon(assign, "folder");
-          assign.setAttribute("aria-label", "\u5F52\u5165\u6A21\u5757");
-          assign.onclick = (evt) => {
-            evt.stopPropagation();
-            this.openModulePicker([file]);
-          };
-        }
+        filePicker(acts, file);
         const open = acts.createEl("button", { cls: "cl-inbox-act" });
         setIcon(open, "corner-up-right");
         open.setAttribute("aria-label", "\u6253\u5F00");
@@ -76272,6 +76324,7 @@ var HelmView = class extends ItemView {
     };
     const paint = () => {
       current = files.filter(matches).slice();
+      resultCount.setText(current.length === files.length ? "\u5171 " + files.length + " \u9879" : "\u663E\u793A " + current.length + " / " + files.length + " \u9879");
       const sortBy2 = this._inboxSort || "recent";
       current.sort(
         (a, b) => sortBy2 === "name" ? a.basename.localeCompare(b.basename, "zh") : b.stat.mtime - a.stat.mtime
@@ -76283,10 +76336,10 @@ var HelmView = class extends ItemView {
         const empty = list.createDiv({ cls: "cl-inbox-empty" });
         const art = empty.createDiv({ cls: "cl-inbox-emptyart" });
         setIcon(art, "inbox");
-        empty.createEl("h2", { text: "\u6536\u4EF6\u7BB1\u5DF2\u6E05\u7A7A" });
+        empty.createEl("h2", { text: "\u6536\u96C6\u7BB1\u5DF2\u6E05\u7A7A" });
         empty.createDiv({
           cls: "cl-inbox-emptysub",
-          text: "\u6240\u6709\u7B14\u8BB0\u90FD\u5DF2\u5F52\u5165\u6A21\u5757\u3002\u65B0\u7684\u6563\u843D\u6587\u4EF6\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u8FD9\u91CC\u3002"
+          text: "\u65B0\u6587\u4EF6\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u8FD9\u91CC\u3002"
         });
         const acts = empty.createDiv({ cls: "cl-inbox-emptyacts" });
         const home = acts.createEl("button", { cls: "cl-btn cl-btn-accent", text: "\u56DE\u5230\u9996\u9875" });
@@ -76313,7 +76366,7 @@ var HelmView = class extends ItemView {
         updateBulk();
         return;
       }
-      const buckets = [["\u4ECA\u5929", []], ["\u672C\u5468", []], ["\u66F4\u65E9", []]];
+      const buckets = [["\u4ECA\u5929", []], ["\u8FD1 7 \u5929", []], ["\u66F4\u65E9", []]];
       current.forEach((file) => {
         const bucket = buckets.find((b) => b[0] === groupFor(file.stat.mtime));
         if (bucket) bucket[1].push(file);
@@ -76371,19 +76424,11 @@ var HelmView = class extends ItemView {
               this.assignToModule([file], suggest);
             };
           } else {
-            swap.createSpan({ cls: "cl-inbox-nosug", text: "\u6682\u65E0\u5EFA\u8BAE" });
+            filePicker(swap, file, true);
           }
           card.createDiv({ cls: "cl-inbox-time", text: formatTime(file.stat.mtime) });
           const acts = card.createDiv({ cls: "cl-inbox-actions" });
-          if (file.extension === "md") {
-            const assign = acts.createEl("button", { cls: "cl-inbox-act" });
-            setIcon(assign, "folder");
-            assign.setAttribute("aria-label", "\u5F52\u5165\u6A21\u5757");
-            assign.onclick = (evt) => {
-              evt.stopPropagation();
-              this.openModulePicker([file]);
-            };
-          }
+          if (suggest) filePicker(acts, file);
           const open = acts.createEl("button", { cls: "cl-inbox-act" });
           setIcon(open, "corner-up-right");
           open.setAttribute("aria-label", "\u6253\u5F00");
@@ -76417,7 +76462,7 @@ var HelmView = class extends ItemView {
       const actions = banner.createDiv({ cls: "cl-banner-actions" });
       const create2 = actions.createEl("button", {
         cls: "cl-btn cl-btn-accent",
-        text: "\u65B0\u5EFA\u6A21\u5757"
+        text: "\u65B0\u5EFA\u6587\u4EF6\u5939"
       });
       create2.onclick = () => this.openModuleEditor(null, value);
       const pick = actions.createEl("button", { cls: "cl-btn", text: "\u5F52\u5165\u73B0\u6709\u6A21\u5757" });
@@ -76480,7 +76525,7 @@ var HelmView = class extends ItemView {
     today.setHours(0, 0, 0, 0);
     const todayTs = today.getTime();
     const weekTs = todayTs - 6 * 864e5;
-    const groupOf = (ts) => ts >= todayTs ? "\u4ECA\u5929" : ts >= weekTs ? "\u672C\u5468" : "\u66F4\u65E9";
+    const groupOf = (ts) => ts >= todayTs ? "\u4ECA\u5929" : ts >= weekTs ? "\u8FD1 7 \u5929" : "\u66F4\u65E9";
     const pad2 = (n) => String(n).padStart(2, "0");
     const fmtDate = (ts) => {
       const d = new Date(ts);
@@ -76583,6 +76628,7 @@ var HelmView = class extends ItemView {
     const head = page.createDiv({ cls: "cl-mdv-head" });
     const headMain = head.createDiv({ cls: "cl-mdv-headmain" });
     const titleRow = headMain.createDiv({ cls: "cl-mdv-title" });
+    setIcon(titleRow.createSpan({ cls: "cl-shelf-symbol" }), "folder-open");
     titleRow.createEl("h1", { text: mod.name });
     titleRow.createSpan({ cls: "cl-mdv-num", text: "\u672C\u5C42 " + allNotes.length + " \u7BC7" });
     if (liveToday) {
@@ -76590,15 +76636,15 @@ var HelmView = class extends ItemView {
       live.createEl("i");
       live.appendText("\u4ECA\u5929\u6709\u66F4\u65B0");
     }
-    const treeNotes = children.length ? this.moduleTreeNoteFiles(mod).length : allNotes.length;
+    const treeNotes = children.length ? treeFiles2.length : allNotes.length;
     const newest = allNotes.length ? allNotes.reduce((max2, file) => Math.max(max2, file.stat.mtime), 0) : 0;
     const meta = headMain.createDiv({ cls: "cl-mdv-meta" });
     const metaPart = (text) => meta.createSpan({ text });
     const metaDot = () => meta.createSpan({ cls: "cl-mdv-dotsep", text: "\xB7" });
-    metaPart(children.length + " \u4E2A\u5B50\u6A21\u5757");
+    metaPart(parentDir && parentDir !== mod.name ? parentDir : children.length + " \u4E2A\u5B50\u6587\u4EF6\u5939");
     if (children.length) {
       metaDot();
-      metaPart("\u542B\u5B50\u6A21\u5757 " + treeNotes + " \u7BC7");
+      metaPart("\u542B\u5B50\u6587\u4EF6\u5939\u5171 " + treeNotes + " \u7BC7");
     } else if (newest) {
       metaDot();
       metaPart("\u6700\u540E\u6D3B\u52A8 " + fmtDate(newest));
@@ -76618,7 +76664,7 @@ var HelmView = class extends ItemView {
       const menu = new Menu();
       menu.dom?.classList?.add("helm-menu");
       menu.addItem(
-        (item) => item.setTitle("\u7F16\u8F91\u6A21\u5757").setIcon("settings").onClick(() => this.openModuleEditor(mod))
+        (item) => item.setTitle("\u7F16\u8F91\u6587\u4EF6\u5939").setIcon("settings").onClick(() => this.openModuleEditor(mod))
       );
       menu.addItem(
         (item) => item.setTitle("\u91CD\u547D\u540D\u6A21\u5757\u2026").setIcon("pencil").onClick(() => this.renameModule(mod))
@@ -76637,7 +76683,7 @@ var HelmView = class extends ItemView {
         })
       );
       menu.addItem(
-        (item) => item.setTitle("\u7BA1\u7406\u6A21\u5757").setIcon("folder-cog").onClick(() => this.openModuleManager())
+        (item) => item.setTitle("\u7BA1\u7406\u4E66\u67B6").setIcon("folder-cog").onClick(() => this.openModuleManager())
       );
       anchorMenuBelow(menu, moreBtn);
     };
@@ -76652,7 +76698,7 @@ var HelmView = class extends ItemView {
         (item) => item.setTitle("\u65B0\u5EFA\u7B14\u8BB0").setIcon("file-plus").onClick(() => this.createModuleNote(mod))
       );
       menu.addItem(
-        (item) => item.setTitle("\u65B0\u5EFA\u5B50\u6A21\u5757").setIcon("folder-plus").onClick(() => this.promptSubmodule(mod))
+        (item) => item.setTitle("\u65B0\u5EFA\u5B50\u6587\u4EF6\u5939").setIcon("folder-plus").onClick(() => this.promptSubmodule(mod))
       );
       menu.addSeparator();
       menu.addItem(
@@ -76676,7 +76722,7 @@ var HelmView = class extends ItemView {
       if (searching) queryInput.focus();
     };
     const subSec = page.createDiv({ cls: "cl-mdv-sec" });
-    subSec.createEl("h3", { text: "\u5B50\u6A21\u5757" });
+    subSec.createEl("h3", { text: "\u5B50\u6587\u4EF6\u5939" });
     subSec.createSpan({ cls: "cl-mdv-count", text: String(children.length) });
     subSec.createSpan({ cls: "cl-mdv-line" });
     if (children.length) {
@@ -76700,7 +76746,7 @@ var HelmView = class extends ItemView {
         num.appendText(String(childTree.length));
         num.createSpan({ text: "\u7BC7" });
         const metaBits = [];
-        if (childKids.length) metaBits.push("\u542B " + childKids.length + " \u4E2A\u5B50\u6A21\u5757");
+        if (childKids.length) metaBits.push("\u542B " + childKids.length + " \u4E2A\u5B50\u6587\u4EF6\u5939");
         if (childNewest) metaBits.push("\u6700\u8FD1 " + fmtDate(childNewest));
         card.createDiv({
           cls: "cl-mdv-mcmeta",
@@ -76716,25 +76762,25 @@ var HelmView = class extends ItemView {
       const addCard = grid.createDiv({ cls: "cl-mdv-modcard is-add" });
       const addInner = addCard.createDiv({ cls: "cl-mdv-addinner" });
       setIcon(addInner.createSpan({ cls: "cl-mdv-addicon" }), "plus");
-      addInner.appendText("\u65B0\u5EFA\u5B50\u6A21\u5757");
+      addInner.appendText("\u65B0\u5EFA\u5B50\u6587\u4EF6\u5939");
       addCard.onclick = () => this.promptSubmodule(mod);
     } else {
       const shelf = page.createDiv({ cls: "cl-mdv-shelf" });
       const shelfIcon = shelf.createDiv({ cls: "cl-mdv-shelf-icon" });
       setIcon(shelfIcon, "folder-plus");
       const shelfText = shelf.createDiv({ cls: "cl-mdv-shelf-text" });
-      shelfText.createDiv({ cls: "cl-mdv-shelf-title", text: "\u8FD8\u6CA1\u6709\u5B50\u6A21\u5757" });
+      shelfText.createDiv({ cls: "cl-mdv-shelf-title", text: "\u8FD8\u6CA1\u6709\u5B50\u6587\u4EF6\u5939" });
       shelfText.createDiv({
         cls: "cl-mdv-shelf-sub",
-        text: "\u5B50\u6A21\u5757\u5C31\u662F\u6587\u4EF6\u5939\uFF0C\u7528\u6765\u7EE7\u7EED\u5206\u5C42\u3002\u4E5F\u53EF\u4EE5\u4E0D\u5EFA\uFF0C\u76F4\u63A5\u5728\u8FD9\u4E00\u5C42\u5199\u7B14\u8BB0\u3002"
+        text: "\u53EF\u4EE5\u76F4\u63A5\u5728\u8FD9\u91CC\u5199\u7B14\u8BB0\uFF0C\u4E5F\u53EF\u4EE5\u5148\u5EFA\u4E00\u4E2A\u5B50\u6587\u4EF6\u5939\u3002"
       });
       const shelfBtn = shelf.createEl("button", { cls: "cl-mdv-shelf-btn" });
       setIcon(shelfBtn.createSpan({ cls: "cl-mdv-addicon" }), "plus");
-      shelfBtn.appendText("\u65B0\u5EFA\u5B50\u6A21\u5757");
+      shelfBtn.appendText("\u65B0\u5EFA\u5B50\u6587\u4EF6\u5939");
       shelfBtn.onclick = () => this.promptSubmodule(mod);
     }
     const noteSec = page.createDiv({ cls: "cl-mdv-sec" });
-    noteSec.createEl("h3", { text: "\u672C\u5C42\u7B14\u8BB0" });
+    const noteHeading = noteSec.createEl("h3");
     const noteCount = noteSec.createSpan({ cls: "cl-mdv-count", text: String(allNotes.length) });
     noteSec.createSpan({ cls: "cl-mdv-line" });
     let treeBtn = null;
@@ -76742,7 +76788,7 @@ var HelmView = class extends ItemView {
       treeBtn = noteSec.createSpan({ cls: "cl-mdv-treebtn" + (includeChildren ? " is-on" : "") });
       const treeDot = treeBtn.createSpan({ cls: "cl-mdv-treedot" });
       setIcon(treeDot, includeChildren ? "check" : "chevron-down");
-      treeBtn.createSpan({ cls: "cl-mdv-treetxt", text: "\u5305\u542B\u5B50\u6A21\u5757" });
+      treeBtn.createSpan({ cls: "cl-mdv-treetxt", text: "\u5305\u542B\u5B50\u6587\u4EF6\u5939" });
       treeBtn.onclick = () => {
         includeChildren = !includeChildren;
         this._mdIncludeChildren = includeChildren;
@@ -76778,7 +76824,7 @@ var HelmView = class extends ItemView {
       });
     };
     const renderList = (items) => {
-      const groups = /* @__PURE__ */ new Map([["\u4ECA\u5929", []], ["\u672C\u5468", []], ["\u66F4\u65E9", []]]);
+      const groups = /* @__PURE__ */ new Map([["\u4ECA\u5929", []], ["\u8FD1 7 \u5929", []], ["\u66F4\u65E9", []]]);
       items.forEach((entry) => groups.get(groupOf(entry.file.stat.mtime)).push(entry));
       groups.forEach((list, name) => {
         if (!list.length) return;
@@ -76801,7 +76847,7 @@ var HelmView = class extends ItemView {
             badge.title = "\u8DF3\u8F6C\u5230\u300C" + entry.owner.name + "\u300D";
             badge.onclick = (event) => {
               event.stopPropagation();
-              this.go(this.moduleIdOf(entry.owner));
+              this.go(moduleIdOf(entry.owner));
             };
             row.classList.add("has-child-note");
           }
@@ -76911,6 +76957,7 @@ var HelmView = class extends ItemView {
       selBar.classList.toggle("is-on", !!this._mdMulti && currentPool.length > 0);
       selCount.setText("\u5DF2\u9009 " + selected.size + " \u9879");
       selDelete.disabled = selected.size === 0;
+      noteHeading.setText(includeChildren ? "\u5168\u90E8\u7B14\u8BB0" : "\u672C\u5C42\u7B14\u8BB0");
       noteCount.setText(String(currentPool.length));
       const q = query.trim().toLowerCase();
       const items = currentPool.filter((entry) => !q || entry.file.path.toLowerCase().includes(q));
@@ -76952,16 +76999,16 @@ var HelmView = class extends ItemView {
         setIcon(blankIcon, "file-text");
         const blankText = blank.createDiv({ cls: "cl-mdv-blank-text" });
         if (includeChildren) {
-          blankText.createDiv({ cls: "cl-mdv-blank-title", text: "\u8FD9\u4E2A\u6A21\u5757\uFF08\u542B\u5B50\u6A21\u5757\uFF09\u8FD8\u6CA1\u6709\u7B14\u8BB0" });
+          blankText.createDiv({ cls: "cl-mdv-blank-title", text: "\u5F53\u524D\u6587\u4EF6\u5939\u53CA\u5B50\u6587\u4EF6\u5939\u8FD8\u6CA1\u6709\u7B14\u8BB0" });
           blankText.createDiv({
             cls: "cl-mdv-blank-sub",
-            text: "\u5173\u6389\u300C\u5305\u542B\u5B50\u6A21\u5757\u300D\u53EF\u4EE5\u53EA\u770B\u672C\u5C42\uFF1B\u6216\u5728\u672C\u5C42\u76F4\u63A5\u65B0\u5EFA\u7B14\u8BB0\u3002"
+            text: "\u65B0\u5EFA\u7B14\u8BB0\u5C06\u4FDD\u5B58\u5728\u5F53\u524D\u6587\u4EF6\u5939\u3002"
           });
         } else {
           blankText.createDiv({ cls: "cl-mdv-blank-title", text: "\u8FD9\u4E00\u5C42\u8FD8\u6CA1\u6709\u7B14\u8BB0" });
           blankText.createDiv({
             cls: "cl-mdv-blank-sub",
-            text: "\u76F4\u63A5\u5728\u7236\u6A21\u5757\u5199\u53EF\u4EE5\uFF1B\u4E5F\u53EF\u4EE5\u70B9\u4E0A\u9762\u7684\u5B50\u6A21\u5757\u7EE7\u7EED\u5206\u5C42\u3002"
+            text: "\u65B0\u5EFA\u7B14\u8BB0\u5C06\u4FDD\u5B58\u5728\u5F53\u524D\u6587\u4EF6\u5939\u3002"
           });
         }
         const blankBtn = blank.createEl("button", { cls: "cl-mdv-blank-btn", text: "\u65B0\u5EFA\u7B14\u8BB0" });
@@ -77342,16 +77389,16 @@ var HelmSettingTab = class extends PluginSettingTab {
     });
     containerEl.createEl("p", { cls: "cl-settings-hint", text: "\u7B14\u8BB0\u4E5F\u53EF\u4EE5\u5728 YAML \u524D\u7F6E\u533A\u8BBE\u7F6E helm_private: true \u6765\u963B\u6B62\u753B\u5E03 AI \u52A0\u8F7D\u5176\u6B63\u6587\u3002\u5355\u7BC7\u6587\u4EF6\u52A0\u5BC6\u652F\u6301 Markdown\uFF0C\u6587\u4EF6\u5939\u52A0\u5BC6\u652F\u6301\u6240\u6709\u6587\u4EF6\u7C7B\u578B\u3002" });
     new Setting(containerEl).setName("\u6A21\u5757").setHeading();
-    new Setting(containerEl).setName("\u6A21\u5757\u4E0E\u6587\u4EF6\u6811").setDesc(
-      "\u6A21\u5757\u4E0E\u6587\u4EF6\u5939\u4E00\u4E00\u5BF9\u5E94\uFF1A\u6A21\u5757\u9875\u53EA\u663E\u793A\u8BE5\u6587\u4EF6\u5939\u4E0B\u76F4\u63A5\u5B58\u653E\u7684\u7B14\u8BB0\uFF0C\u5B50\u6587\u4EF6\u5939\u4F1A\u81EA\u52A8\u6210\u4E3A\u5B50\u6A21\u5757\u3002\u65B0\u5EFA\u6A21\u5757\u65F6\u4F1A\u540C\u6B65\u521B\u5EFA\u540C\u540D\u6587\u4EF6\u5939\u3002"
+    new Setting(containerEl).setName("\u4E66\u67B6\u4E0E\u6587\u4EF6\u5939").setDesc(
+      "\u4E66\u67B6\u4F1A\u81EA\u52A8\u663E\u793A\u4ED3\u5E93\u91CC\u7684\u6587\u4EF6\u5939\u548C\u5B50\u76EE\u5F55\u3002\u65B0\u5EFA\u6587\u4EF6\u5939\u4F1A\u540C\u6B65\u5199\u5165\u5F53\u524D\u4ED3\u5E93\u3002"
     );
-    new Setting(containerEl).setName("\u7BA1\u7406\u6A21\u5757").setDesc("\u65B0\u5EFA\u3001\u7F16\u8F91\u3001\u5220\u9664\u6A21\u5757\uFF0C\u6216\u67E5\u770B\u6A21\u5757\u5BF9\u5E94\u7684\u6587\u4EF6\u6811\u5C42\u7EA7\u3002").addButton(
-      (button) => button.setButtonText("\u6253\u5F00\u6A21\u5757\u7BA1\u7406").onClick(() => {
+    new Setting(containerEl).setName("\u7BA1\u7406\u4E66\u67B6").setDesc("\u5728\u4E66\u67B6\u4E2D\u7BA1\u7406\u4ED3\u5E93\u6587\u4EF6\u5939\uFF0C\u6216\u67E5\u770B\u5B83\u4EEC\u7684\u5C42\u7EA7\u3002").addButton(
+      (button) => button.setButtonText("\u6253\u5F00\u4E66\u67B6\u7BA1\u7406").onClick(() => {
         const leaf = this.plugin.currentHelmLeaf();
         if (leaf && leaf.view && leaf.view.openModuleManager) {
           leaf.view.openModuleManager();
         } else {
-          new Notice("\u8BF7\u5148\u6253\u5F00 Helm \u5DE5\u4F5C\u53F0\uFF0C\u518D\u7BA1\u7406\u6A21\u5757\u3002");
+          new Notice("\u8BF7\u5148\u6253\u5F00 Helm \u5DE5\u4F5C\u53F0\uFF0C\u518D\u7BA1\u7406\u4E66\u67B6\u3002");
         }
       })
     );
@@ -78684,10 +78731,7 @@ module.exports = class HelmPlugin extends Plugin {
       name: "\u5207\u6362 Helm \u4FA7\u680F",
       callback: () => {
         const leaf = this.currentHelmLeaf();
-        if (leaf?.view?.sunDesk) return leaf.view.sunDesk.togglePanel(true);
-        if (leaf && leaf.view && leaf.view.setNavCollapsed) {
-          leaf.view.setNavCollapsed(!leaf.view.navCollapsed);
-        }
+        leaf?.view?.sunDesk?.togglePanel(true);
       }
     });
     this.addCommand({
@@ -79153,7 +79197,6 @@ module.exports = class HelmPlugin extends Plugin {
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((leaf) => {
         if (leaf.view && leaf.view.containerEl) leaf.view.containerEl.dataset.helmTheme = themeId;
         if (leaf.view && leaf.view.appEl) leaf.view.appEl.dataset.helmTheme = themeId;
-        leaf.view?.syncThemeButton?.();
       });
     }
     this.helmSettingTab?.syncTheme?.();

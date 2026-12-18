@@ -51,8 +51,9 @@ class SunDesk extends DeskDialogs {
     this.data = viewData(this.plugin, this.store.state);
     this.draft = view.deskDraft ||= { mode: "灵感", capture: "", mood: "" };
   }
-  mount(host) {
+  mount(host, page = "") {
     this.host = host;
+    this.page = page;
     this.shadow = host.attachShadow({ mode: "open" });
     this.win = host.ownerDocument.defaultView;
     const style = host.ownerDocument.createElement("style");
@@ -66,6 +67,8 @@ class SunDesk extends DeskDialogs {
     this.$ = (id) => this.shadow.getElementById(id);
     this.shadow.querySelectorAll("[data-icon]").forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
     this.dialog = this.$("modal");
+    this.root.classList.toggle("noNav", !!this.plugin.settings.navCollapsed);
+    this.root.classList.toggle("noTimeline", !!this.plugin.settings.timeline?.collapsed);
     this.dialog.addEventListener("click", (event) => {
       if (event.target === this.dialog) this.close();
     });
@@ -77,8 +80,14 @@ class SunDesk extends DeskDialogs {
       .querySelector(".archive")
       .insertAdjacentHTML("beforebegin", mini("schedule", "今日排期", "", "mini scheduleLink"));
     this.$("scrim").onclick = () => this.hidePanels();
-    this.root.addEventListener("click", (e) => this.click(e));
-    this.root.addEventListener("keydown", (e) => this.keydown(e));
+    // Slotted Obsidian controls keep their own actions, keyboard shortcuts and IME.
+    this.root.addEventListener("click", (e) => {
+      if (this.root.contains(e.target)) this.click(e);
+      else this.$("modeMenu").hidden = true;
+    });
+    this.root.addEventListener("keydown", (e) => {
+      if (this.root.contains(e.target)) this.keydown(e);
+    });
     this.$("capture").oninput = (e) => {
       const value = e.target.value;
       if (/^\/f(?:\s|$)/.test(value) && value.length > 2) {
@@ -100,8 +109,10 @@ class SunDesk extends DeskDialogs {
     };
     this.unsubscribe = this.store.subscribe(() => this.refresh());
     this.resize = new this.win.ResizeObserver(() => {
+      if (this.disposed) return;
       const cols = columnCount(this.$("surface").clientWidth);
       if (this.columns !== cols) this.board();
+      if (this.page) this.view.applyLayout?.();
       if (this.outerWidth !== host.clientWidth) {
         this.outerWidth = host.clientWidth;
         this.hidePanels();
@@ -121,11 +132,41 @@ class SunDesk extends DeskDialogs {
       this.visibility.observe(host);
     }
     this.resize.observe(this.$("surface"));
+    this.resize.observe(this.$("pageFrame"));
     this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
     this.onMotion = () => this.paint();
     this.motion?.addEventListener?.("change", this.onMotion);
     this.clock = this.win.setInterval(() => this.renderTimer(), 1000);
+    this.$("surface").hidden = !!page;
+    this.$("pageFrame").hidden = !page;
     this.refresh();
+  }
+  showPage(page) {
+    if (this.closeGallery) this.exitPhotos();
+    this.close();
+    this.hidePanels();
+    this.page = page;
+    this.$("surface").hidden = !!page;
+    this.$("pageFrame").hidden = !page;
+    if (page && this.cards.size) {
+      this.$("board").replaceChildren();
+      this.cards.clear();
+      this.shape = null;
+      this.wind.attach();
+    }
+    if (page) this.paint();
+    else this.refresh();
+  }
+  updateBadge(action, count) {
+    const item = this.root.querySelector(`.navLink[data-action="${action}"]`);
+    if (!item) return;
+    let badge = item.querySelector("small");
+    if (!count) return badge?.remove();
+    if (!badge) {
+      badge = this.host.ownerDocument.createElement("small");
+      item.append(badge);
+    }
+    badge.textContent = String(count);
   }
   destroy() {
     this.disposed = true;
@@ -255,6 +296,8 @@ class SunDesk extends DeskDialogs {
   paint() {
     const s = this.data;
     this.root.dataset.theme = s.theme;
+    this.root.dataset.page = this.page;
+    if (this.page) replaceContent(this.$("pageCord"), Art.rope(0, s.rope));
     this.root.classList.toggle("overcast", !s.sun);
     const wind = s.wind && !this.motion?.matches;
     this.root.classList.toggle("wind-on", wind);
@@ -279,31 +322,41 @@ class SunDesk extends DeskDialogs {
     this.board();
   }
   nav() {
+    const brand = this.root.querySelector(".brand small");
+    if (brand) brand.textContent = this.plugin.settings.workspaceName || "个人工作台";
+    const active = this.view._embeddedNotePath ? "editor" : this.view.active || "home";
     const link = (a, title, i, id = "", badge = "") =>
       btn(
         a,
         (i ? icon(i) : '<i class="dot" style="--dot:#688b76"></i>') + span(title) + (badge ? small(badge) : ""),
         id,
-        "navLink" + (a === "home" ? " selected" : "")
+        "navLink" + (a === active ? " selected" : "")
       );
     const section = (cn, en, body) => `<div class="navgroup"><h3>${cn} <span>${en}</span></h3>${body}</div>`;
     const tree = this.fileRows("");
-    const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">文件树 <span>FILES</span>' +
-      btn("newModule", icon("plus"), "", "treeIcon", "新建文件夹模块") + '</h3><div class="vaultTree">' +
-      (tree || '<button class="treeEmpty" type="button" data-action="newModule">新建文件夹模块</button>') + "</div></div>";
+    const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">书架 <span>LIBRARY</span>' +
+      btn("newModule", icon("plus"), "", "treeIcon", "新建文件夹") +
+      btn("manageShelf", icon("more"), "", "treeIcon", "管理书架") + '</h3><div class="vaultTree">' +
+      (tree || '<button class="treeEmpty" type="button" data-action="newModule">新建文件夹</button>') + "</div></div>";
     const rhythm =
-      link("home", "首页挂墙", "grid") + link("inbox", "收集箱", "inbox") + link("history", "复盘与罗盘", "compass") +
+      link("home", this.plugin.settings.classicHome ? "首页" : "首页挂墙", "grid") +
+      link("inbox", "收集箱", "inbox", "", this.view.inboxFiles?.().length) + link("history", "复盘与罗盘", "compass") +
       link("finance", "理财", "finance", "", isReviewDue(this.plugin) ? "有待复盘" : "");
     const studio =
-      link("notes", "灵感库", "bulb") +
-      link("canvas", "画布", "canvas") +
+      link("notes", "灵感库", "bulb", "", this.view._cardCount) +
+      link("canvas", "画布", "canvas", "", this.view.boardCount?.()) +
       link("journal", this.plugin.settings.secureJournalName || "拾光日记", "book") +
       link("templates", "模板箱", "template") +
       link("more", "更多工具", "settings");
     const groups = this.$("groups");
-    const top = groups.querySelector(".vaultTree")?.scrollTop;
-    replaceContent(groups, section("节律", "RHYTHM", rhythm) + files + section("工坊", "STUDIO", studio));
-    if (top) groups.querySelector(".vaultTree").scrollTop = top;
+    const content = section("节律", "RHYTHM", rhythm) + files + section("工坊", "STUDIO", studio);
+    if (groups.deskHTML !== content) {
+      const top = groups.querySelector(".vaultTree")?.scrollTop;
+      replaceContent(groups, content);
+      this.view.renderNav?.(groups);
+      if (top) groups.querySelector(".vaultTree").scrollTop = top;
+    }
+    this.view._treeDirty = false;
   }
   fileRows(path, depth = 0) {
     const indent = 'style="--depth:' + Math.min(depth, 6) + '"';
@@ -316,9 +369,9 @@ class SunDesk extends DeskDialogs {
       const label = mod.name || folder.name;
       const hint = (open ? "折叠 " : "展开 ") + folder.path;
       rows.push(
-        '<div class="treeRow" ' + indent + '>' +
+        '<div class="treeRow' + (key === this.view.active && !this.view._embeddedNotePath ? " selected" : "") + '" ' + indent + '>' +
         `<button type="button" data-action="toggleFolder" data-id="${escape(folder.path)}" class="treeIcon" aria-expanded="${open}" aria-label="${escape(hint)}">${icon("down")}</button>` +
-        btn("openFolder", icon("folder") + span(label), folder.path, "treeLabel", "打开模块 · " + folder.path) +
+        btn("openFolder", icon("folder") + span(label), folder.path, "treeLabel", "打开文件夹 · " + folder.path) +
         btn("newNote", icon("plus"), folderKey(folder.path), "treeIcon treeNew", "在 " + folder.path + " 新建笔记") +
         "</div>"
       );
@@ -326,13 +379,13 @@ class SunDesk extends DeskDialogs {
     }
     for (const file of treeFiles(this.view, path)) {
       const name = file.extension === "md" ? file.basename : file.name;
-      rows.push('<div class="treeRow treeFile" ' + indent + '>' +
+      rows.push('<div class="treeRow treeFile' + (file.path === this.view._embeddedNotePath ? " selected" : "") + '" ' + indent + '>' +
         btn("treeFile", icon("file") + span(name), file.path, "treeLabel", file.path) + "</div>");
     }
     return rows.join("");
   }
   board() {
-    if (this.$("shell").hidden || this.offscreen) return;
+    if (this.page || this.$("shell").hidden || this.offscreen) return;
     const board = this.$("board");
     const columns = (this.columns = columnCount(this.$("surface").clientWidth));
     const rows = packRows(this.data.layout, columns);
@@ -371,6 +424,7 @@ class SunDesk extends DeskDialogs {
     this.renderTimer();
   }
   renderTimer() {
+    if (this.page) return;
     const t = this.store.state.timer;
     const left = Math.ceil((t.end ? Math.max(0, t.end - Date.now()) : t.remaining) / 1000);
     const label = this.$("timerText");
@@ -399,10 +453,20 @@ class SunDesk extends DeskDialogs {
     if (this.host.clientWidth <= (nav ? 1000 : 1220)) {
       this.root.classList.toggle("show" + id, !open);
       this.$("scrim").hidden = open;
-    } else this.root.classList.toggle("no" + id);
+    } else {
+      const collapsed = this.root.classList.toggle("no" + id);
+      if (nav) {
+        this.view.navCollapsed = this.plugin.settings.navCollapsed = collapsed;
+        void this.plugin.persistSettings?.();
+      } else this.view.timeline?.saveSettingsPatch({ collapsed });
+    }
   }
-  photos() {
+  async photos() {
     if (this.closeGallery) return;
+    if (this.view.active === "journal" && this.view.journal?.isFolderUnlocked()) {
+      await this.view.journal.lock("已离开拾光日记，重新进入时请解锁。");
+      if (!this.active) return;
+    }
     this.hidePanels();
     this.wind.pause();
     const container = this.$("memory");
@@ -415,15 +479,17 @@ class SunDesk extends DeskDialogs {
       wind: s.wind && !this.motion?.matches,
       gust: s.gust,
       sun: s.sun,
-      onClose: () => {
-        this.closeGallery?.();
-        this.closeGallery = null;
-        container.hidden = true;
-        this.$("shell").hidden = false;
-        this.shape = null;
-        this.refresh();
-      }
+      onClose: () => this.exitPhotos()
     });
+  }
+  exitPhotos() {
+    this.closeGallery?.();
+    this.closeGallery = null;
+    this.$("memory").hidden = true;
+    this.$("shell").hidden = false;
+    this.shape = null;
+    this.wind.attach();
+    this.refresh();
   }
   finance() {
     this.close();
@@ -566,8 +632,18 @@ class SunDesk extends DeskDialogs {
             return this.close();
           case "home":
             this.hidePanels();
+            if (this.page) return this.view.go("home");
             this.$("surface").scrollTop = 0;
             return;
+          case "manageShelf":
+            this.hidePanels();
+            return this.view.openModuleManager();
+          case "activityRail": {
+            const open = this.$("timeline").classList.toggle("detailed");
+            el.setAttribute("aria-pressed", String(open));
+            el.querySelector("span").textContent = open ? "返回今日记录" : "近期动态与今日时间轴";
+            return this.view.showDeskActivity(open);
+          }
           case "timeline":
             return this.togglePanel(false);
           case "nav":
@@ -613,6 +689,7 @@ class SunDesk extends DeskDialogs {
           case "treeFile": {
             const file = treeFile(this.view, id);
             if (!file) return this.toast("文件已移动或不可用");
+            if (this.view._embeddedNotePath === file.path) return this.hidePanels();
             if (file.extension !== "md") return this.plugin.openNativeFile(file);
             return this.view.openFile(file);
           }

@@ -6,3 +6,61 @@ body:has(.workspace-leaf.mod-active .helm-desk-host) .helm-mascot-dock,
 body:has(.workspace-leaf.mod-active .helm-desk-host) .helm-mascot-panel-avatar,
 .helm-mascot-root.is-panel-only .helm-mascot-dock,
 .helm-mascot-root.is-panel-only .helm-mascot-panel-avatar { display: none !important; }
+
+/* Light DOM keeps Obsidian's native editor, selection and keyboard handling. */
+.helm-view .helm-desk-host > .cl-app.helm-desk-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--helm-ink);
+  font-family: inherit;
+  font-size: var(--font-ui-medium, 14px);
+}
+.helm-view .helm-desk-host > .helm-desk-page > .cl-main {
+  container: helm-sheet / inline-size;
+  background: transparent;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  box-shadow: none;
+}
+.helm-view .helm-desk-host > .helm-desk-page > .cl-main > .cl-scroll {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 3px;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+}
+.helm-view .helm-desk-activity {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  font-size: 13px;
+}
+.helm-view .helm-desk-activity > .helm-tl-rail {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  flex: 1;
+  background: transparent;
+}
+.helm-view .helm-desk-activity .helm-tl-rail::before,
+.helm-view .helm-desk-activity .helm-tl-head,
+.helm-view .helm-desk-activity .helm-tl-resizer { display: none; }
+
+/* Observe writing mode from the document without observing CodeMirror mutations. */
+.helm-desk-host:has(> .helm-desk-page.is-embedded-zen, > .helm-desk-page .helm-journal-app.is-zen-mode) {
+  --desk-writing: active;
+}

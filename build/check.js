@@ -95,7 +95,9 @@ const SOURCES = [
   "build/helm-home.css",
   "build/helm-markdown.css",
   "build/helm-document-preview.css",
-  "build/helm-mascot.css"
+  "build/helm-mascot.css",
+  "build/helm-shelf.css",
+  "build/helm-paper-tools.css"
 ];
 const ASSETS = ["main.js", "styles.css", "manifest.json", "versions.json"];
 for (const f of SOURCES) if (!exists(path.join(root, f))) fail("缺少源文件：" + f);

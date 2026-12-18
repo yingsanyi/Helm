@@ -2,6 +2,7 @@ const { Component, MarkdownRenderer, Modal, Notice, setIcon } = require("obsidia
 const { encryptText, unlockText } = require("./local-crypto.js");
 const { renderMarkdownPreview } = require("./markdown-preview.js");
 const { createJournalEditor } = require("./helm-journal-editor.js");
+const { openEditorsMatchSource, openLeavesForPath } = require("./secure-file-guards.js");
 const { createEmbeddedTocSidebar, collectRenderedHeadingEls } = require("./helm-embedded-markdown.js");
 const { isOfficePreviewableFile, mountOfficeDocumentPreview } = require("./document-preview.js");
 const {
@@ -198,6 +199,9 @@ class SecureFolderView {
     this.otherFiles = [];
     this.contentCache = new Map();
     this.pendingSave = null; // { path, content, timer }
+    this.saving = null;
+    this.deletingPath = "";
+    this.deleteDialog = null;
     this.selfModifyingPath = "";
     this.renderComponent = null;
     this.activeEditor = null;
@@ -235,6 +239,7 @@ class SecureFolderView {
   }
 
   destroy() {
+    this.dismissDelete();
     this.closeOfficePreview();
     this.mounted = false;
     this.detachVaultWatchers();
@@ -336,6 +341,7 @@ class SecureFolderView {
       const folder = this.folderPath();
       if (!folder || !file || !file.path || !pathIsInside(file.path, folder)) return;
       if (this.selfModifyingPath && file.path === this.selfModifyingPath) return;
+      if (file.path === this.deletingPath) return;
       if (this.reloadTimer) window.clearTimeout(this.reloadTimer);
       this.reloadTimer = window.setTimeout(() => {
         this.reloadTimer = null;
@@ -366,6 +372,7 @@ class SecureFolderView {
   }
 
   renderLocked(message) {
+    this.dismissDelete();
     if (!this.containerEl || !this.mounted) return;
     this.closeOfficePreview();
     this.detachVaultWatchers();
@@ -577,20 +584,32 @@ class SecureFolderView {
   }
 
   async flushActiveSave() {
-    if (!this.pendingSave) return;
+    if (!this.pendingSave) return this.saving || true;
     const job = this.pendingSave;
     this.pendingSave = null;
     if (job.timer) window.clearTimeout(job.timer);
-    const file = this.app.vault.getAbstractFileByPath(job.path);
-    if (!file) return;
-    this.selfModifyingPath = job.path;
+    const previous = this.saving;
+    const save = (async () => {
+      if (previous) await previous;
+      const file = this.app.vault.getAbstractFileByPath(job.path);
+      if (!file || file !== job.file || !pathIsInside(job.path, this.folderPath())) return false;
+      this.selfModifyingPath = job.path;
+      try {
+        await this.app.vault.modify(file, job.content);
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        window.setTimeout(() => {
+          if (this.selfModifyingPath === job.path) this.selfModifyingPath = "";
+        }, 150);
+      }
+    })();
+    this.saving = save;
     try {
-      await this.app.vault.modify(file, job.content);
-    } catch (e) {
+      return await save;
     } finally {
-      window.setTimeout(() => {
-        if (this.selfModifyingPath === job.path) this.selfModifyingPath = "";
-      }, 150);
+      if (this.saving === save) this.saving = null;
     }
   }
 
@@ -605,14 +624,18 @@ class SecureFolderView {
     const modeTag = this.viewMode === "write" ? (this.sourceMode ? "源码模式 · " : "即时渲染 · ") : "";
     if (statusBadge) statusBadge.setText(modeTag + "正在保存…");
     const timer = window.setTimeout(async () => {
-      await this.flushActiveSave();
+      const saved = await this.flushActiveSave();
       if (!this.unlocked || this.contentCache.get(file.path) !== nextRaw) return;
+      if (!saved) {
+        if (statusBadge?.isConnected) statusBadge.setText("保存失败，请检查文件状态");
+        return;
+      }
       const doneTag = this.viewMode === "write" ? (this.sourceMode ? "源码模式 · " : "即时渲染 · ") : "";
       if (statusBadge && statusBadge.isConnected) statusBadge.setText(doneTag + "已自动保存");
       // 同步刷新缓存条目元数据与右侧日历/时间轴摘要（不打断正在输入的编辑框）
       this.refreshEntryInMemory(file, nextRaw);
     }, 550);
-    this.pendingSave = { path: file.path, content: nextRaw, timer };
+    this.pendingSave = { file, path: file.path, content: nextRaw, timer };
   }
 
   refreshEntryInMemory(file, raw) {
@@ -624,6 +647,7 @@ class SecureFolderView {
   }
 
   async lock(message, announce = false) {
+    this.dismissDelete();
     if (this.lockPromise) return this.lockPromise;
     if (this.lockTimer) window.clearTimeout(this.lockTimer);
     this.lockTimer = null;
@@ -838,6 +862,127 @@ class SecureFolderView {
     await this.createDiaryForDate(this.selectedDateKey || formatDateKey(new Date()), true);
   }
 
+  dismissDelete() {
+    const dialog = this.deleteDialog;
+    this.deleteDialog = null;
+    if (dialog?.open) dialog.close();
+    dialog?.remove();
+  }
+
+  deleteButton(parent, entry, compact = false) {
+    const label = "删除日记 " + entry.path.split("/").pop();
+    const cls = compact ? "helm-journal-delete-entry" : "helm-journal-ghost-btn helm-journal-delete-btn";
+    const button = makeButton(parent, "", "clickable-icon " + cls, (event) => {
+      event.stopPropagation();
+      this.confirmDelete(entry);
+    }, label);
+    if (setIcon) setIcon(button.createSpan({ cls: "helm-journal-btn-ico" }), "trash-2");
+    if (!compact || !setIcon) button.createSpan({ text: "删除" });
+  }
+
+  confirmDelete(entry) {
+    if (!this.mounted || !this.unlocked || this.deleteDialog || this.deletingPath || !this._shellEl?.isConnected) return;
+    this.resetLockTimer();
+    const dialog = this.deleteDialog = this._shellEl.createEl("dialog", {
+      cls: "helm-journal-delete-dialog", attr: { "aria-label": "删除日记" }
+    });
+    dialog.createEl("h3", { text: "将这篇日记移入回收站？" });
+    dialog.createEl("p", { cls: "helm-journal-delete-file", text: entry.path.slice(this.folderPath().length + 1) });
+    const message = dialog.createEl("p", {
+      text: "仅移走这篇 Markdown 文件，保留附件。可在仓库的 .trash 文件夹中恢复，回收站里的文件仍为明文。",
+      attr: { role: "status" }
+    });
+    const actions = dialog.createDiv({ cls: "helm-journal-delete-actions" });
+    const cancel = makeButton(actions, "取消", "", () => this.dismissDelete());
+    const snapshot = this.contentCache.get(entry.path);
+    const confirm = makeButton(actions, "移入回收站", "mod-warning", async () => {
+      if (confirm.disabled || this.deleteDialog !== dialog) return;
+      cancel.disabled = confirm.disabled = true;
+      try {
+        await this.trashDiary(entry, snapshot, dialog);
+        if (this.deleteDialog === dialog) this.dismissDelete();
+      } catch (error) {
+        if (this.deleteDialog !== dialog) return;
+        message.setText(error.diaryMessage || "移入回收站失败，日记已保留。请检查文件状态后重试。");
+        cancel.disabled = false;
+        cancel.focus();
+      }
+    });
+    confirm.setAttribute("data-confirm-delete", "");
+    dialog.oncancel = (event) => {
+      event.preventDefault();
+      if (!cancel.disabled) this.dismissDelete();
+    };
+    dialog.showModal();
+    cancel.focus();
+  }
+
+  async trashDiary(entry, snapshot, dialog) {
+    const { file, path } = entry;
+    const { vault, workspace } = this.app;
+    const folder = this.folderPath();
+    const fail = (diaryMessage) => { throw Object.assign(new Error(diaryMessage), { diaryMessage }); };
+    const validate = () => {
+      if (!this.mounted || !this.unlocked || !dialog?.isConnected || this.deleteDialog !== dialog ||
+          !folder || folder !== this.folderPath() || folder !== normalizeFolderPath(this.plugin.settings.secureJournalFolder) ||
+          !path.startsWith(folder + "/") || path.split("/").some((part) => !part || part.startsWith(".")) ||
+          file?.path !== path || file.extension?.toLowerCase() !== "md" || Array.isArray(file.children) ||
+          vault.getAbstractFileByPath(path) !== file || !this.entries.some((e) => e.path === path && e.file === file) ||
+          typeof snapshot !== "string" || this.contentCache.get(path) !== snapshot) {
+        fail("日记或所在目录已变更，请重新选择。");
+      }
+      if (this.activePath === path && this.activeEditor?.isComposing()) fail("请先完成中文输入。");
+    };
+    if (this.deletingPath) fail("正在处理另一篇日记。");
+    validate();
+    this.deletingPath = path;
+    try {
+      // A pending autosave must finish before moving the file, including a
+      // write already started by the debounce timer. Never use vault.delete.
+      if (!await this.flushActiveSave()) fail("自动保存失败，已取消删除。");
+      validate();
+      const source = await vault.read(file);
+      validate();
+      if (source !== snapshot || this.pendingSave?.path === path || this.saving) {
+        fail("日记内容已变化，请确认最新内容后重试。");
+      }
+      const open = openLeavesForPath(workspace, path);
+      if (!openEditorsMatchSource(open, path, source)) fail("其他标签页还有未保存的修改，请先保存后再试。");
+      workspace.iterateAllLeaves((leaf) => {
+        const other = leaf.view?.journal?.folderView;
+        if (other && other !== this && other.unlocked && (other.activePath === path || other.pendingSave?.path === path)) {
+          fail("这篇日记正在另一个拾光窗口中打开，请先关闭后再试。");
+        }
+      });
+      await vault.trash(file, false);
+    } finally {
+      this.deletingPath = "";
+    }
+    this.loadSeq++;
+    this.contentCache.delete(path);
+    if (!this.mounted || !this.unlocked || this.folderPath() !== folder) return;
+    const index = this.entries.findIndex((item) => item.path === path);
+    this.entries = this.entries.filter((item) => item.path !== path);
+    if (this.activePath === path) {
+      const next = this.entries.find((item) => item.dateKey === entry.dateKey) ||
+        this.entries[Math.min(index, this.entries.length - 1)];
+      this.activePath = next?.path || "";
+      this.selectedDateKey = this.selectedDateKey && next ? next.dateKey : "";
+      const date = next && parseDateKey(next.dateKey);
+      if (date) {
+        this.calYear = date.getFullYear();
+        this.calMonth = date.getMonth() + 1;
+      } else {
+        this.zenMode = false;
+      }
+      this.renderUnlocked();
+    } else {
+      this.todayButton?.setText(this.entries.some((item) => item.dateKey === formatDateKey(new Date())) ? "继续今日" : "写今天");
+      this.paintRightRail();
+    }
+    this.setStatus("日记已移入仓库回收站，可从 .trash 恢复。");
+  }
+
   async updateEntryMeta(entry, patch) {
     if (!entry || !entry.file) return;
     await this.flushActiveSave();
@@ -889,6 +1034,7 @@ class SecureFolderView {
 
   renderUnlocked() {
     if (!this.unlocked || !this.containerEl || !this.mounted) return;
+    this.dismissDelete();
     const container = this.containerEl;
     this.destroyActiveEditor();
     this.destroyTocSidebar();
@@ -912,7 +1058,7 @@ class SecureFolderView {
     const actions = header.createDiv({ cls: "helm-private-header-actions" });
     const todayKey = formatDateKey(new Date());
     const hasToday = this.entries.some((e) => e.dateKey === todayKey);
-    makeButton(actions, hasToday ? "继续今日" : "写今天", "mod-cta", () => void this.createDiaryForDate(todayKey, false));
+    this.todayButton = makeButton(actions, hasToday ? "继续今日" : "写今天", "mod-cta", () => void this.createDiaryForDate(todayKey, false));
     makeButton(actions, "新建日记", "", () => void this.createDiaryForDate(this.selectedDateKey || todayKey, true));
     makeButton(actions, "更换目录", "", () => this.pickFolder());
     makeButton(actions, "修改密码", "", () => this.changePassword());
@@ -1083,6 +1229,7 @@ class SecureFolderView {
       setIcon(ico, "external-link");
       openTabBtn.prepend(ico);
     }
+    this.deleteButton(modeBar, entry);
 
     // 2) 心情与天气元数据轻条（点击直接写回 YAML Frontmatter）
     const metaStrip = paper.createDiv({ cls: "helm-journal-metastrip" });
@@ -1611,10 +1758,12 @@ class SecureFolderView {
         const track = sec.createDiv({ cls: "helm-jtl-track" });
         for (const item of group.entries) {
           const isActive = item.path === this.activePath;
-          const node = track.createDiv({
+          const row = track.createDiv({ cls: "helm-jtl-row" });
+          const node = row.createDiv({
             cls: "helm-jtl-item" + (isActive ? " is-active" : ""),
             attr: { role: "button", tabindex: "0" }
           });
+          this.deleteButton(row, item, true);
           node.createSpan({ cls: "helm-jtl-dot" });
           const card = node.createDiv({ cls: "helm-jtl-card" });
 

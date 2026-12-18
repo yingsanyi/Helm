@@ -1602,6 +1602,9 @@ function createJournalEditor(options) {
       selection: { anchor: initialAnchor(initialText, options.startAfterTitle) },
       extensions
     }),
+    // The writing surface is projected through a slot. Its focus and selection
+    // still belong to the light DOM, not the desk's surrounding shadow root.
+    root: host.getRootNode(),
     parent: host
   });
   composition = trackComposition(view.contentDOM, () => {

@@ -1,0 +1,375 @@
+/* 书架与收集箱。沿用挂墙里的整张纸，标题、索引和文件按同一条版心对齐。 */
+.helm-view .helm-desk-page:is([data-helm-page="inbox"], [data-helm-page="module"]) .cl-scroll {
+  --shelf-rule: color-mix(in srgb, var(--helm-ink) 13%, transparent);
+  --shelf-tint: color-mix(in srgb, var(--helm-accent) 6%, transparent);
+  --shelf-gap: clamp(16px, 4cqw, 44px);
+  min-width: 0;
+  background: transparent;
+
+  & :is(.cl-inbox-page, .cl-md-page) {
+    --md-border: var(--shelf-rule);
+    --md-surface: var(--helm-paper);
+    --md-surface-hover: var(--helm-surface);
+    --md-shadow: var(--helm-shadow);
+    --inbx-border: var(--shelf-rule);
+    --inbx-surface: transparent;
+    --inbx-surface-hover: var(--shelf-tint);
+    color: var(--helm-ink);
+    background: none;
+    padding: clamp(26px, 4cqw, 40px) var(--shelf-gap) 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  & :is(.cl-inbox-lead, .cl-mdv-head) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  & .cl-inbox-head {
+    flex: 1;
+    flex-direction: row;
+    align-items: flex-start;
+    min-width: 0;
+    margin: 0;
+  }
+  & :is(.cl-mdv-title, .cl-inbox-title-row) {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  & :is(.cl-inbox-title-row, .cl-mdv-title) h1 {
+    color: var(--helm-ink);
+    font-size: clamp(21px, 3cqw, 26px);
+    font-weight: 620;
+    letter-spacing: .015em;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+  & .cl-shelf-symbol { display: inline-flex; color: var(--helm-accent); }
+  & .cl-shelf-symbol svg { width: 21px; height: 21px; stroke-width: 1.7; }
+  & .cl-shelf-imprint {
+    color: var(--helm-muted);
+    font-size: 10px;
+    letter-spacing: .17em;
+    font-weight: 550;
+  }
+  & :is(.cl-inbox-sub, .cl-mdv-meta) {
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--helm-muted);
+    overflow-wrap: anywhere;
+  }
+  & :is(.cl-inbox-refresh, .cl-mdv-ibtn, .cl-inbox-sortbtn, .cl-mdv-more, .cl-mdv-office-more) {
+    color: var(--helm-muted);
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 5px;
+  }
+  & :is(.cl-inbox-refresh, .cl-mdv-ibtn, .cl-inbox-sortbtn, .cl-mdv-more, .cl-mdv-office-more):is(:hover, .is-on) {
+    color: var(--helm-accent);
+    background: var(--helm-wash);
+  }
+  & :is(.cl-inbox-page, .cl-md-page) :is(button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--helm-accent);
+    outline-offset: 1px;
+  }
+
+  /* 将数量排入页眉。缩窄分栏时，整行移至标题下方。 */
+  & .cl-inbox-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    width: min(39%, 335px);
+    margin: 0;
+    order: 1;
+  }
+  & .cl-inbox-stat {
+    align-items: center;
+    padding: 0 4px;
+    gap: 5px;
+    min-height: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+  & .cl-inbox-stat + .cl-inbox-stat { border-left: 1px solid var(--shelf-rule); }
+  & .cl-inbox-stat-value {
+    font: 550 23px/1.1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    color: var(--helm-accent);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  & .cl-inbox-stat-label { font-size: 11px; color: var(--helm-muted); }
+  & .cl-inbox-controls {
+    border-block: 1px solid var(--shelf-rule);
+    gap: 8px 12px;
+    padding: 11px 0;
+    margin: 0 0 16px;
+  }
+  & .cl-inbox-search { flex: 1 1 150px; min-width: 0; max-width: 310px; }
+  & :is(.cl-inbox-query, .cl-mdv-searchinput) {
+    height: 32px;
+    min-width: 0;
+    font-size: 12.5px;
+    background: var(--shelf-tint);
+    border: 0;
+    border-radius: 6px;
+    color: var(--helm-ink);
+    box-shadow: none;
+  }
+  & .cl-inbox-query { padding: 0 9px 0 31px; }
+  & :is(.cl-inbox-seg, .cl-inbox-viewseg, .cl-mdv-viewsw) {
+    border: none;
+    padding: 0;
+    gap: 2px;
+    width: auto;
+    background: none;
+  }
+  & .cl-inbox-seg { flex-wrap: wrap; }
+  & :is(.cl-inbox-segbtn, .cl-mdv-viewsw span) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    font-size: 12px;
+    padding: 0 7px;
+    background: transparent;
+    color: var(--helm-muted);
+    box-shadow: none;
+    border-radius: 5px;
+  }
+  & :is(.cl-inbox-segbtn, .cl-mdv-viewsw span):hover { background: var(--shelf-tint); }
+  & :is(.cl-inbox-segbtn.is-active, .cl-mdv-viewsw span.is-on) {
+    color: var(--helm-accent);
+    font-weight: 600;
+    background: var(--helm-wash);
+    box-shadow: none;
+  }
+  & .cl-inbox-seg .cl-inbox-segbtn.is-active {
+    border-radius: 0;
+    background: none;
+    box-shadow: inset 0 -2px var(--helm-accent);
+  }
+  & .cl-inbox-viewseg { margin-left: auto; }
+  & .cl-inbox-sort { margin-left: 0; }
+  & .cl-inbox-sortbtn { padding: 0 4px; font-size: 12px; }
+  & .cl-inbox-bulk { padding: 6px 10px; gap: 6px; flex-wrap: wrap; height: auto; border-radius: 5px; }
+  & .cl-inbox-list {
+    flex: 1 0 auto;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+  & .cl-inbox-foot {
+    color: var(--helm-muted);
+    margin-top: 16px;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--shelf-rule);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 日期索引与文件行。分隔线随墨色变化，选中和悬停时才为整行铺色。 */
+  & :is(.cl-inbox-group-head, .cl-mdv-sec) {
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 8px;
+    flex-wrap: wrap;
+  }
+  & :is(.cl-inbox-group-name, .cl-mdv-sec h3, .cl-mdv-glabel) {
+    color: var(--helm-accent);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .07em;
+  }
+  & :is(.cl-inbox-group-count, .cl-mdv-count) { color: var(--helm-muted); font-size: 12px; }
+  & :is(.cl-inbox-group-line, .cl-mdv-line) {
+    display: block;
+    flex: 1;
+    height: 1px;
+    background: var(--shelf-rule);
+  }
+  & :is(.cl-inbox-card, .cl-mdv-row, .cl-mdv-office-row) {
+    gap: 10px;
+    min-height: 58px;
+    height: auto;
+    margin: 0;
+    padding: 9px 6px;
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    border: none;
+    border-bottom: 1px solid var(--shelf-rule);
+    transform: none;
+  }
+  & :is(.cl-inbox-card, .cl-mdv-row, .cl-mdv-office-row):is(:hover, :focus-within) {
+    background: var(--shelf-tint);
+    box-shadow: none;
+    transform: none;
+  }
+  & :is(.cl-inbox-card, .cl-mdv-row).is-selected { background: var(--helm-wash); }
+  & .cl-inbox-card {
+    grid-template-columns: 18px 26px minmax(0, 1fr) minmax(92px, 23%) 66px 82px;
+    grid-template-areas: "check type main suggest time actions";
+  }
+  & :is(.cl-inbox-type, .cl-mdv-glyph, .cl-mdv-office-icon, .cl-mdv-shelf-icon, .cl-mdv-blank-icon, .cl-inbox-emptyart) {
+    background: none;
+    color: var(--helm-accent);
+    border: none;
+  }
+  & .cl-inbox-type { width: 26px; }
+  & :is(.cl-inbox-name, .cl-mdv-rowtitle, .cl-mdv-office-name) { font-size: 14px; font-weight: 520; }
+  & :is(.cl-inbox-path, .cl-inbox-time, .cl-mdv-rowsub, .cl-mdv-date, .cl-mdv-office-path) {
+    font-size: 11.5px;
+    color: var(--helm-muted);
+  }
+  & .cl-shelf-pick {
+    padding: 3px 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    box-shadow: none;
+    color: var(--helm-accent);
+    border: 0;
+    border-radius: 4px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  & .cl-shelf-pick svg { width: 14px; height: 14px; }
+  & .cl-shelf-pick:hover { background: var(--helm-wash); }
+  @media (hover:none) {
+    & :is(.cl-inbox-actions, .cl-inbox-tileacts) { visibility: visible; opacity: 1; }
+  }
+  & .cl-inbox-suggestwrap { max-width: 100%; }
+  & .cl-inbox-suggest { border-radius: 4px; min-width: 0; background: var(--helm-wash); }
+  & :is(.cl-inbox-suggest > span:last-child, .cl-mdv-tag) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  & .cl-inbox-empty { padding: clamp(22px, 7cqw, 72px) 10px 20px; }
+  & .cl-inbox-emptyart { height: 38px; margin-bottom: 8px; }
+
+  /* 子文件夹以带页签的纸夹呈现，实际的文件夹标色留在页签上。 */
+  & .cl-mdv-crumbs { margin-bottom: 15px; overflow-wrap: anywhere; }
+  & .cl-mdv-chip { background: none; border: 0; padding: 0; color: var(--helm-accent); }
+  & .cl-mdv-chip:hover { text-decoration: underline; }
+  & .cl-mdv-crumbs b { min-width: 0; }
+  & .cl-mdv-acts { gap: 4px; }
+  & .cl-mdv-acts .cl-mdv-btn { box-shadow: none; border-radius: 6px; margin-left: 6px; }
+  & .cl-mdv-mods {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+    gap: 18px 12px;
+    margin: 8px 0 24px;
+  }
+  & .cl-mdv-modcard {
+    overflow: visible;
+    height: auto;
+    min-height: 80px;
+    gap: 3px;
+    padding: 10px 13px;
+    border: 0;
+    border-radius: 2px 5px 5px;
+    background: var(--shelf-tint);
+  }
+  & .cl-mdv-modcard:not(.is-add)::before {
+    content: "";
+    position: absolute;
+    width: 30%;
+    height: 6px;
+    bottom: 100%;
+    left: 0;
+    border-radius: 3px 5px 0 0;
+    background: color-mix(in srgb, var(--hue, var(--helm-accent)) 44%, var(--helm-wash));
+  }
+  & .cl-mdv-modcard.is-add { border: 1px dashed var(--shelf-rule); background: transparent; }
+  & .cl-mdv-modcard:hover { background: var(--helm-wash); transform: none; }
+  & :is(.cl-mdv-wash, .cl-mdv-huedot) { display: none; }
+  & .cl-mdv-mcname { font-size: 14px; font-weight: 550; }
+  & .cl-mdv-mcnum { font-size: 16px; color: var(--helm-accent); }
+  & .cl-mdv-mcmeta { font-size: 11px; color: var(--helm-muted); }
+  & :is(.cl-mdv-shelf, .cl-mdv-blank) {
+    border: none;
+    padding: 12px 8px;
+    border-radius: 0;
+    background: var(--shelf-tint);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  & :is(.cl-mdv-shelf-sub, .cl-mdv-blank-sub) { font-size: 11.5px; color: var(--helm-muted); }
+  & :is(.cl-mdv-shelf-btn, .cl-mdv-blank-btn) { border: none; border-radius: 5px; box-shadow: none; }
+  & .cl-mdv-shelf { background: none; margin-bottom: 16px; }
+  & .cl-mdv-tag {
+    max-width: min(18cqw, 150px);
+    color: var(--helm-accent);
+    border: none;
+    border-radius: 3px;
+    background: var(--shelf-tint);
+  }
+  & .cl-mdv-treebtn { border: none; }
+  & .cl-mdv-treebtn.is-on { background: var(--helm-wash); }
+  & .cl-mdv-row.has-child-note .cl-mdv-tag { visibility: hidden; }
+  & .cl-mdv-rowmod { min-width: 0; max-width: 18cqw; }
+  & .cl-mdv-rowmodico { flex: none; }
+  & .cl-mdv-office-list { gap: 0; }
+  & .cl-mdv-office-section { margin-top: 18px; }
+  & .cl-md-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 154px), 1fr)); gap: 14px; }
+  & .cl-md-tile {
+    background: var(--md-surface);
+    border: 1px solid var(--shelf-rule);
+    border-radius: 3px;
+    box-shadow: var(--helm-shadow);
+  }
+  & .cl-md-tile.is-selected { border-color: var(--helm-accent); background: var(--helm-wash); }
+  & .cl-md-tile:hover { background: var(--helm-surface); }
+}
+
+/* 根据中间纸面的实际宽度换行，兼容分栏和独立窗口。 */
+@container helm-sheet (max-width: 760px) {
+  .helm-view .helm-desk-page[data-helm-page="inbox"] .cl-scroll {
+    & .cl-inbox-lead { flex-direction: column; align-items: stretch; }
+    & .cl-inbox-stats { width: 100%; }
+    & .cl-inbox-stat { flex-direction: row; padding: 0; }
+    & .cl-inbox-stat-value { font-size: 20px; }
+    & .cl-inbox-seg { flex: 1 0 100%; order: 1; }
+    & .cl-inbox-segbtn { flex: 1 0 auto; }
+    & .cl-inbox-card {
+      grid-template-columns: 18px 22px minmax(0, 1fr) 82px;
+      grid-template-areas: "check type main time" "check type suggest actions";
+      gap: 4px 8px;
+    }
+    & .cl-inbox-suggestwrap { width: 100%; }
+  }
+  .helm-view .helm-desk-page[data-helm-page="module"] .cl-scroll {
+    & .cl-mdv-tag { display: none; }
+    & .cl-mdv-row { grid-template-columns: 26px minmax(0, 1fr) 54px 26px; gap: 6px; }
+    & .cl-mdv-row.has-child-note { grid-template-columns: auto 26px minmax(0, 1fr) 54px 26px; }
+    & .cl-mdv-row > .cl-md-refdot { right: 88px; }
+  }
+}
+@container helm-sheet (max-width: 480px) {
+  .helm-view .helm-desk-page[data-helm-page="inbox"] .cl-scroll {
+    & .cl-inbox-stat { flex-direction: column; gap: 3px; }
+    & .cl-inbox-search { flex: 1 0 100%; max-width: none; }
+    & .cl-inbox-seg { order: -1; gap: 1px; }
+    & .cl-inbox-segbtn { padding-inline: 5px; }
+    & .cl-inbox-viewseg { margin: 0 auto 0 0; }
+    & .cl-inbox-type { display: none; }
+    & .cl-inbox-card {
+      grid-template-columns: 16px minmax(0, 1fr) 82px;
+      grid-template-areas: "check main time" "check suggest actions";
+      padding-inline: 0;
+    }
+  }
+  .helm-view .helm-desk-page[data-helm-page="module"] .cl-scroll {
+    & .cl-mdv-head { flex-direction: column; align-items: stretch; }
+    & .cl-mdv-acts { align-self: flex-start; }
+    & :is(.cl-mdv-shelf-text, .cl-mdv-blank-text) { flex-basis: calc(100% - 44px); }
+    & :is(.cl-mdv-shelf-btn, .cl-mdv-blank-btn) { margin-left: 42px; }
+    & .cl-mdv-row.has-child-note { grid-template-columns: 26px minmax(0, 1fr) 54px 26px; }
+    & .cl-mdv-rowmod { grid-column: 2 / -1; max-width: 100%; justify-self: start; margin-left: 0; }
+  }
+}

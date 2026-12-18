@@ -30,7 +30,7 @@ try {
 }
 
 // 2) 三段样式拼接：宿主 → 速记卡片 → 画布集
-const parts = ["build/helm-host.css", "build/helm-notes.css", "build/helm-ai-tag.css", "build/helm-board.css", "build/helm-secure-workspace.css", "build/helm-secure-folder.css", "build/helm-embedded-markdown.css", "build/helm-timeline.css", "build/helm-themes.css", "build/helm-home.css", "build/helm-markdown.css", "build/helm-document-preview.css", "build/helm-mascot.css", "build/helm-investment.css"].map(
+const parts = ["build/helm-host.css", "build/helm-notes.css", "build/helm-ai-tag.css", "build/helm-board.css", "build/helm-secure-workspace.css", "build/helm-secure-folder.css", "build/helm-embedded-markdown.css", "build/helm-timeline.css", "build/helm-themes.css", "build/helm-home.css", "build/helm-markdown.css", "build/helm-document-preview.css", "build/helm-mascot.css", "build/helm-investment.css", "build/helm-shelf.css", "build/helm-paper-tools.css"].map(
   (p) => "/* ==================== " + path.basename(p) + " ==================== */\n" + read(p)
 );
 fs.writeFileSync(path.join(dist, "styles.css"), parts.join("\n\n"), "utf8");
@@ -145,7 +145,9 @@ const sources = [
   "build/helm-home.css",
   "build/helm-markdown.css",
   "build/helm-document-preview.css",
-  "build/helm-mascot.css"
+  "build/helm-mascot.css",
+  "build/helm-shelf.css",
+  "build/helm-paper-tools.css"
 ];
 const esbuildVersion = esbuild.version || "unknown";
 const products = {};

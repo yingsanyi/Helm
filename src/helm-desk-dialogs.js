@@ -33,6 +33,7 @@ const {
   writeProjectTask
 } = require("./helm-tasks.js");
 const { stripEncryptedBlocks } = require("./privacy-boundary.js");
+const { HELM_MARKDOWN_STYLES } = require("./helm-themes.js");
 const { folderKey, folderNode, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 
 const templates = [
@@ -163,6 +164,10 @@ class DeskDialogs extends DeskProjects {
     input.focus();
   }
   search() {
+    if (this.view.openWorkspaceSearch) {
+      this.hidePanels();
+      return this.view.openWorkspaceSearch();
+    }
     this.pickNote("搜索笔记", (f) => this.openNote(f.path));
   }
   async createNote(name, body, domain, open = true) {
@@ -180,7 +185,12 @@ class DeskDialogs extends DeskProjects {
     }
     return file;
   }
-  noteForm(title = "", body = "", domain = this.draft?.mode?.startsWith("dir:") ? this.draft.mode : "收集箱", onSaved) {
+  currentDestination() {
+    const mod = this.view.moduleById?.(this.view.active);
+    if (mod) return folderKey(this.view.moduleTargetFolder(mod));
+    return this.draft?.mode?.startsWith("dir:") ? this.draft.mode : "收集箱";
+  }
+  noteForm(title = "", body = "", domain = this.currentDestination(), onSaved) {
     this.form(
       "新建 Markdown 笔记",
       field("title", "标题", title) +
@@ -390,7 +400,10 @@ class DeskDialogs extends DeskProjects {
         (this.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches
           ? empty("系统已开启减少动态效果，纸卡保持静止。")
           : "") +
-        '<div class="formEnd">' +
+        '<h3>Markdown 美化</h3><div class="options">' +
+        HELM_MARKDOWN_STYLES.map((mode) => mini("markdownStyle", mode.id === "off" ? "关闭" : mode.shortName, mode.id,
+          mode.id === this.plugin.currentMarkdownStyle?.() ? "chosen" : "")).join("") +
+        '</div><div class="formEnd">' +
         mini("layout", "编辑挂卡布局") +
         mini("close", "完成", "", "solid") +
         "</div>"
@@ -478,6 +491,9 @@ class DeskDialogs extends DeskProjects {
       case "showCard":
         this.layoutDraft.push({ id: +id, size: "M" });
         return this.layout();
+      case "markdownStyle":
+        await this.plugin.setMarkdownStyle(id);
+        return this.look();
       case "rope":
       case "theme":
       case "light":
@@ -502,7 +518,7 @@ class DeskDialogs extends DeskProjects {
             ["journal", "book", "拾光日记"],
             ["settings", "settings", "插件设置"],
             ["layout", "grid", "编辑布局"],
-            ["newModule", "plus", "新建模块"],
+            ["newModule", "plus", "新建文件夹"],
             ["schedule", "cal", "时间排期"],
             ["atlas", "canvas", "最近画布"],
             ["activity", "history", "笔记活动"]
@@ -539,7 +555,7 @@ class DeskDialogs extends DeskProjects {
             ["templates", "template", "从模板新建"],
             ["import", "upload", "导入 Markdown"],
             ["newBoard", "canvas", "画布"],
-            ["newModule", "plus", "模块"]
+            ["newModule", "folder", "文件夹"]
           ])
         );
       case "newBoard": {
@@ -548,7 +564,7 @@ class DeskDialogs extends DeskProjects {
         return board ? board.createBoard() : this.view.go("canvas");
       }
       case "import":
-        return this.form("导入 Markdown", folderField(this.view, this.draft.mode.startsWith("dir:") ? this.draft.mode : "收集箱"), (v) => {
+        return this.form("导入 Markdown", folderField(this.view, this.currentDestination()), (v) => {
           this.importFolder = v.folder;
           this.$("mdImport").click();
         }, "选择文件");
