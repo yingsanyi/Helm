@@ -19,6 +19,7 @@ const {
 const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
+const { showReports } = require("./helm-trend-ui.js");
 const { activityMap, activityPreview, activityDetail, bindActivityPreview, BATCH_SIZE } = require("./helm-desk-activity.js");
 const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 const styles = require("../build/helm-desk.css");
@@ -113,6 +114,11 @@ class SunDesk extends DeskDialogs {
       void this.run(() => this.importNotes(files, this.importFolder));
     };
     this.unsubscribe = this.store.subscribe(() => this.refresh());
+    this.unsubscribeTrends = this.plugin.trends?.subscribe?.(() => {
+      if (!this.active) return;
+      this.board();
+      if (this.dialog.open && this.$("modalContent").querySelector(".trendHub")) showReports(this);
+    });
     this.resize = new this.win.ResizeObserver(() => {
       if (this.disposed) return;
       const cols = columnCount(this.$("surface").clientWidth);
@@ -180,6 +186,7 @@ class SunDesk extends DeskDialogs {
     this.disposed = true;
     this.epoch++;
     this.unsubscribe?.();
+    this.unsubscribeTrends?.();
     this.resize?.disconnect();
     this.visibility?.disconnect();
     this.motion?.removeEventListener?.("change", this.onMotion);
@@ -191,7 +198,13 @@ class SunDesk extends DeskDialogs {
     this.cards.clear();
   }
   title(path) {
-    return this.app.vault.getAbstractFileByPath(path)?.basename || "笔记已移动";
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!file) return "笔记已移动";
+    if (this.app.metadataCache.getFileCache(file)?.frontmatter?.helm_trending === true) {
+      const report = /\/(GitHub|AI) Trending\/\d{4}-(\d\d)-(\d\d)(?: \(\d+\))?\.md$/.exec(path);
+      if (report) return report[1] + " · " + report[2] + "/" + report[3];
+    }
+    return file.basename;
   }
   get active() {
     return !this.disposed && this.host?.isConnected;

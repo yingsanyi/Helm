@@ -1,0 +1,281 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { archiveTrend, validTrendFolder } = require("../src/helm-trend-archive.js");
+const { TrendService } = require("../src/helm-trends.js");
+
+const folder = "资料/每日趋势";
+const day = "2026-12-19";
+const at = new Date(2026, 11, 19, 8, 12, 34).getTime();
+const base = folder + "/GitHub Trending/" + day;
+const first = { id: "org/sun", title: "Org/Sun", url: "https://github.com/Org/Sun", summary: "清晨的阳光", meta: "15 stars" };
+const second = { id: "org/sky", title: "Org/Sky", url: "https://github.com/Org/Sky", summary: "风吹树叶", meta: "10 stars" };
+const ai = {
+  id: "2612.12345v2", title: "示例论文", url: "https://huggingface.co/papers/2612.12345v2",
+  summary: "这是一篇论文。", meta: "#3 · 113 赞 · A. Author"
+};
+
+function setup() {
+  const files = new Map([["", { children: [], path: "" }]]);
+  const leaves = [];
+  const writes = [];
+  function put(path, text) {
+    const dirs = path.split("/");
+    const name = dirs.pop();
+    const parentPath = dirs.join("/");
+    const parent = files.get(parentPath) || put(parentPath);
+    assert(!files.has(path));
+    const entry = { path, name, ...(text == null ? { children: [] } : { text, extension: "md", cache: {} }) };
+    files.set(path, entry);
+    parent.children.push(entry);
+    return entry;
+  }
+  const vault = {
+    configDir: "Config",
+    getAbstractFileByPath: (key) => files.get(key),
+    createFolder: async (path) => put(path),
+    create: async (path, text) => {
+      writes.push(path);
+      return put(path, text);
+    },
+    read: async (node) => node.text,
+    async process(node, change) {
+      vault.onProcess?.(node);
+      const text = change(node.text);
+      assert.notEqual(text, node.text, "do not generate an Obsidian modify event on a no-op");
+      node.text = text;
+      writes.push(node.path);
+      return text;
+    }
+  };
+  const plugin = {
+    app: { vault, workspace: { iterateAllLeaves: (cb) => leaves.forEach(cb) }, metadataCache: { getFileCache: (node) => node.cache } },
+    settings: {
+      secureJournalFolder: "私密/日记", sunPhotoFolder: "相册", hiddenModuleFolders: ["隐藏"],
+      privacy: { excludedFolders: ["个人"] }
+    },
+    isSecureJournalPath: (path) => path.startsWith("Locked"),
+    getPrivacyExcludedFolders: () => ["NoIndex"]
+  };
+  const run = (items = [first, second], time = at) => archiveTrend(plugin, folder, "github", day, items, time);
+  return { plugin, vault, files, writes, leaves, run, put };
+}
+
+function dailyService() {
+  const { plugin, vault, files, writes, put } = setup();
+  const disk = new Map();
+  const requests = [];
+  const source = { github: true, ai: true };
+  plugin.manifest = { id: "helm", dir: "Config/plugins/helm" };
+  const config = "Config/plugins/helm/trending.json";
+  vault.adapter = {
+    exists: async (p) => disk.has(p) || files.has(p),
+    read: async (p) => disk.get(p),
+    write: async (p, text) => {
+      assert.equal(p, config);
+      disk.set(p, text);
+    }
+  };
+  const request = async (opts) => {
+    const key = opts.url.startsWith("https://github.com/") ? "github" : "ai";
+    requests.push(key);
+    if (!source[key]) return { status: 503 };
+    const text = key === "github" ? '<article><h2><a href="/Org/Sun">Sun</a></h2><p>Open</p></article>' :
+      JSON.stringify([{ paper: ai }]);
+    return { status: 200, text };
+  };
+  const service = new TrendService(plugin, request);
+  return { service, plugin, disk, files, writes, config, requests, request, source, put };
+}
+
+test("daily check deduplicates concurrent refreshes, survives restart and never backfills unavailable dates", async () => {
+  const { service, plugin, files, writes, requests, request, disk, config } = dailyService();
+  await service.load();
+  await service.refresh(false, at);
+  assert.deepEqual(requests, []);
+  await service.configure(folder, true, true);
+  await Promise.all([service.refresh(false, at), service.refresh(false, at), service.refresh(true, at)]);
+  assert.deepEqual(requests, ["github", "ai"]);
+  assert.equal(writes.length, 2);
+  const old = files.get(service.state.github.path);
+  old.text += "\n我的批注\n";
+  const before = old.text;
+  assert.equal(JSON.parse(disk.get(config)).ai.preview[0].title, ai.title);
+  const next = new TrendService(plugin, request);
+  await next.load();
+  await next.refresh(false, at + 60000);
+  assert.equal(requests.length, 2);
+  await next.refresh(true, at + 120000);
+  assert.equal(writes.length, 2);
+  await next.refresh(false, new Date(2026, 11, 21, 2).getTime());
+  assert.equal(writes.length, 4);
+  assert.equal(next.state.github.day, "2026-12-21");
+  assert(!writes.some((name) => name.includes("2026-12-20")));
+  assert.equal(old.text, before);
+});
+
+test("one unavailable source preserves its previous preview and retries without re-requesting the successful source", async () => {
+  const { service, files, requests, source, put } = dailyService();
+  put(folder);
+  await service.configure(folder, true, false);
+  await service.refresh(false, at);
+  const saved = service.state.ai;
+  const tomorrow = new Date(2026, 11, 20, 9).getTime();
+  source.ai = false;
+  await service.refresh(false, tomorrow);
+  assert.equal(service.state.ai, saved);
+  assert.equal(service.state.github.day, "2026-12-20");
+  assert.match(service.errors.ai, /503/);
+  assert(!files.has(folder + "/AI Trending/2026-12-20.md"));
+  await service.refresh(false, tomorrow + 60000);
+  assert.equal(requests.length, 4);
+  source.ai = true;
+  await service.refresh(false, tomorrow + 3600000);
+  assert.deepEqual(requests.slice(4), ["ai"]);
+  assert.equal(service.state.ai.day, "2026-12-20");
+  assert.deepEqual(service.errors, {});
+});
+
+test("manual mode and changing the report folder preserve old notes, block unsafe paths and respect external settings", async () => {
+  const { service, plugin, files, writes, requests, disk, config } = dailyService();
+  await assert.rejects(service.configure("私密/日记/日报", true, true));
+  await assert.rejects(service.configure(folder, true, false));
+  await service.configure(folder, false, true);
+  await service.refresh(false, at);
+  assert.equal(requests.length, 0);
+  await service.refresh(true, at);
+  const old = service.state.github.path;
+  await service.configure("Daily/新日报", false, true);
+  assert.equal(service.state.github, undefined);
+  assert(files.has(old));
+  assert.equal(writes.length, 2);
+  disk.set(config, "external data");
+  await assert.rejects(service.configure(folder, false, false));
+  assert.equal(disk.get(config), "external data");
+  const inactive = new TrendService(plugin);
+  await inactive.load();
+  assert(inactive.configError);
+  await assert.rejects(inactive.configure(folder, true, false));
+  assert.equal(disk.get(config), "external data");
+});
+
+test("archives real ranks in two families, creates missing folders, coalesces duplicate IDs and parallel runs", async () => {
+  const { run, plugin, files, writes } = setup();
+  const results = await Promise.all(Array.from({ length: 5 }, (_, i) => run([first, first, second], at + i)));
+  assert.deepEqual(results[0], { path: base + ".md", added: 2, updated: 0 });
+  assert.ok(results.slice(1).every((r) => !r.added && !r.updated));
+  assert.deepEqual(writes, [base + ".md"]);
+  const text = files.get(base + ".md").text;
+  assert.match(text, /^---\nhelm_trending: true\nsource: github\ndate: 2026-12-19\n---/);
+  assert.match(text, /08:12:34/);
+  assert.match(text, /1 \| \[Org\/Sun\]\(https:\/\/github.com\/Org\/Sun\)/);
+  assert.match(text, /我的手记/);
+  const paper = await archiveTrend(plugin, folder, "ai", day, [ai], at);
+  assert.equal(paper.path, folder + "/AI Trending/" + day + ".md");
+  assert.match(files.get(paper.path).text, /3 \| \[示例论文\]\(https:\/\/huggingface.co\/papers\/2612\.12345v2\) \| 113 赞/);
+  await archiveTrend(plugin, folder, "github", "2026-12-20", [first], at + 86400000);
+  assert.equal(files.get(base + ".md").text, text);
+});
+
+test("reranking updates the summary only, records compact deltas and retains prior versions and handwritten text", async () => {
+  const { run, files, writes } = setup();
+  const { path } = await run();
+  const file = files.get(path);
+  const manual = "\r\n保留  两个空格\r\n\r\n## 我的 [[想法]]\n";
+  file.text = file.text.replace("风吹树叶", "风吹树叶\n我写的批注") + manual;
+  const changed = { ...first, meta: "18 stars" };
+  assert.deepEqual(await run([second, changed], at + 60000), { path, added: 0, updated: 2 });
+  assert.equal(file.text.match(/清晨的阳光/g).length, 1);
+  assert.equal(file.text.match(/## 榜单/g).length, 1);
+  assert.match(file.text, /15 stars/);
+  assert.match(file.text, /18 stars/);
+  assert.match(file.text, /第 2 → 1 名/);
+  assert.match(file.text, /我写的批注/);
+  assert(file.text.endsWith(manual));
+  const updated = { ...changed, summary: "这是新版本" };
+  assert.equal((await run([updated], at + 120000)).updated, 1);
+  assert.match(file.text, /这是新版本/);
+  assert.match(file.text, /风吹树叶/);
+  assert(file.text.endsWith(manual));
+  const stable = file.text;
+  await run([updated], at + 240000);
+  assert.equal(file.text, stable);
+  assert.equal(writes.length, 3);
+});
+
+test("retains scientific punctuation, repository identifiers and the source rank without a duplicate statistics prefix", async () => {
+  const { run, files } = setup();
+  const row = {
+    id: "org/sample_project", title: "Org/sample_project", url: "https://github.com/Org/sample_project",
+    summary: "Results: C++ improves f(x) = x + 1 by 20%.", meta: "#7 · 今日 +1,242 ★ · C++"
+  };
+  const { path } = await run([row]);
+  const text = files.get(path).text;
+  assert(text.includes("| 7 | [Org/sample_project](https://github.com/Org/sample_project) | 今日 +1,242 ★ · C++ |"));
+  assert(text.includes(row.summary));
+  assert(!text.includes("#7"));
+});
+
+test("edited rankings are preserved verbatim, including annotations, BOM and mixed line endings", async () => {
+  const { run, files } = setup();
+  const { path } = await run([first]);
+  const file = files.get(path);
+  file.text = "\uFEFF" + file.text.replace("15 stars", "我的补充").replace(/\n/g, "\r\n") + "备注\r\n";
+  const annotated = file.text.slice(file.text.indexOf("<!-- helm-trend:table"));
+  await run([first, second], at + 1000);
+  assert(file.text.startsWith("\uFEFF---\r\n"));
+  assert(file.text.endsWith(annotated));
+  assert.equal(file.text.match(/清晨的阳光/g).length, 1);
+});
+
+test("never overwrites personal files, private files or other dates, even when the original collision disappears", async () => {
+  const { run, files, put } = setup();
+  const personal = put(base + ".md", "私人文稿");
+  const privateFile = put(base + " (2).md", "私密笔记");
+  privateFile.cache.frontmatter = { helm_private: true };
+  const result = await run();
+  assert.equal(result.path, base + " (3).md");
+  assert.equal(personal.text, "私人文稿");
+  assert.equal(privateFile.text, "私密笔记");
+  files.delete(base + ".md");
+  assert.equal((await run([second])).path, result.path);
+});
+
+test("rejects malformed or untrusted inputs before directory creation, and neutralizes hostile markup", async () => {
+  const { run, files, plugin } = setup();
+  for (const path of ["", "/", "  ", "/folder", "foo//bar", "foo/..", ".obsidian", "A/.hidden", "dir\\\\x",
+    "node_modules/a", "buiLd", "Config", "folder%2f..", "C:/temp", "A/foo.", "NoIndex/X", "个人/B", "私密/日记/X",
+    "相册", "隐藏", "画布", "00-Inbox/速记", "Locked", "Helm 照片墙"]) {
+    assert.equal(validTrendFolder(plugin, path), false, path);
+  }
+  assert.equal(validTrendFolder(plugin, folder), true);
+  const invalid = ["http://github.com/org/sun", "https://github.com/org/sun?bad", "https://github.com.evil/org/sun",
+    "https://github.com/org/sun/extra", "https://github.com/org/sun)\n![x](bad)", "https://github.com/org/..", "obsidian://open"];
+  for (const url of invalid) await assert.rejects(run([{ ...first, url }]));
+  await assert.rejects(run([{ ...first, id: "somebody/else" }]));
+  await assert.rejects(run([]));
+  await assert.rejects(archiveTrend(plugin, folder, "ai", day, [first], at));
+  await assert.rejects(archiveTrend(plugin, folder, "github", "2026-02-29", [first], at));
+  assert.equal(files.size, 1);
+  const unsafe = "]]\n![[pasted.png]]\n#tag <img src=x> %%" + "```run" + " [run](obsidian://run) | {{exec}} <%" + "`a`" + "\u202E";
+  const { path } = await run([{ ...first, title: unsafe, meta: unsafe, summary: unsafe }]);
+  const text = files.get(path).text;
+  assert.doesNotMatch(text, /!\[|\[\[|<img|#tag|%%|`|obsidian:|\{\{|\u202E/);
+  assert.equal(text.match(/\]\(https:\/\/github.com\/org\/sun\)/gi).length, 2);
+});
+
+test("refuses stale disk text, moved folders, changed permissions and unsaved editor buffers", async () => {
+  for (const reason of ["changed", "private", "moved", "native", "embedded"]) {
+    const { run, files, plugin, vault, leaves, writes } = setup();
+    const { path } = await run([first]);
+    const file = files.get(path);
+    if (reason === "changed") vault.onProcess = (f) => { f.text += "外部添加"; };
+    if (reason === "private") vault.onProcess = () => { plugin.settings.secureJournalFolder = folder; };
+    if (reason === "moved") vault.onProcess = (f) => { f.path = "Elsewhere/moved.md"; };
+    if (reason === "native") leaves.push({ view: { file, editor: { getValue: () => "未保存的内容" } } });
+    if (reason === "embedded") leaves.push({ view: { embeddedMd: { filePath: path, pendingSave: { content: "草稿" } } } });
+    await assert.rejects(run([second]), undefined, reason);
+    assert.equal(writes.length, 1);
+    if (reason === "changed") assert(file.text.endsWith("外部添加"));
+    assert.doesNotMatch(file.text, /风吹树叶/);
+  }
+});

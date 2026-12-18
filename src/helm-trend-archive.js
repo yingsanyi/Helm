@@ -1,0 +1,281 @@
+const { isAiExcludedPath } = require("./privacy-boundary.js");
+const { openEditorsMatchSource } = require("./secure-file-guards.js");
+
+const sources = { github: "GitHub Trending", ai: "AI Trending" };
+const queues = new WeakMap();
+const special = /^(?:vault-scripts|node_modules|dist|build|__pycache__|venv|Helm 照片墙(?: \d+)?|(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?)$/i;
+const conflict = () => failure("归档文件正在编辑或已移动，请保存后重试。");
+const failure = (message) => Object.assign(new Error(message), { deskMessage: message });
+
+function blocked(plugin, path) {
+  const settings = plugin.settings || {};
+  const excluded = [
+    plugin.app?.vault?.configDir, settings.secureJournalFolder, settings.sunPhotoFolder,
+    plugin.canvasFolderPath?.() || "画布", "00-Inbox/速记",
+    ...(settings.hiddenModuleFolders || []), ...(settings.privacy?.excludedFolders || []),
+    ...(plugin.getPrivacyExcludedFolders?.() || [])
+  ];
+  return plugin.isSecureJournalPath?.(path) || plugin.isPhotoPath?.(path) ||
+    isAiExcludedPath(path.normalize("NFC"), null, excluded.map((p) => p?.normalize("NFC")));
+}
+
+function validTrendFolder(plugin, folder) {
+  if (!plugin || typeof folder !== "string" || !folder || folder.length > 900) return false;
+  try {
+    const vault = plugin.app?.vault;
+    let path = "";
+    for (const part of folder.split("/")) {
+      const value = part.normalize("NFKC");
+      if (!value || value.trim() !== value || value.startsWith(".") || value.endsWith(".") ||
+          /[\\/%:*?"<>|#^[\]\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value) || special.test(value)) return false;
+      path = path ? path + "/" + part : part;
+      const node = vault?.getAbstractFileByPath(path);
+      if (node && (!Array.isArray(node.children) || node.path !== path)) return false;
+    }
+    return !blocked(plugin, folder);
+  } catch (_) {
+    return false;
+  }
+}
+
+// Only rebuild canonical links from source-specific IDs. All other remote
+// strings stay on a single line and cannot introduce links, commands or tags.
+function canonicalLink(source, item) {
+  if (typeof item?.id !== "string" || typeof item.url !== "string" ||
+      item.id.length > 160 || /[\s\p{C}]/u.test(item.url)) return null;
+  if (source === "github") {
+    const match = /^https:\/\/github\.com\/([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d_.-]{1,100})\/?$/i.exec(item.url);
+    if (!match || /^\.+$/.test(match[2])) return null;
+    const id = (match[1] + "/" + match[2]).toLowerCase();
+    return item.id.toLowerCase() === id ? "https://github.com/" + match[1] + "/" + match[2] : null;
+  }
+  const match = /^https:\/\/huggingface\.co\/papers\/(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d*)?)\/?$/.exec(item.url);
+  return match && match[1] === item.id ? "https://huggingface.co/papers/" + item.id : null;
+}
+
+function plain(value) {
+  if (typeof value !== "string") return "";
+  // Markdown renders these as the original characters without interpreting
+  // them as syntax. Keep ordinary punctuation, code identifiers and C++ intact.
+  const entity = (ch) => "&#" + ch.charCodeAt(0) + ";";
+  return value.normalize("NFC").replace(/[\s\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim()
+    .replace(/[&#$*<>@[\]\\^`{|}~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|%(?=%)|=(?==)/gu, entity)
+    .replace(/\b([a-z][a-z\d+.-]*):(?=\S)/gi, "$1&#58;")
+    .replace(/\b(www)\./gi, "$1&#46;");
+}
+
+async function digest(value) {
+  const bytes = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function prepare(source, items) {
+  const seen = new Set();
+  const rows = [];
+  for (const item of items) {
+    const url = canonicalLink(source, item);
+    if (!url || seen.has(url.toLowerCase())) continue;
+    const title = plain(item.title);
+    if (!title) continue;
+    seen.add(url.toLowerCase());
+    const stats = typeof item.meta === "string" ? item.meta : "";
+    const prefix = /^#([1-9]\d{0,4})(?:\s*·\s*|$)/.exec(stats);
+    const rank = prefix ? Number(prefix[1]) : rows.length + 1;
+    rows.push({ rank, title, url, summary: plain(item.summary), meta: plain(stats.slice(prefix?.[0].length || 0)) });
+  }
+  if (!rows.length) throw failure("未取得有效的榜单条目，未写入归档。");
+  return Promise.all(rows.map(async (row) => {
+    const [id, title, summary, meta] = await Promise.all(
+      [row.url.toLowerCase(), row.title, row.summary, row.meta].map(async (value) => (await digest(value)).slice(0, 32))
+    );
+    const record = [id, row.rank, title, summary, meta].join(" ");
+    return { ...row, id, record, link: "[" + row.title + "](" + row.url + ")" };
+  }));
+}
+
+function history(text) {
+  const records = new Map();
+  // Batches are prepended, so the first record per ID is its latest revision.
+  const pattern = /^<!-- helm-trend:item ([a-f\d]{32}) (\d+) ([a-f\d]{32}) ([a-f\d]{32}) ([a-f\d]{32}) -->$/gm;
+  for (const match of text.matchAll(pattern)) {
+    if (!records.has(match[1])) records.set(match[1], match.slice(1));
+  }
+  return records;
+}
+
+function changes(rows, prior) {
+  const details = [];
+  let added = 0, updated = 0;
+  for (const row of rows) {
+    const old = prior.get(row.id);
+    if (old?.join(" ") === row.record) continue;
+    const [, rank, title, summary, meta] = row.record.split(" ");
+    const note = ["<!-- helm-trend:item " + row.record + " -->"];
+    if (old) {
+      updated++;
+      const parts = [row.link];
+      if (old[1] !== rank) parts.push("第 " + old[1] + " → " + rank + " 名");
+      if (old[2] !== title) parts.push("标题更新");
+      if (old[4] !== meta) parts.push(row.meta || "统计暂缺");
+      note.push("- " + parts.join(" · "));
+      if (old[3] !== summary) note.push("  - " + (row.summary || "暂无摘要"));
+    } else {
+      added++;
+      note.push("#### " + rank + ". " + row.link);
+      if (row.meta) note.push("", "**统计**　" + row.meta);
+      if (row.summary) note.push("", "**摘要**　" + row.summary);
+    }
+    details.push(note.join("\n"));
+  }
+  return { added, updated, details };
+}
+
+async function compose(text, marker, source, rows, clock) {
+  const eol = marker.endsWith("\r\n") ? "\r\n" : "\n";
+  const start = text.indexOf(marker) + marker.length;
+  const rest = text.slice(start);
+  const { added, updated, details } = changes(rows, history(rest));
+  const signature = await digest(rows.map((row) => row.record).join("\n"));
+  const first = /^<!-- helm-trend:table ([a-f\d]{64}) ([a-f\d]{64}) -->$/m.exec(rest);
+  if (!details.length && first?.[1] === signature) return { text, added, updated };
+
+  // Replace only a byte-for-byte intact summary at the insertion point.
+  // Hand-edited tables, annotations and all historical entries remain verbatim.
+  let keep = rest;
+  const end = "<!-- /helm-trend:table -->";
+  if (first?.index === 0) {
+    const from = first[0].length + eol.length;
+    const to = rest.indexOf(end, from);
+    if (to >= from && await digest(rest.slice(from, to)) === first[2]) keep = rest.slice(to + end.length);
+  }
+  const origin = source === "github" ?
+    "[GitHub 今日榜](https://github.com/trending?since=daily)" :
+    "[Hugging Face Daily Papers](https://huggingface.co/papers/trending)";
+  const table = [
+    "## 榜单 · " + clock, "", origin + " · 按原榜顺序收录 " + rows.length + " 项", "",
+    "| 排名 | " + (source === "github" ? "项目" : "论文") + " | 统计 |",
+    "| ---: | --- | --- |",
+    ...rows.map((row) => {
+      // Full authors and statistics stay with the abstract below the table.
+      const short = row.meta.split(" · ").slice(0, 2).join(" · ");
+      return "| " + row.rank + " | " + row.link + " | " + (short || "—") + " |";
+    }), ""
+  ].join(eol);
+  const next = ["<!-- helm-trend:table " + signature + " " + await digest(table) + " -->", table + end];
+  const heading = details.length ? "新增 " + added + " 项 · 更新 " + updated + " 项" : "榜单范围变化";
+  next.push("", "### " + clock + " · " + heading);
+  if (details.length) next.push("", details.join("\n\n").replace(/\n/g, eol));
+  return { text: text.slice(0, start) + next.join(eol) + (keep === rest ? eol + eol : "") + keep, added, updated };
+}
+
+function assertFolder(plugin, directory) {
+  if (!validTrendFolder(plugin, directory)) throw failure("归档目录不可用，请检查目录位置和隐私设置。");
+}
+
+async function ensureDirectory(plugin, directory) {
+  const vault = plugin.app.vault;
+  let path = "";
+  for (const part of directory.split("/")) {
+    path = path ? path + "/" + part : part;
+    assertFolder(plugin, directory);
+    if (!vault.getAbstractFileByPath(path)) {
+      try {
+        await vault.createFolder(path);
+      } catch (error) {
+        if (!Array.isArray(vault.getAbstractFileByPath(path)?.children)) throw error;
+      }
+    }
+  }
+  assertFolder(plugin, directory);
+}
+
+function checkFile(plugin, path, file) {
+  const { vault, metadataCache } = plugin.app;
+  if (file.path !== path || vault.getAbstractFileByPath(path) !== file || blocked(plugin, path)) throw conflict();
+  const cache = metadataCache?.getFileCache(file);
+  return !isAiExcludedPath(path, cache?.frontmatter);
+}
+
+function checkEditors(workspace, path, source) {
+  if (!workspace) return;
+  const leaves = [];
+  workspace.iterateAllLeaves((leaf) => {
+    leaves.push(leaf);
+    const editor = leaf.view?.embeddedMd;
+    if (editor?.filePath === path && (editor.pendingSave || editor.rawContent !== source || editor.activeEditor?.isComposing?.())) {
+      throw conflict();
+    }
+  });
+  if (!openEditorsMatchSource(leaves, path, source)) throw conflict();
+}
+
+async function write(plugin, directory, source, day, rows, clock) {
+  const vault = plugin.app.vault;
+  const owner = "<!-- helm-trend:v1 " + source + " " + day + " -->";
+  const header = "---\nhelm_trending: true\nsource: " + source + "\ndate: " + day + "\n---\n";
+  const initial = header + "\n# " + sources[source] + " · " + day + "\n\n" + owner + "\n\n## 我的手记\n\n";
+  await ensureDirectory(plugin, directory);
+  const root = vault.getAbstractFileByPath(directory);
+  const check = () => {
+    assertFolder(plugin, directory);
+    if (!root || vault.getAbstractFileByPath(directory) !== root) throw conflict();
+  };
+  const filePattern = new RegExp("^" + day + "(?: \\((?:[2-9]|[1-9]\\d+)\\))?\\.md$");
+  const existing = root.children.filter((file) => file.path.startsWith(directory + "/") &&
+    filePattern.test(file.path.slice(directory.length + 1)));
+  const candidate = (n) => directory + "/" + day + (n === 1 ? "" : " (" + n + ")") + ".md";
+  const paths = new Set([candidate(1), ...existing.map((file) => file.path)]);
+  let free;
+  for (let n = 1; n <= 1000; n++) {
+    const path = candidate(n);
+    if (vault.getAbstractFileByPath(path)) paths.add(path);
+    else if (!await vault.adapter?.exists?.(path)) { free = path; break; }
+  }
+  for (const path of paths) {
+    check();
+    const file = vault.getAbstractFileByPath(path);
+    if (!file || file.children || !checkFile(plugin, path, file)) continue;
+    const original = await vault.read(file);
+    const marker = owner + (original.includes(owner + "\r\n") ? "\r\n" : "\n");
+    if (!original.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").startsWith(header) ||
+        original.split(marker).length !== 2) continue;
+    const next = await compose(original, marker, source, rows, clock);
+    const result = { path, added: next.added, updated: next.updated };
+    check();
+    if (!checkFile(plugin, path, file)) throw conflict();
+    if (original === next.text) return result;
+    await vault.process(file, (current) => {
+      check();
+      if (original !== current || !checkFile(plugin, path, file)) throw conflict();
+      checkEditors(plugin.app.workspace, path, current);
+      return next.text;
+    });
+    return result;
+  }
+  if (!free) throw conflict();
+  const next = await compose(initial, owner + "\n", source, rows, clock);
+  check();
+  if (blocked(plugin, free) || vault.getAbstractFileByPath(free)) throw conflict();
+  await vault.create(free, next.text);
+  return { path: free, added: next.added, updated: next.updated };
+}
+
+async function archiveTrend(plugin, folder, source, day, items, at) {
+  if (typeof source !== "string" || !Object.hasOwn(sources, source) || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
+      !Number.isFinite(at) || !Number.isFinite(new Date(at).getTime()) || !Array.isArray(items)) {
+    throw failure("归档日期、时间或来源无效。");
+  }
+  assertFolder(plugin, folder);
+  const directory = folder + "/" + sources[source];
+  assertFolder(plugin, directory);
+  const vault = plugin.app.vault;
+  const job = (queues.get(vault) || Promise.resolve()).then(async () => {
+    const rows = await prepare(source, items);
+    return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8));
+  });
+  queues.set(vault, job.catch(() => {}));
+  return job;
+}
+
+module.exports = { archiveTrend, validTrendFolder };

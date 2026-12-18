@@ -115,6 +115,7 @@ function deskData(raw, reduced = false) {
     wind: !reduced && v.wind !== false,
     gust: !!v.gust,
     layout: normalizeLayout(v.layout),
+    thirdCard: v.thirdCard === "books" ? "books" : "trends",
     recent: list("recent")
       .filter((r) => Number.isFinite(r.at))
       .slice(0, 32),

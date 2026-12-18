@@ -34,6 +34,7 @@ const {
 } = require("./helm-tasks.js");
 const { stripEncryptedBlocks } = require("./privacy-boundary.js");
 const { HELM_MARKDOWN_STYLES } = require("./helm-themes.js");
+const { openReport, openHistory, showReports, setupReports, updateReports } = require("./helm-trend-ui.js");
 const { folderKey, folderNode, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 
 const templates = [
@@ -413,12 +414,15 @@ class DeskDialogs extends DeskProjects {
   }
   layout() {
     const list = this.layoutDraft;
+    const cardName = (id) => id === 3 && this.thirdDraft === "books" ? "在读文献架" : labels[id];
     const html = list
       .map(
         ({ id, size }, i) =>
-          `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${span(labels[id])}${
+          `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${id === 3 ?
+            '<select aria-label="切换趋势日报或在读文献" data-third><option value="trends">趋势日报</option><option value="books"' +
+            (this.thirdDraft === "books" ? " selected" : "") + '>在读文献架</option></select>' : span(labels[id])}${
             i
-              ? `<select aria-label="${labels[id]}尺寸" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size === v ? " selected" : ""}>${["小", "中", "大"][n]}</option>`).join("")}</select>` +
+              ? `<select aria-label="${cardName(id)}尺寸" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size === v ? " selected" : ""}>${["小", "中", "大"][n]}</option>`).join("")}</select>` +
                 btn("up", "↑", i, "mini", "上移") +
                 btn("down", "↓", i, "mini", "下移") +
                 square("hideCard", i, "trash", "从布局移除")
@@ -431,7 +435,7 @@ class DeskDialogs extends DeskProjects {
       "编辑挂卡布局",
       html +
         '<div class="options">' +
-        missing.map((c) => mini("showCard", "＋ " + labels[c.id], c.id)).join("") +
+        missing.map((c) => mini("showCard", "＋ " + cardName(c.id), c.id)).join("") +
         '</div><div class="formEnd">' +
         mini("defaultLayout", "恢复默认") +
         mini("close", "取消") +
@@ -440,6 +444,7 @@ class DeskDialogs extends DeskProjects {
       true
     );
     el.onchange = (e) => {
+      if (e.target.matches("[data-third]")) this.thirdDraft = e.target.value;
       if (e.target.matches("[data-size]")) list[+e.target.dataset.size].size = e.target.value;
     };
     let dragged;
@@ -466,13 +471,16 @@ class DeskDialogs extends DeskProjects {
         return this.look();
       case "layout":
         this.layoutDraft = this.data.layout.map((c) => ({ ...c }));
+        this.thirdDraft = this.data.thirdCard;
         return this.layout();
       case "defaultLayout":
         this.layoutDraft = defaultLayout();
+        this.thirdDraft = "trends";
         return this.layout();
       case "saveLayout":
         await this.commit((s) => {
           s.layout = this.layoutDraft.map((c) => ({ ...c }));
+          s.thirdCard = this.thirdDraft;
         });
         return this.close();
       case "up":
@@ -510,12 +518,26 @@ class DeskDialogs extends DeskProjects {
         return this.search();
       case "open":
         return this.openNote(id);
+      case "trendSwap":
+        return this.commit((s) => { s.thirdCard = s.thirdCard === "books" ? "trends" : "books"; });
+      case "trendSetup":
+        return setupReports(this);
+      case "trendHub":
+        return showReports(this);
+      case "trendOpen":
+        return openReport(this, id);
+      case "trendHistory":
+        return openHistory(this, id);
+      case "trendRefresh":
+        return updateReports(this);
       case "more":
         return this.modal(
           "更多工具",
           createMenu([
             ["assistant", "spark", "AI 助手"],
             ["journal", "book", "拾光日记"],
+            ["trendHub", "trends", "趋势日报"],
+            ["books", "book", "在读文献架"],
             ["settings", "settings", "插件设置"],
             ["layout", "grid", "编辑布局"],
             ["newModule", "plus", "新建文件夹"],

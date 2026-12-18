@@ -345,7 +345,9 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   const { desk, note } = workspace(t);
   await settle();
   assert.deepEqual([...desk.cards.values()].map((card) => card["aria-label"]),
-    ["今日焦点", "科研进度管线", "在读文献架", "灵感拾光", "理财微瞰 & 决策", "继续编辑"]);
+    ["今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "理财微瞰 & 决策", "继续编辑"]);
+  assert.match(desk.cards.get(3).deskHTML, /GitHub Trending/);
+  assert.match(desk.cards.get(3).deskHTML, /AI Trending/);
   assert.match(desk.$("timeline").link, /data-action="schedule"/);
   assert.match(desk.$("groups").innerHTML, /有待复盘/);
   assert.doesNotMatch(desk.$("events").innerHTML, /private-event/);
@@ -371,6 +373,27 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.equal(desk.root.classList.contains("showTimeline"), true);
   desk.$("scrim").onclick();
   assert.equal(desk.root.classList.contains("showTimeline"), false);
+});
+
+test("the third card swaps content without resetting books, other settings or the user's layout", async (t) => {
+  const { desk, plugin } = workspace(t);
+  const savedBook = { title: "我的阅读记录", path: "Research.md", kind: "专著", id: "b", progress: 71 };
+  plugin.hostData.other = { untouched: true };
+  await plugin.deskStore.change((s) => {
+    s.books = [savedBook];
+    s.layout[2].size = "L";
+  });
+  const layout = structuredClone(desk.data.layout);
+  await desk.action("trendSwap");
+  assert.equal(desk.cards.get(3)["aria-label"], "在读文献架");
+  assert.match(desk.cards.get(3).deskHTML, /我的阅读记录/);
+  assert.match(desk.cards.get(3).deskHTML, /71%/);
+  assert.equal(new DeskStore(plugin).state.thirdCard, "books");
+  await desk.action("trendSwap");
+  assert.equal(desk.cards.get(3)["aria-label"], "趋势日报");
+  assert.deepEqual(plugin.hostData.sunDesk.books, [savedBook]);
+  assert.deepEqual(plugin.hostData.sunDesk.layout, layout);
+  assert.deepEqual(plugin.hostData.other, { untouched: true });
 });
 
 test("yesterday's focus survives new tasks, rejects duplicates and never moves to today's section", async (t) => {

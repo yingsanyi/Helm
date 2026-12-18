@@ -11,6 +11,7 @@ var {
   TFolder,
   Component,
   MarkdownRenderer,
+  requestUrl,
   debounce,
   setIcon,
   addIcon
@@ -37,6 +38,7 @@ var { HelmEmbeddedMarkdownView } = require("./helm-embedded-markdown.js");
 var { DEFAULT_MASCOT_NAME, MASCOT_SIZES, MASCOT_STATES, getMascotStateMeta, renderMascotSvg } = require("./helm-mascot-svg.js");
 var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } = require("./helm-mascot.js");
 var { SunDesk } = require("./helm-desk.js");
+var { TrendService } = require("./helm-trends.js");
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require("./helm-vault-tree.js");
 var { DeskStore, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
 var { stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
@@ -7061,6 +7063,9 @@ module.exports = class HelmPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     this.settings.sunPhotoFolder = normalizeFolderPath(saved.sunPhotoFolder);
     this.deskStore = new DeskStore(this, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    this.trends = new TrendService(this, requestUrl);
+    await this.trends.load();
+    this.register(() => this.trends.destroy());
     this.registerInterval(window.setInterval(() => this.deskStore.tick()?.catch(() => {}), 1000));
     this.settings.secureJournalName = String(this.settings.secureJournalName || DEFAULT_SECURE_MODULE_NAME).trim().slice(0, 40) || DEFAULT_SECURE_MODULE_NAME;
     this.settings.secureJournalFolder = normalizeFolderPath(this.settings.secureJournalFolder);
@@ -7513,6 +7518,9 @@ module.exports = class HelmPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.applyTheme();
       this.restoreHelmSidebar();
+      const checkTrends = () => { void this.trends.refresh().catch(() => {}); };
+      this.registerInterval(window.setInterval(checkTrends, 15 * 60 * 1000));
+      checkTrends();
       if (this.markdownChrome) this.markdownChrome.scheduleSync(20);
       if (this.mascot) this.mascot.mount();
     });

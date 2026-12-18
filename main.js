@@ -6098,12 +6098,12 @@ var require_llm_models = __commonJS({
       if (status === 404) return "\u6A21\u578B\u5217\u8868\u63A5\u53E3\u4E0D\u5B58\u5728\uFF0C\u8BF7\u6838\u5BF9\u63A5\u53E3\u5730\u5740\u548C\u534F\u8BAE";
       return message || `\u6A21\u578B\u5217\u8868\u8BF7\u6C42\u5931\u8D25\uFF08HTTP ${status || "\u672A\u77E5"}\uFF09`;
     }
-    async function fetchAvailableModels(profile, requestUrl) {
+    async function fetchAvailableModels(profile, requestUrl2) {
       const baseUrl = sanitizeBaseUrl(profile && profile.baseUrl);
       const apiKey = String(profile && profile.apiKey || "").trim();
       if (!baseUrl) throw new Error("\u8BF7\u5148\u586B\u5199\u63A5\u53E3\u5730\u5740");
       if (!apiKey) throw new Error("\u8BF7\u5148\u586B\u5199 API Key");
-      if (typeof requestUrl !== "function") throw new Error("\u5F53\u524D\u73AF\u5883\u6CA1\u6709\u53EF\u7528\u7684 HTTP \u8BF7\u6C42\u63A5\u53E3");
+      if (typeof requestUrl2 !== "function") throw new Error("\u5F53\u524D\u73AF\u5883\u6CA1\u6709\u53EF\u7528\u7684 HTTP \u8BF7\u6C42\u63A5\u53E3");
       let parsedBase;
       try {
         parsedBase = new URL(baseUrl);
@@ -6144,7 +6144,7 @@ var require_llm_models = __commonJS({
           endpoint.searchParams.set("limit", "1000");
           if (cursor) endpoint.searchParams.set("after_id", cursor);
         }
-        const response = await requestUrl({ url: endpoint.toString(), method: "GET", headers, throw: false });
+        const response = await requestUrl2({ url: endpoint.toString(), method: "GET", headers, throw: false });
         if (!response || response.status >= 400) throw new Error(describeFailure(response));
         const body = responseBody(response);
         models.push(...modelEntries({ ...profile, protocol }, body).map((entry) => normalizeModel({ ...profile, protocol }, entry)).filter(Boolean));
@@ -63659,6 +63659,9 @@ var require_helm_desk_art = __commonJS({
         settings: '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
         plus: '<path d="M12 5v14M5 12h14"/>',
         expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
+        trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
+        repository: '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 8v8M18 8c0 7-12 1-12 8"/>',
+        swap: '<path d="M3 8h17l-4-4M21 16H4l4 4"/>',
         heatmap: '<g fill="currentColor" stroke="none"><rect x="2" y="2" width="5.5" height="5.5" rx="1.4" opacity=".4"/><rect x="9" y="2" width="5.5" height="5.5" rx="1.4"/><rect x="16" y="2" width="5.5" height="5.5" rx="1.4" opacity=".5"/><rect x="2" y="9" width="5.5" height="5.5" rx="1.4" opacity=".7"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.4" opacity=".45"/><rect x="16" y="9" width="5.5" height="5.5" rx="1.4"/><rect x="2" y="16" width="5.5" height="5.5" rx="1.4"/><rect x="9" y="16" width="5.5" height="5.5" rx="1.4" opacity=".75"/><rect x="16" y="16" width="5.5" height="5.5" rx="1.4" opacity=".3"/></g>',
         more: '<path stroke-width="3" stroke-linecap="round" d="M5 12h.01M12 12h.01M19 12h.01"/>',
         folder: '<path d="M2.5 7V5a2 2 0 0 1 2-2H10l2.5 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 9h18"/>',
@@ -68436,6 +68439,7 @@ var require_helm_desk_model = __commonJS({
         wind: !reduced && v.wind !== false,
         gust: !!v.gust,
         layout: normalizeLayout(v.layout),
+        thirdCard: v.thirdCard === "books" ? "books" : "trends",
         recent: list("recent").filter((r) => Number.isFinite(r.at)).slice(0, 32),
         projects: list("projects").filter((p) => Number.isInteger(p.phase) && !!PHASES[p.phase]),
         books: list("books").slice(0, 3),
@@ -68630,7 +68634,7 @@ var require_helm_desk_ui = __commonJS({
     var { localDay, daysFrom, PHASES, readingWeek } = require_helm_desk_model();
     var { makeTaskRef } = require_helm_tasks();
     var { icon } = Art;
-    var labels = ["", "\u4ECA\u65E5\u7126\u70B9", "\u79D1\u7814\u8FDB\u5EA6\u7BA1\u7EBF", "\u5728\u8BFB\u6587\u732E\u67B6", "\u7075\u611F\u62FE\u5149", "\u7406\u8D22\u5FAE\u77B0 & \u51B3\u7B56", "\u7EE7\u7EED\u7F16\u8F91"];
+    var labels = ["", "\u4ECA\u65E5\u7126\u70B9", "\u79D1\u7814\u8FDB\u5EA6\u7BA1\u7EBF", "\u8D8B\u52BF\u65E5\u62A5", "\u7075\u611F\u62FE\u5149", "\u7406\u8D22\u5FAE\u77B0 & \u51B3\u7B56", "\u7EE7\u7EED\u7F16\u8F91"];
     var keys2 = ["", "FOCUS", "RESEARCH", "READING", "SPARK", "FINANCE", "RECENT"];
     var symbols = ["", "focus", "research", "book", "spark", "finance", "edit"];
     var escape = (text) => String(text ?? "").replace(
@@ -68738,8 +68742,9 @@ var require_helm_desk_ui = __commonJS({
             btn("progress", icon("plus") + "\u8BB0\u8FDB\u5C55") + mini("projects", "\u9879\u76EE\u770B\u677F", "", "textGreen")
           ];
         case 3:
+          if (state.thirdCard !== "books") return trendCard(d);
           return [
-            btn("books", state.books.length + " / 3", "", "counter", "\u7BA1\u7406\u5728\u8BFB\u6587\u732E"),
+            '<div class="recentTools">' + btn("books", state.books.length + " / 3", "", "counter", "\u7BA1\u7406\u5728\u8BFB\u6587\u732E") + square("trendSwap", "", "swap", "\u5207\u6362\u5230\u8D8B\u52BF\u65E5\u62A5") + "</div>",
             state.books.slice(0, Math.min(limit, 3)).map((b, i) => bookRow(d, b, i)).join("") || btn("addBook", icon("book") + "\u6DFB\u52A0\u5728\u8BFB\u6587\u732E", "", "emptyAction"),
             btn(
               "readLog",
@@ -68779,10 +68784,37 @@ var require_helm_desk_ui = __commonJS({
           ];
       }
     }
+    function trendCard(d) {
+      const service = d.plugin.trends;
+      const state = service?.state;
+      const configured = !!state?.folder;
+      const sources = [["github", "GitHub Trending", "repository"], ["ai", "AI Trending", "spark"]];
+      const rows = sources.map(([key, name, symbol]) => {
+        const snapshot = state?.[key];
+        const top = snapshot?.preview?.[0];
+        const stat = top?.meta?.split(" \xB7 ")[1]?.replace("\u4ECA\u65E5 ", "") || "";
+        const title = top?.title || (service?.busy ? "\u6B63\u5728\u83B7\u53D6\u2026" : configured ? "\u6253\u5F00\u65E5\u62A5\u67E5\u770B\u66F4\u65B0" : key === "github" ? "\u63A2\u7D22\u70ED\u95E8\u5F00\u6E90\u9879\u76EE" : "\u8FFD\u8E2A\u70ED\u95E8 AI \u8BBA\u6587");
+        const note = service?.errors?.[key] ? "\u672A\u66F4\u65B0" : snapshot?.day && snapshot.day !== d.day ? snapshot.day.slice(5).replace("-", "/") : stat;
+        return btn(
+          !configured ? "trendSetup" : top ? "trendOpen" : "trendHub",
+          '<span class="trendOrigin">' + icon(symbol) + escape(name) + small(note) + '</span><span class="trendHeadline">' + escape(title) + "</span>",
+          key,
+          "trendSource " + key,
+          (top ? "\u6253\u5F00\u5B8C\u6574\u65E5\u62A5 \xB7 " : "") + name + " \xB7 " + title
+        );
+      });
+      return [
+        '<div class="recentTools">' + square("trendSwap", "", "swap", "\u5207\u6362\u5230\u5728\u8BFB\u6587\u732E\u67B6") + "</div>",
+        '<div class="trendStories">' + rows.join("") + "</div>",
+        btn("trendSetup", icon("settings") + "\u5F52\u6863\u8BBE\u7F6E") + mini("trendHub", service?.busy ? "\u66F4\u65B0\u4E2D\u2026" : "\u5168\u90E8\u65E5\u62A5 \u2197", "", "textGreen")
+      ];
+    }
     function paper(d, card) {
       const [status, body, foot] = cardParts(d, card.id, card.size);
       const { id } = card;
-      return `<div class="paperTop">${span("TAG-0" + id)}${span(keys2[id])}</div><div class="cardTitle">${icon(symbols[id])}<h2>${labels[id]}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+      const trends = id === 3 && d.data.thirdCard !== "books";
+      const title = id === 3 && !trends ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id];
+      return `<div class="paperTop">${span("TAG-0" + id)}${span(trends ? "TRENDS" : keys2[id])}</div><div class="cardTitle">${icon(trends ? "trends" : symbols[id])}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
     }
     function timeline(d, all = false) {
       let last2 = "";
@@ -69315,6 +69347,578 @@ var require_helm_desk_projects = __commonJS({
   }
 });
 
+// src/helm-trend-sources.js
+var require_helm_trend_sources = __commonJS({
+  "src/helm-trend-sources.js"(exports2, module2) {
+    var GITHUB = "https://github.com/trending?since=daily";
+    var PAPERS = "https://huggingface.co/api/daily_papers?sort=trending";
+    var TIMEOUT = 12e3;
+    var MAX_CHARS = 4 * 1024 * 1024;
+    var LIMIT = 100;
+    var digits = new Intl.NumberFormat("en-US");
+    var entities = {
+      amp: "&",
+      lt: "<",
+      gt: ">",
+      quot: '"',
+      apos: "'",
+      nbsp: " ",
+      ndash: "\u2013",
+      mdash: "\u2014",
+      hellip: "\u2026",
+      copy: "\xA9",
+      reg: "\xAE",
+      middot: "\xB7",
+      rsquo: "\u2019",
+      lsquo: "\u2018",
+      ldquo: "\u201C",
+      rdquo: "\u201D"
+    };
+    function failure(message) {
+      return Object.assign(new Error(message), { deskMessage: message });
+    }
+    function plain(value) {
+      if (typeof value !== "string") return "";
+      return value.replace(/\s+/g, " ").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+    }
+    function htmlText(value) {
+      const text = (value || "").replace(/<[^<>]*>/g, " ");
+      return plain(text.replace(/&(#x[\da-f]{1,6}|#\d{1,7}|[a-z]{2,10});/gi, (raw, code) => {
+        if (!code.startsWith("#")) return entities[code.toLowerCase()] || raw;
+        const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+        return n > 0 && n <= 1114111 && !(n >= 55296 && n <= 57343) ? String.fromCodePoint(n) : "\uFFFD";
+      }));
+    }
+    function href(attrs) {
+      const attributes = /(?:^|\s)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g;
+      for (const [, name, double, single, bare] of attrs.matchAll(attributes)) {
+        if (name.toLowerCase() === "href") return double ?? single ?? bare;
+      }
+      return "";
+    }
+    function count(value) {
+      if (typeof value === "string" && /^\d{1,3}(?:,\d{3})+$|^\d+$/.test(value)) value = Number(value.replace(/,/g, ""));
+      return Number.isSafeInteger(value) && value >= 0 ? digits.format(value) : "";
+    }
+    function isoDay(value) {
+      if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) return "";
+      return new Date(value).toISOString().slice(0, 10);
+    }
+    function githubRows(source, day) {
+      const html = source.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style|noscript|template|svg)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
+      const rows = [];
+      const seen = /* @__PURE__ */ new Set();
+      const repo = /^(?:https:\/\/github\.com)?\/([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\/([a-z0-9_.-]{1,100})\/?$/i;
+      let rank = 0;
+      for (const [, body, end] of html.matchAll(/<article\b[^<>]*>([\s\S]*?)(<\/article\s*>|$)/gi)) {
+        if (!end || body.length > 65536) continue;
+        const heading = /<h[12]\b[^<>]*>\s*<a\b([^<>]*)>/i.exec(body);
+        if (!heading) continue;
+        rank++;
+        const match = repo.exec(href(heading[1]));
+        if (!match || match[2] === "." || match[2] === "..") continue;
+        const title = match[1] + "/" + match[2];
+        const id = title.toLowerCase();
+        if (seen.has(id)) continue;
+        const summary = htmlText(/<p\b[^<>]*>([\s\S]*?)(?:<\/p\s*>|$)/i.exec(body)?.[1]);
+        const language = htmlText(/<span\b[^<>]*\sitemprop\s*=\s*["']programmingLanguage["'][^<>]*>([^<>]*)<\/span\s*>/i.exec(body)?.[1]);
+        const today = count(/([\d,]{1,22})\s+stars?\s+today\s*<\/span\s*>/i.exec(body)?.[1]);
+        let stars = "";
+        for (const [, attrs, label] of body.matchAll(/<a\b([^<>]*)>([\s\S]*?)(?:<\/a\s*>|$)/gi)) {
+          const link = href(attrs).replace(/^https:\/\/github\.com/i, "").toLowerCase();
+          if (link === "/" + id + "/stargazers") stars = count(htmlText(label));
+        }
+        const meta = [
+          "#" + rank,
+          today && "\u4ECA\u65E5 +" + today + " \u2605",
+          language,
+          stars && "\u7D2F\u8BA1 " + stars + " \u2605",
+          day && day + " UTC"
+        ].filter(Boolean).join(" \xB7 ");
+        rows.push({ id, title, url: "https://github.com/" + title, summary, meta });
+        seen.add(id);
+        if (rows.length === LIMIT) break;
+      }
+      return rows;
+    }
+    function paperRows(data) {
+      if (!Array.isArray(data)) return [];
+      const rows = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const [index, entry] of data.entries()) {
+        const paper = entry?.paper || entry;
+        const id = paper?.id;
+        if (typeof id !== "string" || !/^\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d{0,2})?$/.test(id) || seen.has(id)) continue;
+        const title = plain(paper.title) || plain(entry.title);
+        if (!title) continue;
+        const summary = plain(paper.summary) || plain(entry.summary);
+        const authors = Array.isArray(paper.authors) ? paper.authors.map((a) => plain(typeof a === "string" ? a : a?.name)).filter(Boolean).join("\u3001") : "";
+        const votes = count(paper.upvotes ?? entry.upvotes);
+        const published = isoDay(paper.publishedAt) || isoDay(entry.publishedAt);
+        const meta = ["#" + (index + 1), votes && votes + " \u8D5E", published, authors].filter(Boolean).join(" \xB7 ");
+        rows.push({ id, title, url: "https://huggingface.co/papers/" + id, summary, meta });
+        seen.add(id);
+        if (rows.length === LIMIT) break;
+      }
+      return rows;
+    }
+    async function fetchTrend(source, requestUrl2) {
+      if (source !== "github" && source !== "ai") throw failure("\u672A\u77E5\u7684\u699C\u5355\u6765\u6E90\u3002");
+      const github = source === "github";
+      const name = github ? "GitHub Trending" : "Hugging Face Trending";
+      const timeout = failure(name + " \u8BF7\u6C42\u8D85\u65F6\u3002");
+      let timer, response;
+      try {
+        response = await Promise.race([
+          requestUrl2({
+            url: github ? GITHUB : PAPERS,
+            method: "GET",
+            headers: { Accept: github ? "text/html" : "application/json", "Accept-Language": "en" },
+            throw: false
+          }),
+          new Promise((_3, reject2) => {
+            timer = setTimeout(() => reject2(timeout), TIMEOUT);
+          })
+        ]);
+      } catch (err) {
+        if (err === timeout) throw timeout;
+        throw failure(name + " \u6682\u65F6\u65E0\u6CD5\u8FDE\u63A5\u3002");
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!response || response.status !== 200) {
+        const status = Number.isInteger(response?.status) ? " (HTTP " + response.status + ")" : "";
+        throw failure(name + " \u8BF7\u6C42\u5931\u8D25" + status + "\u3002");
+      }
+      const text = response.text;
+      if (typeof text === "string" && text.length > MAX_CHARS) throw failure(name + " \u54CD\u5E94\u8FC7\u5927\u3002");
+      let rows;
+      try {
+        rows = github ? githubRows(text, isoDay(response.headers?.date || response.headers?.Date)) : paperRows(typeof text === "string" ? JSON.parse(text) : response.json);
+      } catch (_3) {
+        throw failure(name + " \u6570\u636E\u683C\u5F0F\u5F02\u5E38\u3002");
+      }
+      if (!rows.length) throw failure(name + " \u6CA1\u6709\u53EF\u7528\u6761\u76EE\uFF0C\u8BF7\u7A0D\u540E\u5237\u65B0\u3002");
+      return rows;
+    }
+    module2.exports = { fetchTrend };
+  }
+});
+
+// src/helm-trend-archive.js
+var require_helm_trend_archive = __commonJS({
+  "src/helm-trend-archive.js"(exports2, module2) {
+    var { isAiExcludedPath } = require_privacy_boundary();
+    var { openEditorsMatchSource: openEditorsMatchSource2 } = require_secure_file_guards();
+    var sources = { github: "GitHub Trending", ai: "AI Trending" };
+    var queues = /* @__PURE__ */ new WeakMap();
+    var special = /^(?:vault-scripts|node_modules|dist|build|__pycache__|venv|Helm 照片墙(?: \d+)?|(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?)$/i;
+    var conflict = () => failure("\u5F52\u6863\u6587\u4EF6\u6B63\u5728\u7F16\u8F91\u6216\u5DF2\u79FB\u52A8\uFF0C\u8BF7\u4FDD\u5B58\u540E\u91CD\u8BD5\u3002");
+    var failure = (message) => Object.assign(new Error(message), { deskMessage: message });
+    function blocked(plugin, path) {
+      const settings = plugin.settings || {};
+      const excluded = [
+        plugin.app?.vault?.configDir,
+        settings.secureJournalFolder,
+        settings.sunPhotoFolder,
+        plugin.canvasFolderPath?.() || "\u753B\u5E03",
+        "00-Inbox/\u901F\u8BB0",
+        ...settings.hiddenModuleFolders || [],
+        ...settings.privacy?.excludedFolders || [],
+        ...plugin.getPrivacyExcludedFolders?.() || []
+      ];
+      return plugin.isSecureJournalPath?.(path) || plugin.isPhotoPath?.(path) || isAiExcludedPath(path.normalize("NFC"), null, excluded.map((p) => p?.normalize("NFC")));
+    }
+    function validTrendFolder(plugin, folder) {
+      if (!plugin || typeof folder !== "string" || !folder || folder.length > 900) return false;
+      try {
+        const vault = plugin.app?.vault;
+        let path = "";
+        for (const part of folder.split("/")) {
+          const value = part.normalize("NFKC");
+          if (!value || value.trim() !== value || value.startsWith(".") || value.endsWith(".") || /[\\/%:*?"<>|#^[\]\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value) || special.test(value)) return false;
+          path = path ? path + "/" + part : part;
+          const node = vault?.getAbstractFileByPath(path);
+          if (node && (!Array.isArray(node.children) || node.path !== path)) return false;
+        }
+        return !blocked(plugin, folder);
+      } catch (_3) {
+        return false;
+      }
+    }
+    function canonicalLink(source, item) {
+      if (typeof item?.id !== "string" || typeof item.url !== "string" || item.id.length > 160 || /[\s\p{C}]/u.test(item.url)) return null;
+      if (source === "github") {
+        const match2 = /^https:\/\/github\.com\/([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d_.-]{1,100})\/?$/i.exec(item.url);
+        if (!match2 || /^\.+$/.test(match2[2])) return null;
+        const id = (match2[1] + "/" + match2[2]).toLowerCase();
+        return item.id.toLowerCase() === id ? "https://github.com/" + match2[1] + "/" + match2[2] : null;
+      }
+      const match = /^https:\/\/huggingface\.co\/papers\/(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d*)?)\/?$/.exec(item.url);
+      return match && match[1] === item.id ? "https://huggingface.co/papers/" + item.id : null;
+    }
+    function plain(value) {
+      if (typeof value !== "string") return "";
+      const entity = (ch) => "&#" + ch.charCodeAt(0) + ";";
+      return value.normalize("NFC").replace(/[\s\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim().replace(/[&#$*<>@[\]\\^`{|}~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|%(?=%)|=(?==)/gu, entity).replace(/\b([a-z][a-z\d+.-]*):(?=\S)/gi, "$1&#58;").replace(/\b(www)\./gi, "$1&#46;");
+    }
+    async function digest(value) {
+      const bytes = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+      return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    async function prepare(source, items) {
+      const seen = /* @__PURE__ */ new Set();
+      const rows = [];
+      for (const item of items) {
+        const url = canonicalLink(source, item);
+        if (!url || seen.has(url.toLowerCase())) continue;
+        const title = plain(item.title);
+        if (!title) continue;
+        seen.add(url.toLowerCase());
+        const stats = typeof item.meta === "string" ? item.meta : "";
+        const prefix = /^#([1-9]\d{0,4})(?:\s*·\s*|$)/.exec(stats);
+        const rank = prefix ? Number(prefix[1]) : rows.length + 1;
+        rows.push({ rank, title, url, summary: plain(item.summary), meta: plain(stats.slice(prefix?.[0].length || 0)) });
+      }
+      if (!rows.length) throw failure("\u672A\u53D6\u5F97\u6709\u6548\u7684\u699C\u5355\u6761\u76EE\uFF0C\u672A\u5199\u5165\u5F52\u6863\u3002");
+      return Promise.all(rows.map(async (row) => {
+        const [id, title, summary, meta] = await Promise.all(
+          [row.url.toLowerCase(), row.title, row.summary, row.meta].map(async (value) => (await digest(value)).slice(0, 32))
+        );
+        const record = [id, row.rank, title, summary, meta].join(" ");
+        return { ...row, id, record, link: "[" + row.title + "](" + row.url + ")" };
+      }));
+    }
+    function history(text) {
+      const records = /* @__PURE__ */ new Map();
+      const pattern = /^<!-- helm-trend:item ([a-f\d]{32}) (\d+) ([a-f\d]{32}) ([a-f\d]{32}) ([a-f\d]{32}) -->$/gm;
+      for (const match of text.matchAll(pattern)) {
+        if (!records.has(match[1])) records.set(match[1], match.slice(1));
+      }
+      return records;
+    }
+    function changes(rows, prior) {
+      const details = [];
+      let added = 0, updated = 0;
+      for (const row of rows) {
+        const old = prior.get(row.id);
+        if (old?.join(" ") === row.record) continue;
+        const [, rank, title, summary, meta] = row.record.split(" ");
+        const note = ["<!-- helm-trend:item " + row.record + " -->"];
+        if (old) {
+          updated++;
+          const parts = [row.link];
+          if (old[1] !== rank) parts.push("\u7B2C " + old[1] + " \u2192 " + rank + " \u540D");
+          if (old[2] !== title) parts.push("\u6807\u9898\u66F4\u65B0");
+          if (old[4] !== meta) parts.push(row.meta || "\u7EDF\u8BA1\u6682\u7F3A");
+          note.push("- " + parts.join(" \xB7 "));
+          if (old[3] !== summary) note.push("  - " + (row.summary || "\u6682\u65E0\u6458\u8981"));
+        } else {
+          added++;
+          note.push("#### " + rank + ". " + row.link);
+          if (row.meta) note.push("", "**\u7EDF\u8BA1**\u3000" + row.meta);
+          if (row.summary) note.push("", "**\u6458\u8981**\u3000" + row.summary);
+        }
+        details.push(note.join("\n"));
+      }
+      return { added, updated, details };
+    }
+    async function compose2(text, marker, source, rows, clock) {
+      const eol = marker.endsWith("\r\n") ? "\r\n" : "\n";
+      const start = text.indexOf(marker) + marker.length;
+      const rest2 = text.slice(start);
+      const { added, updated, details } = changes(rows, history(rest2));
+      const signature = await digest(rows.map((row) => row.record).join("\n"));
+      const first2 = /^<!-- helm-trend:table ([a-f\d]{64}) ([a-f\d]{64}) -->$/m.exec(rest2);
+      if (!details.length && first2?.[1] === signature) return { text, added, updated };
+      let keep = rest2;
+      const end = "<!-- /helm-trend:table -->";
+      if (first2?.index === 0) {
+        const from = first2[0].length + eol.length;
+        const to = rest2.indexOf(end, from);
+        if (to >= from && await digest(rest2.slice(from, to)) === first2[2]) keep = rest2.slice(to + end.length);
+      }
+      const origin = source === "github" ? "[GitHub \u4ECA\u65E5\u699C](https://github.com/trending?since=daily)" : "[Hugging Face Daily Papers](https://huggingface.co/papers/trending)";
+      const table = [
+        "## \u699C\u5355 \xB7 " + clock,
+        "",
+        origin + " \xB7 \u6309\u539F\u699C\u987A\u5E8F\u6536\u5F55 " + rows.length + " \u9879",
+        "",
+        "| \u6392\u540D | " + (source === "github" ? "\u9879\u76EE" : "\u8BBA\u6587") + " | \u7EDF\u8BA1 |",
+        "| ---: | --- | --- |",
+        ...rows.map((row) => {
+          const short = row.meta.split(" \xB7 ").slice(0, 2).join(" \xB7 ");
+          return "| " + row.rank + " | " + row.link + " | " + (short || "\u2014") + " |";
+        }),
+        ""
+      ].join(eol);
+      const next = ["<!-- helm-trend:table " + signature + " " + await digest(table) + " -->", table + end];
+      const heading = details.length ? "\u65B0\u589E " + added + " \u9879 \xB7 \u66F4\u65B0 " + updated + " \u9879" : "\u699C\u5355\u8303\u56F4\u53D8\u5316";
+      next.push("", "### " + clock + " \xB7 " + heading);
+      if (details.length) next.push("", details.join("\n\n").replace(/\n/g, eol));
+      return { text: text.slice(0, start) + next.join(eol) + (keep === rest2 ? eol + eol : "") + keep, added, updated };
+    }
+    function assertFolder(plugin, directory) {
+      if (!validTrendFolder(plugin, directory)) throw failure("\u5F52\u6863\u76EE\u5F55\u4E0D\u53EF\u7528\uFF0C\u8BF7\u68C0\u67E5\u76EE\u5F55\u4F4D\u7F6E\u548C\u9690\u79C1\u8BBE\u7F6E\u3002");
+    }
+    async function ensureDirectory(plugin, directory) {
+      const vault = plugin.app.vault;
+      let path = "";
+      for (const part of directory.split("/")) {
+        path = path ? path + "/" + part : part;
+        assertFolder(plugin, directory);
+        if (!vault.getAbstractFileByPath(path)) {
+          try {
+            await vault.createFolder(path);
+          } catch (error) {
+            if (!Array.isArray(vault.getAbstractFileByPath(path)?.children)) throw error;
+          }
+        }
+      }
+      assertFolder(plugin, directory);
+    }
+    function checkFile(plugin, path, file) {
+      const { vault, metadataCache } = plugin.app;
+      if (file.path !== path || vault.getAbstractFileByPath(path) !== file || blocked(plugin, path)) throw conflict();
+      const cache = metadataCache?.getFileCache(file);
+      return !isAiExcludedPath(path, cache?.frontmatter);
+    }
+    function checkEditors(workspace, path, source) {
+      if (!workspace) return;
+      const leaves = [];
+      workspace.iterateAllLeaves((leaf) => {
+        leaves.push(leaf);
+        const editor = leaf.view?.embeddedMd;
+        if (editor?.filePath === path && (editor.pendingSave || editor.rawContent !== source || editor.activeEditor?.isComposing?.())) {
+          throw conflict();
+        }
+      });
+      if (!openEditorsMatchSource2(leaves, path, source)) throw conflict();
+    }
+    async function write(plugin, directory, source, day, rows, clock) {
+      const vault = plugin.app.vault;
+      const owner = "<!-- helm-trend:v1 " + source + " " + day + " -->";
+      const header = "---\nhelm_trending: true\nsource: " + source + "\ndate: " + day + "\n---\n";
+      const initial2 = header + "\n# " + sources[source] + " \xB7 " + day + "\n\n" + owner + "\n\n## \u6211\u7684\u624B\u8BB0\n\n";
+      await ensureDirectory(plugin, directory);
+      const root2 = vault.getAbstractFileByPath(directory);
+      const check = () => {
+        assertFolder(plugin, directory);
+        if (!root2 || vault.getAbstractFileByPath(directory) !== root2) throw conflict();
+      };
+      const filePattern = new RegExp("^" + day + "(?: \\((?:[2-9]|[1-9]\\d+)\\))?\\.md$");
+      const existing = root2.children.filter((file) => file.path.startsWith(directory + "/") && filePattern.test(file.path.slice(directory.length + 1)));
+      const candidate = (n) => directory + "/" + day + (n === 1 ? "" : " (" + n + ")") + ".md";
+      const paths = /* @__PURE__ */ new Set([candidate(1), ...existing.map((file) => file.path)]);
+      let free;
+      for (let n = 1; n <= 1e3; n++) {
+        const path = candidate(n);
+        if (vault.getAbstractFileByPath(path)) paths.add(path);
+        else if (!await vault.adapter?.exists?.(path)) {
+          free = path;
+          break;
+        }
+      }
+      for (const path of paths) {
+        check();
+        const file = vault.getAbstractFileByPath(path);
+        if (!file || file.children || !checkFile(plugin, path, file)) continue;
+        const original = await vault.read(file);
+        const marker = owner + (original.includes(owner + "\r\n") ? "\r\n" : "\n");
+        if (!original.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").startsWith(header) || original.split(marker).length !== 2) continue;
+        const next2 = await compose2(original, marker, source, rows, clock);
+        const result2 = { path, added: next2.added, updated: next2.updated };
+        check();
+        if (!checkFile(plugin, path, file)) throw conflict();
+        if (original === next2.text) return result2;
+        await vault.process(file, (current) => {
+          check();
+          if (original !== current || !checkFile(plugin, path, file)) throw conflict();
+          checkEditors(plugin.app.workspace, path, current);
+          return next2.text;
+        });
+        return result2;
+      }
+      if (!free) throw conflict();
+      const next = await compose2(initial2, owner + "\n", source, rows, clock);
+      check();
+      if (blocked(plugin, free) || vault.getAbstractFileByPath(free)) throw conflict();
+      await vault.create(free, next.text);
+      return { path: free, added: next.added, updated: next.updated };
+    }
+    async function archiveTrend(plugin, folder, source, day, items, at) {
+      if (typeof source !== "string" || !Object.hasOwn(sources, source) || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day || !Number.isFinite(at) || !Number.isFinite(new Date(at).getTime()) || !Array.isArray(items)) {
+        throw failure("\u5F52\u6863\u65E5\u671F\u3001\u65F6\u95F4\u6216\u6765\u6E90\u65E0\u6548\u3002");
+      }
+      assertFolder(plugin, folder);
+      const directory = folder + "/" + sources[source];
+      assertFolder(plugin, directory);
+      const vault = plugin.app.vault;
+      const job = (queues.get(vault) || Promise.resolve()).then(async () => {
+        const rows = await prepare(source, items);
+        return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8));
+      });
+      queues.set(vault, job.catch(() => {
+      }));
+      return job;
+    }
+    module2.exports = { archiveTrend, validTrendFolder };
+  }
+});
+
+// src/helm-trends.js
+var require_helm_trends = __commonJS({
+  "src/helm-trends.js"(exports2, module2) {
+    var { localDay } = require_helm_desk_model();
+    var { fetchTrend } = require_helm_trend_sources();
+    var { archiveTrend, validTrendFolder } = require_helm_trend_archive();
+    var SOURCES = ["github", "ai"];
+    var NAMES = { github: "GitHub Trending", ai: "AI Trending" };
+    var message = (text) => Object.assign(new Error(text), { deskMessage: text });
+    function trendSnapshot(day, at, path, items) {
+      const preview = items.slice(0, 3).map(({ title, meta, id }) => ({
+        id: String(id).slice(0, 210),
+        title: String(title).slice(0, 280),
+        meta: String(meta || "").slice(0, 120)
+      }));
+      return { day, at, path, count: items.length, preview };
+    }
+    var TrendService2 = class {
+      constructor(plugin, requestUrl2) {
+        this.plugin = plugin;
+        this.vault = plugin.app.vault;
+        this.requestUrl = requestUrl2;
+        const dir = plugin.manifest.dir || (this.vault.configDir || ".obsidian") + "/plugins/" + plugin.manifest.id;
+        this.config = dir + "/trending.json";
+        this.state = { version: 1, folder: "", auto: false };
+        this.raw = null;
+        this.errors = {};
+        this.listeners = /* @__PURE__ */ new Set();
+        this.retry = {};
+        this.busy = false;
+        this.closed = false;
+      }
+      subscribe(callback) {
+        this.listeners.add(callback);
+        return () => this.listeners.delete(callback);
+      }
+      notify() {
+        for (const callback of this.listeners) callback();
+      }
+      destroy() {
+        this.closed = true;
+        this.listeners.clear();
+      }
+      async readConfig() {
+        const adapter = this.vault.adapter;
+        return adapter && await adapter.exists(this.config) ? adapter.read(this.config) : null;
+      }
+      async load() {
+        try {
+          this.raw = await this.readConfig();
+          if (this.raw === null) return;
+          const data = JSON.parse(this.raw);
+          if (data?.version !== 1 || typeof data.folder !== "string" || typeof data.auto !== "boolean") {
+            throw Error("unknown trend settings");
+          }
+          for (const key of SOURCES) {
+            const item = data[key];
+            if (!item) continue;
+            if (typeof item.path !== "string" || typeof item.day !== "string" || !Number.isFinite(item.at) || !Number.isSafeInteger(item.count) || !Array.isArray(item.preview) || item.preview.length > 3 || item.preview.some((row) => typeof row?.title !== "string" || typeof row.meta !== "string")) {
+              throw Error("invalid trend preview");
+            }
+          }
+          this.state = data;
+        } catch (_3) {
+          this.configError = "\u65E5\u62A5\u914D\u7F6E\u65E0\u6CD5\u8BFB\u53D6\uFF0C\u5DF2\u6682\u505C\u66F4\u65B0\u5E76\u4FDD\u7559\u539F\u6587\u4EF6\u3002";
+        }
+      }
+      async persist(next) {
+        if (this.configError) throw message(this.configError);
+        if (await this.readConfig() !== this.raw || this.closed) throw message("\u65E5\u62A5\u914D\u7F6E\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u91CD\u65B0\u52A0\u8F7D Helm \u540E\u518D\u8BD5\u3002");
+        const raw = JSON.stringify(next, null, 2) + "\n";
+        if (raw !== this.raw) await this.vault.adapter.write(this.config, raw);
+        this.raw = raw;
+        this.state = next;
+      }
+      available(folder = this.state.folder) {
+        return !!folder && validTrendFolder(this.plugin, folder) && Array.isArray(this.vault.getAbstractFileByPath(folder)?.children);
+      }
+      async configure(folder, auto, create2) {
+        if (this.busy) throw message("\u6B63\u5728\u5237\u65B0\u65E5\u62A5\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002");
+        if (this.configError) throw message(this.configError);
+        if (!validTrendFolder(this.plugin, folder)) throw message("\u8BF7\u4F7F\u7528\u666E\u901A\u7B14\u8BB0\u76EE\u5F55\uFF0C\u907F\u5F00\u9690\u85CF\u3001\u79C1\u5BC6\u6216\u6392\u9664\u76EE\u5F55\u3002");
+        this.busy = true;
+        try {
+          if (create2) {
+            let prefix = "";
+            for (const part of folder.split("/")) {
+              prefix = prefix ? prefix + "/" + part : part;
+              if (!validTrendFolder(this.plugin, folder)) throw message("\u8BE5\u76EE\u5F55\u5DF2\u4E0D\u53EF\u7528\u3002");
+              if (!this.vault.getAbstractFileByPath(prefix)) await this.vault.createFolder(prefix);
+            }
+          }
+          if (!this.available(folder)) throw message("\u672A\u627E\u5230\u8FD9\u4E2A\u6587\u4EF6\u5939\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u65B0\u5EFA\u3002");
+          const next = { ...this.state, folder, auto: !!auto };
+          if (folder !== this.state.folder) {
+            for (const source of SOURCES) delete next[source];
+          }
+          await this.persist(next);
+          this.retry = {};
+          this.errors = {};
+        } finally {
+          this.busy = false;
+          this.notify();
+        }
+      }
+      // Run once per local day while Obsidian is open. A failed source is retried
+      // independently; never synthesize a historical ranking for days spent offline.
+      async refresh(manual = false, now = Date.now()) {
+        if (this.closed || this.busy || !manual && !this.state.auto) return;
+        if (this.configError) throw message(this.configError);
+        const folder = this.state.folder;
+        if (!this.available(folder)) {
+          if (manual) throw message("\u65E5\u62A5\u6587\u4EF6\u5939\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E\u3002");
+          return;
+        }
+        const day = localDay(now);
+        const pending = SOURCES.filter((key) => manual || this.state[key]?.day !== day && (!this.retry[key] || this.retry[key] <= now));
+        if (!pending.length) return;
+        this.busy = true;
+        this.notify();
+        const results = {};
+        try {
+          const batches = await Promise.allSettled(pending.map((key) => fetchTrend(key, this.requestUrl)));
+          for (const [index, key] of pending.entries()) {
+            if (this.closed) break;
+            try {
+              const batch = batches[index];
+              if (batch.status === "rejected") throw batch.reason;
+              if (!this.available(folder) || await this.readConfig() !== this.raw || this.closed) throw message("\u5F52\u6863\u4F4D\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u52A0\u8F7D\u8BBE\u7F6E\u3002");
+              const items = batch.value;
+              const result2 = await archiveTrend(this.plugin, folder, key, day, items, now);
+              if (this.closed) break;
+              const entry = trendSnapshot(day, now, result2.path, items);
+              await this.persist({ ...this.state, [key]: entry });
+              results[key] = result2;
+              delete this.errors[key];
+              delete this.retry[key];
+            } catch (error) {
+              this.retry[key] = now + 36e5;
+              this.errors[key] = error?.deskMessage || "\u672C\u6B21\u672A\u66F4\u65B0\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002";
+            }
+          }
+          return results;
+        } finally {
+          this.busy = false;
+          this.notify();
+        }
+      }
+    };
+    module2.exports = { TrendService: TrendService2, trendSnapshot, SOURCES, NAMES };
+  }
+});
+
 // src/helm-vault-tree.js
 var require_helm_vault_tree = __commonJS({
   "src/helm-vault-tree.js"(exports2, module2) {
@@ -69401,6 +70005,119 @@ var require_helm_vault_tree = __commonJS({
   }
 });
 
+// src/helm-trend-ui.js
+var require_helm_trend_ui = __commonJS({
+  "src/helm-trend-ui.js"(exports2, module2) {
+    var { SOURCES, NAMES } = require_helm_trends();
+    var { validTrendFolder } = require_helm_trend_archive();
+    var { folderOptions } = require_helm_vault_tree();
+    var { visibleNote } = require_helm_desk_model();
+    var { btn, mini, icon, escape, time, empty } = require_helm_desk_ui();
+    function previewLink(source, item) {
+      const label = escape(item.title);
+      const id = item.id;
+      if (typeof id !== "string") return label;
+      let url;
+      if (source === "ai" && /^\d{4}\.\d{4,5}(?:v\d+)?$/.test(id)) url = "https://huggingface.co/papers/" + id;
+      if (source === "github" && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(id) && !/\/\.+$/.test(id)) {
+        url = "https://github.com/" + id;
+      }
+      return url ? `<a target="_blank" rel="noopener noreferrer" href="${url}">${label}</a>` : label;
+    }
+    function openReport(desk, source) {
+      const service = desk.plugin.trends;
+      const { folder } = service.state;
+      const path = service.state[source]?.path || "";
+      const dir = folder + "/" + NAMES[source];
+      if (!SOURCES.includes(source) || !validTrendFolder(desk.plugin, dir) || !path.startsWith(dir + "/") || !/^\d{4}-\d\d-\d\d(?: \(\d+\))?\.md$/.test(path.slice(dir.length + 1))) {
+        return desk.toast("\u539F\u5F52\u6863\u4F4D\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u68C0\u67E5\u65E5\u62A5\u8BBE\u7F6E\u3002");
+      }
+      const file = desk.app.vault.getAbstractFileByPath(path);
+      if (!visibleNote(desk.plugin, file)) return desk.toast("\u65E5\u62A5\u5C1A\u672A\u7D22\u5F15\u6216\u5DF2\u79FB\u52A8\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002");
+      desk.close();
+      desk.view.openEmbeddedNote(file, { viewMode: "read" });
+    }
+    function openHistory(desk, source) {
+      if (!SOURCES.includes(source)) return;
+      const dir = desk.plugin.trends.state.folder + "/" + NAMES[source];
+      if (!validTrendFolder(desk.plugin, dir)) return desk.toast("\u5F52\u6863\u76EE\u5F55\u4E0D\u53EF\u7528");
+      const mod = desk.view.moduleForFolder(dir);
+      if (!mod) return desk.toast("\u9996\u6B21\u66F4\u65B0\u540E\u53EF\u67E5\u770B\u5386\u53F2\u65E5\u62A5");
+      desk.close();
+      desk.view.go(mod.id || mod.module || mod.name);
+    }
+    function showReports(desk) {
+      const service = desk.plugin.trends;
+      const { state, busy, errors = {} } = service;
+      const title = '<div class="trendHead"><span>' + escape(state.folder || "\u5C1A\u672A\u9009\u62E9\u5F52\u6863\u4F4D\u7F6E") + "</span>" + mini("trendSetup", "\u5F52\u6863\u8BBE\u7F6E") + (state.folder ? busy ? '<small role="status">\u6B63\u5728\u66F4\u65B0\u2026</small>' : mini("trendRefresh", "\u7ACB\u5373\u66F4\u65B0", "", "solid") : "") + "</div>";
+      const sections = SOURCES.map((source) => {
+        const snapshot = state[source];
+        const origin = source === "github" ? "GitHub \u4ECA\u65E5\u70ED\u95E8\u9879\u76EE" : "Hugging Face Daily Papers";
+        const updated = snapshot ? escape(snapshot.day) + " " + time(snapshot.at) + " \xB7 " + snapshot.count + " \u9879" : "";
+        const stories = snapshot?.preview?.map(
+          (item, i) => "<li><b>0" + (i + 1) + "</b><span>" + previewLink(source, item) + "</span></li>"
+        ).join("") || "";
+        const info = errors[source] ? '<p class="trendWarning">' + escape(errors[source]) + "</p>" : "";
+        return '<section class="trendSection"><h3>' + icon(source === "github" ? "repository" : "spark") + NAMES[source] + "<small>" + updated + "</small></h3><small>" + origin + "</small>" + info + (stories ? "<ol>" + stories + '</ol><div class="formEnd">' + mini("trendHistory", "\u5386\u53F2\u65E5\u62A5", source) + mini("trendOpen", "\u6253\u5F00\u5B8C\u6574\u65E5\u62A5 \u2197", source, "textGreen") + "</div>" : "") + "</section>";
+      });
+      const body = '<div class="trendHub">' + title + sections.join("") + (service.configError ? empty(service.configError) : "") + "</div>";
+      const current = desk.$("modalContent");
+      if (desk.dialog.open && current.querySelector(".trendHub")) {
+        const top = current.scrollTop;
+        current.innerHTML = body;
+        current.scrollTop = top;
+      } else desk.modal("\u8D8B\u52BF\u65E5\u62A5", body, true);
+    }
+    function updateReports(desk) {
+      const service = desk.plugin.trends;
+      if (service.busy) return;
+      void desk.run(async () => {
+        const results = await service.refresh(true);
+        if (!desk.active || !results) return;
+        const saved = Object.values(results);
+        const added = saved.reduce((n, item) => n + item.added, 0);
+        const updated = saved.reduce((n, item) => n + item.updated, 0);
+        const summary = saved.length ? "\u65B0\u589E " + added + " \u9879 \xB7 \u66F4\u65B0 " + updated + " \u9879" : "\u672C\u6B21\u672A\u80FD\u66F4\u65B0";
+        desk.toast(summary + (saved.length < 2 ? "\uFF0C\u672A\u66F4\u65B0\u7684\u6765\u6E90\u4FDD\u7559\u4E0A\u671F\u5185\u5BB9" : ""));
+      });
+    }
+    function setupReports(desk) {
+      const service = desk.plugin.trends;
+      const { folder, auto } = service.state;
+      if (service.busy) return desk.toast("\u6B63\u5728\u66F4\u65B0\uFF0C\u8BF7\u7A0D\u540E\u8BBE\u7F6E");
+      if (service.configError) return desk.toast(service.configError);
+      const options = folderOptions(desk.view).filter((f) => f.path && validTrendFolder(desk.plugin, f.path));
+      const suggestion = options.some((f) => f.path === "Daily") ? "Daily/\u8D8B\u52BF\u65E5\u62A5" : "\u8D8B\u52BF\u65E5\u62A5";
+      const existing = [folder, suggestion, "\u8D8B\u52BF\u65E5\u62A5"].find((path) => options.some((f) => f.path === path));
+      const choices = options.map((item) => `<option value="${escape(item.path)}"${item.path === existing ? " selected" : ""}>${escape(item.label)}</option>`);
+      const el = desk.form(
+        "\u8D8B\u52BF\u65E5\u62A5 \xB7 \u5F52\u6863\u8BBE\u7F6E",
+        '<label class="field">\u4FDD\u5B58\u4F4D\u7F6E<select name="folder"><option value="">\uFF0B \u65B0\u5EFA\u6587\u4EF6\u5939\u2026</option>' + choices.join("") + '</select></label><label class="field" data-new-folder>\u65B0\u6587\u4EF6\u5939\u8DEF\u5F84<input name="trendPath" value="' + escape(suggestion) + '" autocomplete="off"></label><p class="trendHint" data-example></p><label class="trendAuto"><input type="checkbox" name="auto"' + (folder && !auto ? "" : " checked") + '>\u6BCF\u5929\u81EA\u52A8\u66F4\u65B0</label><p class="trendHint">Obsidian \u8FD0\u884C\u65F6\uFF0C\u6309\u672C\u5730\u65E5\u671F\u83B7\u53D6 GitHub \u4ECA\u65E5\u699C\u548C Hugging Face \u70ED\u95E8\u8BBA\u6587\u3002\u4EC5\u8BF7\u6C42\u516C\u5F00\u699C\u5355\uFF0C\u65E0\u9700\u6A21\u578B\u5BC6\u94A5\u3002\u6362\u76EE\u5F55\u4E0D\u4F1A\u79FB\u52A8\u4EE5\u524D\u7684\u6587\u4EF6\u3002</p>',
+        async (v) => {
+          await service.configure(v.folder || v.trendPath, !!v.auto, !v.folder);
+          if (desk.active && el.isConnected) {
+            showReports(desk);
+            updateReports(desk);
+          }
+          return false;
+        },
+        "\u4FDD\u5B58\u5E76\u66F4\u65B0"
+      );
+      const select = el.querySelector("select");
+      const input = el.querySelector('[name="trendPath"]');
+      function update() {
+        el.querySelector("[data-new-folder]").hidden = !!select.value;
+        input.required = !select.value;
+        const dir = select.value || input.value.trim();
+        el.querySelector("[data-example]").textContent = dir ? dir + "/GitHub Trending/" + desk.day + ".md\n" + dir + "/AI Trending/" + desk.day + ".md" : "";
+      }
+      select.onchange = input.oninput = update;
+      update();
+    }
+    module2.exports = { openReport, openHistory, showReports, setupReports, updateReports };
+  }
+});
+
 // src/helm-desk-dialogs.js
 var require_helm_desk_dialogs = __commonJS({
   "src/helm-desk-dialogs.js"(exports2, module2) {
@@ -69440,6 +70157,7 @@ var require_helm_desk_dialogs = __commonJS({
     } = require_helm_tasks();
     var { stripEncryptedBlocks } = require_privacy_boundary();
     var { HELM_MARKDOWN_STYLES: HELM_MARKDOWN_STYLES2 } = require_helm_themes();
+    var { openReport, openHistory, showReports, setupReports, updateReports } = require_helm_trend_ui();
     var { folderKey, folderNode, folderOptions, suggestedFolder } = require_helm_vault_tree();
     var templates = [
       ["\u6668\u95F4\u542F\u52A8", "\u65E5\u5E38", "## \u4ECA\u5929\u6700\u91CD\u8981\u7684\u4E00\u4EF6\u4E8B\n\n- [ ] \n\n## \u7B49\u5F85\u53CD\u9988\n\n## \u4ECA\u65E5\u72B6\u6001\n"],
@@ -69738,16 +70456,18 @@ var require_helm_desk_dialogs = __commonJS({
       }
       layout() {
         const list = this.layoutDraft;
+        const cardName = (id) => id === 3 && this.thirdDraft === "books" ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id];
         const html = list.map(
-          ({ id, size: size2 }, i) => `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${span(labels[id])}${i ? `<select aria-label="${labels[id]}\u5C3A\u5BF8" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size2 === v ? " selected" : ""}>${["\u5C0F", "\u4E2D", "\u5927"][n]}</option>`).join("")}</select>` + btn("up", "\u2191", i, "mini", "\u4E0A\u79FB") + btn("down", "\u2193", i, "mini", "\u4E0B\u79FB") + square("hideCard", i, "trash", "\u4ECE\u5E03\u5C40\u79FB\u9664") : small("\u56FA\u5B9A\u9996\u4F4D")}</div>`
+          ({ id, size: size2 }, i) => `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${id === 3 ? '<select aria-label="\u5207\u6362\u8D8B\u52BF\u65E5\u62A5\u6216\u5728\u8BFB\u6587\u732E" data-third><option value="trends">\u8D8B\u52BF\u65E5\u62A5</option><option value="books"' + (this.thirdDraft === "books" ? " selected" : "") + ">\u5728\u8BFB\u6587\u732E\u67B6</option></select>" : span(labels[id])}${i ? `<select aria-label="${cardName(id)}\u5C3A\u5BF8" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size2 === v ? " selected" : ""}>${["\u5C0F", "\u4E2D", "\u5927"][n]}</option>`).join("")}</select>` + btn("up", "\u2191", i, "mini", "\u4E0A\u79FB") + btn("down", "\u2193", i, "mini", "\u4E0B\u79FB") + square("hideCard", i, "trash", "\u4ECE\u5E03\u5C40\u79FB\u9664") : small("\u56FA\u5B9A\u9996\u4F4D")}</div>`
         ).join("");
         const missing = defaultLayout().filter((c) => !list.some((row2) => row2.id === c.id));
         const el = this.modal(
           "\u7F16\u8F91\u6302\u5361\u5E03\u5C40",
-          html + '<div class="options">' + missing.map((c) => mini("showCard", "\uFF0B " + labels[c.id], c.id)).join("") + '</div><div class="formEnd">' + mini("defaultLayout", "\u6062\u590D\u9ED8\u8BA4") + mini("close", "\u53D6\u6D88") + mini("saveLayout", "\u4FDD\u5B58", "", "solid") + "</div>",
+          html + '<div class="options">' + missing.map((c) => mini("showCard", "\uFF0B " + cardName(c.id), c.id)).join("") + '</div><div class="formEnd">' + mini("defaultLayout", "\u6062\u590D\u9ED8\u8BA4") + mini("close", "\u53D6\u6D88") + mini("saveLayout", "\u4FDD\u5B58", "", "solid") + "</div>",
           true
         );
         el.onchange = (e) => {
+          if (e.target.matches("[data-third]")) this.thirdDraft = e.target.value;
           if (e.target.matches("[data-size]")) list[+e.target.dataset.size].size = e.target.value;
         };
         let dragged;
@@ -69774,13 +70494,16 @@ var require_helm_desk_dialogs = __commonJS({
             return this.look();
           case "layout":
             this.layoutDraft = this.data.layout.map((c) => ({ ...c }));
+            this.thirdDraft = this.data.thirdCard;
             return this.layout();
           case "defaultLayout":
             this.layoutDraft = defaultLayout();
+            this.thirdDraft = "trends";
             return this.layout();
           case "saveLayout":
             await this.commit((s) => {
               s.layout = this.layoutDraft.map((c) => ({ ...c }));
+              s.thirdCard = this.thirdDraft;
             });
             return this.close();
           case "up":
@@ -69817,12 +70540,28 @@ var require_helm_desk_dialogs = __commonJS({
             return this.search();
           case "open":
             return this.openNote(id);
+          case "trendSwap":
+            return this.commit((s) => {
+              s.thirdCard = s.thirdCard === "books" ? "trends" : "books";
+            });
+          case "trendSetup":
+            return setupReports(this);
+          case "trendHub":
+            return showReports(this);
+          case "trendOpen":
+            return openReport(this, id);
+          case "trendHistory":
+            return openHistory(this, id);
+          case "trendRefresh":
+            return updateReports(this);
           case "more":
             return this.modal(
               "\u66F4\u591A\u5DE5\u5177",
               createMenu([
                 ["assistant", "spark", "AI \u52A9\u624B"],
                 ["journal", "book", "\u62FE\u5149\u65E5\u8BB0"],
+                ["trendHub", "trends", "\u8D8B\u52BF\u65E5\u62A5"],
+                ["books", "book", "\u5728\u8BFB\u6587\u732E\u67B6"],
                 ["settings", "settings", "\u63D2\u4EF6\u8BBE\u7F6E"],
                 ["layout", "grid", "\u7F16\u8F91\u5E03\u5C40"],
                 ["newModule", "plus", "\u65B0\u5EFA\u6587\u4EF6\u5939"],
@@ -71172,6 +71911,57 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
   --ink-accent:var(--helm-accent,#a6cbb1);--ink-text:var(--helm-ink,#eee8d5);
   --ink-dim:var(--helm-muted,#c4bfae);--ink-empty:color-mix(in srgb,var(--ink-accent) 12%,var(--helm-surface,#242822))
 }
+
+/* \u8D8B\u52BF\u65E5\u62A5\uFF0C\u4FDD\u7559\u5728\u8BFB\u6587\u732E\u7684\u540C\u4E00\u6302\u4F4D\u3002 */
+.c3 .trendStories{display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;flex:1;gap:4px}
+.c3 .trendSource{
+  display:flex;flex:none;flex-direction:column;text-align:left;align-items:stretch;gap:6px;padding:4px 0;
+  min-width:0;color:inherit;line-height:1.36;
+}
+.trendOrigin{display:flex;align-items:center;gap:6px;font-weight:620;font-size:.93em;color:var(--forest)}
+.trendOrigin .ico{width:1.12em;height:1.12em}
+.trendOrigin small{margin-left:auto;white-space:nowrap;font-weight:480;font-size:.88em;color:var(--grey)}
+.trendSource.ai .trendOrigin{color:var(--gold)}
+.trendSource .trendHeadline{
+  display:-webkit-box;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis;
+  -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:1.02em;font-weight:520;line-height:1.42
+}
+.trendSource.github .trendHeadline{-webkit-line-clamp:1}
+.trendSource:hover .trendHeadline{color:var(--forest);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.trendStories::after{content:"";height:1px;flex:none;background:var(--line);order:1}
+.trendSource.ai{order:2}
+.size-S .trendStories{gap:1px}
+.size-S .trendSource{gap:1px;padding:1px 0}
+.size-S .trendSource .trendHeadline{-webkit-line-clamp:1}
+@container desk (max-height:740px){
+  .c3 .trendStories{gap:2px}
+  .c3 .trendSource{gap:3px;padding-block:1px}
+}
+.trendHead,.trendSection h3,.trendAuto{display:flex;align-items:center;gap:9px}
+.trendHead{flex-wrap:wrap;margin-bottom:17px;font-size:.9rem}
+.trendHead>span{color:var(--grey);margin-right:auto;overflow-wrap:anywhere}
+.trendHead .solid{font-size:.86rem;padding:7px 12px}
+.trendSection{border-top:1px solid var(--line);padding-block:14px}
+.trendSection:last-child{padding-bottom:0}
+#modal .trendSection h3{margin:0 0 3px;color:var(--forest);flex-wrap:wrap}
+#modal .trendSection:last-child h3{color:var(--gold)}
+.trendSection h3 small{margin-left:auto;font-weight:450}
+.trendSection ol{padding:0;margin:11px 0 0}
+.trendSection li{display:flex;gap:12px;padding:5px 0;font-size:.9rem;line-height:1.46;overflow-wrap:anywhere}
+.trendSection li b{flex:none;min-width:2ch;white-space:nowrap;font:italic 15px/1.38 Georgia,serif;color:var(--grey)}
+.trendSection li span{min-width:0}
+.trendSection a{color:inherit;text-decoration:none}
+.trendSection a:hover,.trendSection a:focus-visible{color:var(--forest);text-decoration:underline;text-underline-offset:3px}
+.trendSection .formEnd{margin-top:12px;font-size:.88rem}
+.trendHint,.trendWarning{font-size:.825rem;color:var(--grey);line-height:1.65;margin:9px 0 16px;white-space:pre-line;overflow-wrap:anywhere}
+.trendWarning{color:var(--gold)}
+.trendAuto{font-size:.92rem}
+.trendAuto input{appearance:auto;accent-color:var(--forest);width:16px;height:16px}
+.sortRow [data-third]{margin-right:auto;max-width:40%}
+@container desk (max-width:400px){
+  .sortRow [data-third]{max-width:34%;font-size:.83rem}
+  .trendSection h3 small{width:100%;margin:0}
+}
 `;
   }
 });
@@ -71200,6 +71990,7 @@ var require_helm_desk2 = __commonJS({
     var { todoScan: todoScan2, resolveTaskRef } = require_helm_tasks();
     var { icon, btn, mini, span, small, escape, timeline, paper } = require_helm_desk_ui();
     var { DeskDialogs } = require_helm_desk_dialogs();
+    var { showReports } = require_helm_trend_ui();
     var { activityMap, activityPreview, activityDetail, bindActivityPreview, BATCH_SIZE } = require_helm_desk_activity();
     var { folderKey, folderNode, treeFolders: treeFolders2, treeFiles: treeFiles2, treeFile: treeFile2, folderOptions, suggestedFolder } = require_helm_vault_tree();
     var styles = require_helm_desk();
@@ -71288,6 +72079,11 @@ var require_helm_desk2 = __commonJS({
           void this.run(() => this.importNotes(files, this.importFolder));
         };
         this.unsubscribe = this.store.subscribe(() => this.refresh());
+        this.unsubscribeTrends = this.plugin.trends?.subscribe?.(() => {
+          if (!this.active) return;
+          this.board();
+          if (this.dialog.open && this.$("modalContent").querySelector(".trendHub")) showReports(this);
+        });
         this.resize = new this.win.ResizeObserver(() => {
           if (this.disposed) return;
           const cols = columnCount(this.$("surface").clientWidth);
@@ -71355,6 +72151,7 @@ var require_helm_desk2 = __commonJS({
         this.disposed = true;
         this.epoch++;
         this.unsubscribe?.();
+        this.unsubscribeTrends?.();
         this.resize?.disconnect();
         this.visibility?.disconnect();
         this.motion?.removeEventListener?.("change", this.onMotion);
@@ -71366,7 +72163,13 @@ var require_helm_desk2 = __commonJS({
         this.cards.clear();
       }
       title(path) {
-        return this.app.vault.getAbstractFileByPath(path)?.basename || "\u7B14\u8BB0\u5DF2\u79FB\u52A8";
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!file) return "\u7B14\u8BB0\u5DF2\u79FB\u52A8";
+        if (this.app.metadataCache.getFileCache(file)?.frontmatter?.helm_trending === true) {
+          const report = /\/(GitHub|AI) Trending\/\d{4}-(\d\d)-(\d\d)(?: \(\d+\))?\.md$/.exec(path);
+          if (report) return report[1] + " \xB7 " + report[2] + "/" + report[3];
+        }
+        return file.basename;
       }
       get active() {
         return !this.disposed && this.host?.isConnected;
@@ -71964,6 +72767,7 @@ var {
   TFolder,
   Component,
   MarkdownRenderer,
+  requestUrl,
   debounce: debounce2,
   setIcon,
   addIcon
@@ -71990,6 +72794,7 @@ var { HelmEmbeddedMarkdownView } = require_helm_embedded_markdown();
 var { DEFAULT_MASCOT_NAME, MASCOT_SIZES, MASCOT_STATES, getMascotStateMeta, renderMascotSvg } = require_helm_mascot_svg();
 var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } = require_helm_mascot();
 var { SunDesk } = require_helm_desk2();
+var { TrendService } = require_helm_trends();
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require_helm_vault_tree();
 var { DeskStore, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require_helm_desk_model();
 var { stripEncryptedBlocks: sanitizeDeskText } = require_privacy_boundary();
@@ -78866,6 +79671,9 @@ module.exports = class HelmPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     this.settings.sunPhotoFolder = normalizeFolderPath(saved.sunPhotoFolder);
     this.deskStore = new DeskStore(this, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    this.trends = new TrendService(this, requestUrl);
+    await this.trends.load();
+    this.register(() => this.trends.destroy());
     this.registerInterval(window.setInterval(() => this.deskStore.tick()?.catch(() => {
     }), 1e3));
     this.settings.secureJournalName = String(this.settings.secureJournalName || DEFAULT_SECURE_MODULE_NAME).trim().slice(0, 40) || DEFAULT_SECURE_MODULE_NAME;
@@ -79313,6 +80121,12 @@ module.exports = class HelmPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.applyTheme();
       this.restoreHelmSidebar();
+      const checkTrends = () => {
+        void this.trends.refresh().catch(() => {
+        });
+      };
+      this.registerInterval(window.setInterval(checkTrends, 15 * 60 * 1e3));
+      checkTrends();
       if (this.markdownChrome) this.markdownChrome.scheduleSync(20);
       if (this.mascot) this.mascot.mount();
     });

@@ -1018,3 +1018,54 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
   --ink-accent:var(--helm-accent,#a6cbb1);--ink-text:var(--helm-ink,#eee8d5);
   --ink-dim:var(--helm-muted,#c4bfae);--ink-empty:color-mix(in srgb,var(--ink-accent) 12%,var(--helm-surface,#242822))
 }
+
+/* 趋势日报，保留在读文献的同一挂位。 */
+.c3 .trendStories{display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;flex:1;gap:4px}
+.c3 .trendSource{
+  display:flex;flex:none;flex-direction:column;text-align:left;align-items:stretch;gap:6px;padding:4px 0;
+  min-width:0;color:inherit;line-height:1.36;
+}
+.trendOrigin{display:flex;align-items:center;gap:6px;font-weight:620;font-size:.93em;color:var(--forest)}
+.trendOrigin .ico{width:1.12em;height:1.12em}
+.trendOrigin small{margin-left:auto;white-space:nowrap;font-weight:480;font-size:.88em;color:var(--grey)}
+.trendSource.ai .trendOrigin{color:var(--gold)}
+.trendSource .trendHeadline{
+  display:-webkit-box;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis;
+  -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:1.02em;font-weight:520;line-height:1.42
+}
+.trendSource.github .trendHeadline{-webkit-line-clamp:1}
+.trendSource:hover .trendHeadline{color:var(--forest);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.trendStories::after{content:"";height:1px;flex:none;background:var(--line);order:1}
+.trendSource.ai{order:2}
+.size-S .trendStories{gap:1px}
+.size-S .trendSource{gap:1px;padding:1px 0}
+.size-S .trendSource .trendHeadline{-webkit-line-clamp:1}
+@container desk (max-height:740px){
+  .c3 .trendStories{gap:2px}
+  .c3 .trendSource{gap:3px;padding-block:1px}
+}
+.trendHead,.trendSection h3,.trendAuto{display:flex;align-items:center;gap:9px}
+.trendHead{flex-wrap:wrap;margin-bottom:17px;font-size:.9rem}
+.trendHead>span{color:var(--grey);margin-right:auto;overflow-wrap:anywhere}
+.trendHead .solid{font-size:.86rem;padding:7px 12px}
+.trendSection{border-top:1px solid var(--line);padding-block:14px}
+.trendSection:last-child{padding-bottom:0}
+#modal .trendSection h3{margin:0 0 3px;color:var(--forest);flex-wrap:wrap}
+#modal .trendSection:last-child h3{color:var(--gold)}
+.trendSection h3 small{margin-left:auto;font-weight:450}
+.trendSection ol{padding:0;margin:11px 0 0}
+.trendSection li{display:flex;gap:12px;padding:5px 0;font-size:.9rem;line-height:1.46;overflow-wrap:anywhere}
+.trendSection li b{flex:none;min-width:2ch;white-space:nowrap;font:italic 15px/1.38 Georgia,serif;color:var(--grey)}
+.trendSection li span{min-width:0}
+.trendSection a{color:inherit;text-decoration:none}
+.trendSection a:hover,.trendSection a:focus-visible{color:var(--forest);text-decoration:underline;text-underline-offset:3px}
+.trendSection .formEnd{margin-top:12px;font-size:.88rem}
+.trendHint,.trendWarning{font-size:.825rem;color:var(--grey);line-height:1.65;margin:9px 0 16px;white-space:pre-line;overflow-wrap:anywhere}
+.trendWarning{color:var(--gold)}
+.trendAuto{font-size:.92rem}
+.trendAuto input{appearance:auto;accent-color:var(--forest);width:16px;height:16px}
+.sortRow [data-third]{margin-right:auto;max-width:40%}
+@container desk (max-width:400px){
+  .sortRow [data-third]{max-width:34%;font-size:.83rem}
+  .trendSection h3 small{width:100%;margin:0}
+}
