@@ -461,6 +461,73 @@ test("the third card swaps content without resetting books, other settings or th
   assert.deepEqual(plugin.hostData.other, { untouched: true });
 });
 
+test("trend previews use escaped local Chinese highlights and only save an explicit pause", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const html = () => desk.cards.get(3).deskHTML;
+  assert.match(html(), /探索热门开源项目/);
+  assert.match(html(), /data-action="trendSetup"/);
+  const before = structuredClone(plugin.hostData);
+  const github = {
+    day: desk.day, count: 7, preview: [{ title: "raw title", id: "example/project" }],
+    overview: { lead: "中文导读", insights: [{ text: "更多观察" }] },
+    digest: { items: [{ headline: "中文导读" }, { headline: "本地索引 <img src=x>" }, { headline: "英文 & 中文" }] }
+  };
+  plugin.trends = { state: { folder: "Daily", github }, busy: true, stage: "正在生成要点" };
+  desk.board();
+  assert.match(html(), /data-action="trendOpen" data-id="github"/);
+  assert.match(html(), /data-action="trendHub" data-id="ai"/);
+  assert.match(html(), /正在生成要点/);
+  assert.match(html(), /本地索引 &lt;img src=x&gt;/);
+  assert.match(html(), /英文 &amp; 中文/);
+  assert.doesNotMatch(html(), /<img|raw title|更多观察/);
+  assert.equal(html().match(/class="trendHeadline/g).length, 4);
+  assert.deepEqual(plugin.hostData, before);
+  const stories = desk.cards.get(3).children[2];
+  const body = stories.innerHTML;
+  await desk.action("trendPause");
+  assert.ok(new DeskStore(plugin).state.trendPaused);
+  assert.equal(stories.innerHTML, body);
+  assert.equal(desk.data.wind, before.sunDesk.wind !== false);
+  await desk.action("trendSwap");
+  assert.doesNotMatch(html(), /trendSignal|trendPause/);
+  await desk.action("trendSwap");
+  assert.ok(desk.data.trendPaused);
+  await desk.action("trendPause");
+  assert.equal(new DeskStore(plugin).state.trendPaused, false);
+});
+
+test("the desk clock only advances visible, unpaused trends outside reading focus", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const paper = desk.cards.get(3);
+  const before = structuredClone(plugin.hostData);
+  const stories = {};
+  let reading = false;
+  paper.querySelector = (selector) => selector === ".trendStories" ? stories : null;
+  paper.matches = (selector) => reading && selector.includes(":hover") && selector.includes(":focus-within");
+  desk.win.tick();
+  for (const [obj, key] of [[desk.motion, "matches"], [desk, "offscreen"], [desk, "page"],
+    [desk, "closeGallery"], [desk.dialog, "open"], [desk.data, "trendPaused"]]) {
+    const saved = obj[key];
+    obj[key] = true;
+    desk.tickTrends();
+    obj[key] = saved;
+  }
+  desk.host.ownerDocument.hidden = true;
+  desk.syncTrendVisibility();
+  desk.tickTrends();
+  desk.host.ownerDocument.hidden = false;
+  desk.syncTrendVisibility();
+  reading = true;
+  desk.tickTrends();
+  assert.equal(stories.trendSeconds, 1);
+  reading = false;
+  desk.win.tick();
+  assert.equal(stories.trendSeconds, 2);
+  assert.deepEqual(plugin.hostData, before);
+});
+
 test("yesterday's focus survives new tasks, rejects duplicates and never moves to today's section", async (t) => {
   const { desk, tasks, plugin } = workspace(t);
   await settle();

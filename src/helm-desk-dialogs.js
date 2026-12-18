@@ -533,6 +533,8 @@ class DeskDialogs extends DeskProjects {
         return this.openNote(id);
       case "trendSwap":
         return this.commit((s) => { s.thirdCard = s.thirdCard === "books" ? "trends" : "books"; });
+      case "trendPause":
+        return this.commit((s) => { s.trendPaused = !s.trendPaused; });
       case "trendSetup":
         return setupReports(this);
       case "trendHub":

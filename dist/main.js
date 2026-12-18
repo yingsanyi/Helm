@@ -68582,6 +68582,7 @@ var require_helm_desk_model = __commonJS({
         gust: !!v.gust,
         layout: normalizeLayout(v.layout),
         thirdCard: v.thirdCard === "books" ? "books" : "trends",
+        trendPaused: v.trendPaused === true,
         sixthCard: Object.hasOwn(SIXTH_CARDS2, v.sixthCard) ? v.sixthCard : "modules",
         recent: list("recent").filter((r) => Number.isFinite(r.at)).slice(0, 32),
         projects: list("projects").filter((p) => Number.isInteger(p.phase) && !!PHASES[p.phase]),
@@ -69168,6 +69169,52 @@ var require_helm_module_counts = __commonJS({
   }
 });
 
+// src/helm-trend-flow.js
+var require_helm_trend_flow = __commonJS({
+  "src/helm-trend-flow.js"(exports2, module2) {
+    function ribbon(name, anchors, curve) {
+      const strands = Array.from(
+        { length: 8 },
+        (_3, i) => '<path d="' + curve(i) + '" stroke-width="' + (i ? ".62" : "1.1") + '" opacity="' + (i ? ".46" : ".93") + '"/>'
+      );
+      const track = ' pathLength="100" d="' + curve(0) + '"';
+      return '<g class="' + name + '" stroke="currentColor">' + strands.join("") + '<path class="trendNodes" d="' + anchors + '"/><path class="trendTail"' + track + '/><path class="trendGlow"' + track + '/><path class="trendPulse"' + track + "/></g>";
+    }
+    var signal = '<span class="trendSignal" aria-hidden="true"><svg viewBox="0 0 300 44" preserveAspectRatio="none" fill="none" stroke-linecap="round"><path d="M0 22H300" stroke="currentColor" opacity=".38" stroke-dasharray=".3 4"/>' + ribbon("trendJade", "M79 6h.01M251 12h.01", (i) => `M0 25C34 25 42 ${6 + i * 3} 79 ${6 + i * 3}S137 ${36 - i * 2} 171 ${36 - i * 2}S219 ${12 + i} 251 ${12 + i}S278 22 300 22`) + ribbon("trendAmber", "M98 34h.01M196 7h.01", (i) => `M0 19C42 19 54 ${34 - i} 98 ${34 - i}S160 ${7 + 3 * i} 196 ${7 + 3 * i}S253 27 300 21`) + "</svg></span>";
+    function trendHeadlines(snapshot, title) {
+      const lines = [title];
+      if (!snapshot?.preview?.length || !snapshot.overview?.lead) return lines;
+      for (const [rows, field] of [[snapshot.digest?.items, "headline"], [snapshot.overview.insights, "text"]]) {
+        if (!Array.isArray(rows)) continue;
+        for (const row of rows) {
+          const text = row?.[field];
+          if (typeof text !== "string" || !/\p{Script=Han}/u.test(text) || lines.includes(text.trim())) continue;
+          lines.push(text.trim());
+          if (lines.length === 3) return lines;
+        }
+      }
+      return lines;
+    }
+    function trendLabel(key, text, ready) {
+      return (ready ? "\u6253\u5F00\u5B8C\u6574\u65E5\u62A5 \xB7 " : "") + (key === "github" ? "GitHub Trending" : "AI Trending") + " \xB7 " + text;
+    }
+    function advanceTrends(stories) {
+      const tick = stories.trendSeconds = (stories.trendSeconds || 0) + 1;
+      if (tick < 7 || (tick - 7) % 5) return;
+      const source = stories.querySelector(tick % 10 === 7 ? ".github" : ".ai");
+      const current = source.querySelector(".is-current");
+      const next = current.nextElementSibling || current.parentElement.firstElementChild;
+      if (next === current) return;
+      source.querySelector(".is-leaving")?.classList.remove("is-leaving");
+      current.className = "trendHeadline is-leaving";
+      next.className = "trendHeadline is-current is-entering";
+      source.title = trendLabel(source.dataset.id, next.textContent, true);
+      source.setAttribute("aria-label", source.title);
+    }
+    module2.exports = { signal, trendHeadlines, trendLabel, advanceTrends };
+  }
+});
+
 // src/helm-desk-ui.js
 var require_helm_desk_ui = __commonJS({
   "src/helm-desk-ui.js"(exports2, module2) {
@@ -69175,6 +69222,7 @@ var require_helm_desk_ui = __commonJS({
     var { activityCard } = require_helm_activity_card();
     var { calendarCard } = require_helm_calendar_card();
     var { moduleCard } = require_helm_module_counts();
+    var { signal, trendHeadlines, trendLabel } = require_helm_trend_flow();
     var { localDay, daysFrom, PHASES, readingWeek, SIXTH_CARDS: SIXTH_CARDS2 } = require_helm_desk_model();
     var { makeTaskRef } = require_helm_tasks();
     var { icon } = Art;
@@ -69335,24 +69383,28 @@ var require_helm_desk_ui = __commonJS({
       const service = d.plugin.trends;
       const state = service?.state;
       const configured = !!state?.folder;
-      const sources = [["github", "GitHub \u9879\u76EE", "GitHub Trending", "repository"], ["ai", "AI \u8BBA\u6587", "AI Trending", "spark"]];
-      const rows = sources.map(([key, name, origin, symbol]) => {
+      const sources = [["github", "GitHub \u9879\u76EE", "repository"], ["ai", "AI \u8BBA\u6587", "spark"]];
+      const rows = sources.map(([key, name, symbol]) => {
         const snapshot = state?.[key];
         const top = snapshot?.preview?.[0];
         const stat = top ? snapshot.count + (key === "github" ? " \u9879" : " \u7BC7") : "";
         const title = snapshot?.overview?.lead || (service?.busy ? service.stage || "\u6B63\u5728\u83B7\u53D6\u2026" : configured ? top ? "\u6253\u5F00\u65E5\u62A5\u67E5\u770B\u8D44\u6599\uFF0C\u5237\u65B0\u53EF\u751F\u6210\u4E2D\u6587\u8981\u70B9" : "\u6253\u5F00\u65E5\u62A5\u67E5\u770B\u66F4\u65B0" : key === "github" ? "\u63A2\u7D22\u70ED\u95E8\u5F00\u6E90\u9879\u76EE" : "\u8FFD\u8E2A\u70ED\u95E8 AI \u8BBA\u6587");
         const note = service?.errors?.[key] ? "\u672A\u66F4\u65B0" : snapshot?.day && snapshot.day !== d.day ? snapshot.day.slice(5).replace("-", "/") : stat;
+        const headlines = configured ? trendHeadlines(snapshot, title) : [title];
+        const slides = headlines.map(
+          (text, i) => '<span class="trendHeadline' + (i ? "" : " is-current") + '">' + escape(text) + "</span>"
+        ).join("");
         return btn(
           !configured ? "trendSetup" : top ? "trendOpen" : "trendHub",
-          '<span class="trendOrigin">' + icon(symbol) + escape(name) + small(note) + '</span><span class="trendHeadline">' + escape(title) + "</span>",
+          '<span class="trendOrigin">' + icon(symbol) + escape(name) + small(note) + '</span><span class="trendWindow" aria-hidden="true">' + slides + "</span>",
           key,
           "trendSource " + key,
-          (top ? "\u6253\u5F00\u5B8C\u6574\u65E5\u62A5 \xB7 " : "") + origin + " \xB7 " + title
+          trendLabel(key, title, !!top)
         );
       });
       return [
-        '<div class="recentTools">' + square("trendSwap", "", "swap", "\u5207\u6362\u5230\u5728\u8BFB\u6587\u732E\u67B6") + "</div>",
-        '<div class="trendStories">' + rows.join("") + "</div>",
+        '<div class="recentTools">' + btn("trendPause", icon("pause") + icon("play"), "", "square trendPause", "\u6682\u505C\u8D8B\u52BF\u52A8\u6548") + square("trendSwap", "", "swap", "\u5207\u6362\u5230\u5728\u8BFB\u6587\u732E\u67B6") + "</div>",
+        '<div class="trendStories">' + rows.join(signal) + "</div>",
         btn("trendSetup", icon("settings") + "\u5F52\u6863\u8BBE\u7F6E") + mini("trendHub", service?.busy ? "\u66F4\u65B0\u4E2D\u2026" : "\u67E5\u770B\u8981\u70B9 \u2197", "", "textGreen")
       ];
     }
@@ -71332,6 +71384,10 @@ var require_helm_desk_dialogs = __commonJS({
             return this.commit((s) => {
               s.thirdCard = s.thirdCard === "books" ? "trends" : "books";
             });
+          case "trendPause":
+            return this.commit((s) => {
+              s.trendPaused = !s.trendPaused;
+            });
           case "trendSetup":
             return setupReports(this);
           case "trendHub":
@@ -72709,28 +72765,68 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 }
 
 /* \u8D8B\u52BF\u65E5\u62A5\uFF0C\u4FDD\u7559\u5728\u8BFB\u6587\u732E\u7684\u540C\u4E00\u6302\u4F4D\u3002 */
-.c3 .trendStories{display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;flex:1;gap:4px}
-.c3 .trendSource{
-  display:flex;flex:none;flex-direction:column;text-align:left;align-items:stretch;gap:6px;padding:4px 0;
-  min-width:0;color:inherit;line-height:1.36;
+.c3 .trendStories{
+  container:stories / size;display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;flex:1;
+  --jade:color-mix(in srgb,var(--forest) 60%,#11abb1);
+  --amber:color-mix(in srgb,var(--gold) 66%,#ffa22a)
 }
+.c3 .trendSource{
+  display:flex;flex:none;flex-direction:column;text-align:left;align-items:stretch;gap:.32em;
+  min-width:0;color:inherit;line-height:1.32;--from:102%
+}
+.c3 .trendSource.ai{--from:-102%}
 .trendOrigin{display:flex;align-items:center;gap:6px;font-weight:620;font-size:.93em;color:var(--forest)}
 .trendOrigin .ico{width:1.12em;height:1.12em}
 .trendOrigin small{margin-left:auto;white-space:nowrap;font-weight:480;font-size:.88em;color:var(--grey)}
 .trendSource.ai .trendOrigin{color:var(--gold)}
+.trendWindow{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
 .trendSource .trendHeadline{
-  display:-webkit-box;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis;
-  -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:.97em;font-weight:490;line-height:1.52
+  grid-area:1/1;display:-webkit-box;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis;
+  -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:.97em;font-weight:490;line-height:1.46;opacity:0
 }
-.trendSource:hover .trendHeadline{color:var(--forest);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.trendStories::after{content:"";height:1px;flex:none;background:var(--line);order:1}
-.trendSource.ai{order:2}
-.size-S .trendStories{gap:1px}
-.size-S .trendSource{gap:1px;padding:1px 0}
-.size-S .trendSource .trendHeadline{-webkit-line-clamp:1}
-@container desk (max-height:740px){
-  .c3 .trendStories{gap:2px}
-  .c3 .trendSource{gap:3px;padding-block:1px}
+.trendHeadline.is-current{opacity:1}
+.trendHeadline.is-entering{animation:trendArrive .78s cubic-bezier(.22,.68,.22,1)}
+.trendHeadline.is-leaving{animation:trendDepart .47s ease-out}
+@keyframes trendArrive{from{opacity:0;transform:translateY(var(--from))}}
+@keyframes trendDepart{from{opacity:1}to{opacity:0;transform:translateY(calc(-1 * var(--from)))}}
+.trendSource:is(:hover,:focus-visible) .trendHeadline{color:var(--forest);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.trendSignal{
+  position:relative;flex:1;min-height:0;max-height:4.1em;pointer-events:none;color:var(--grey);
+  mask-image:linear-gradient(to right,transparent,#000 16% 84%,transparent)
+}
+.trendSignal svg{position:absolute;inset:0;width:100%;height:100%}
+.trendJade{color:var(--jade);--period:7s;--delay:-1.5s}
+.trendAmber{color:var(--amber);--period:9s;--delay:-4s;--direction:reverse}
+.trendSignal g{
+  transform-origin:center;animation:trendTide var(--period) ease-in-out var(--delay) infinite alternate;
+  animation-play-state:var(--trend-run,running)
+}
+@keyframes trendTide{from{transform:scaleY(.73)}to{transform:scaleY(1.03)}}
+.trendNodes{stroke-width:3.3;vector-effect:non-scaling-stroke}
+.trendPulse,.trendGlow,.trendTail{
+  animation:trendTravel var(--period) linear var(--delay) infinite var(--direction,normal);
+  animation-play-state:var(--trend-run,running);stroke-width:5;stroke-dasharray:.01 99.99;
+  vector-effect:non-scaling-stroke
+}
+.trendGlow{stroke-width:12;opacity:.23}
+.trendTail{stroke-dasharray:6 94;stroke-width:1.9;opacity:.7}
+.trendJade .trendTail{stroke-dasharray:0 94 6 0;stroke-linecap:butt}
+@keyframes trendTravel{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}
+.trends-hidden,.trends-paused,.desk:has(#modal[open]),.c3 .paper:is(:hover,:focus-within){--trend-run:paused}
+.trends-paused .trendPause .ico:first-child,.desk:not(.trends-paused) .trendPause .ico:last-child{display:none}
+.recentTools .trendPause .ico{width:14px;height:14px}
+@media(prefers-reduced-motion: reduce){
+  .trendPause,.trendTail,.trendPulse,.trendGlow{display:none}
+}
+@container stories (max-height:10.2em){
+  .c3 .trendSource{gap:.12em}
+  .trendSource .trendHeadline{line-height:1.36}
+}
+@container stories (max-height:9.3em){
+  .trendSource .trendHeadline{-webkit-line-clamp:1}
+}
+@container stories (max-height:6.8em){
+  .c3 .trendSource{gap:0;font-size:.92em}
 }
 .trendHead,.trendSection h3,.trendAuto{display:flex;align-items:center;gap:9px}
 .trendHead{flex-wrap:wrap;margin-bottom:17px;font-size:.9rem}
@@ -72807,6 +72903,7 @@ var require_helm_desk2 = __commonJS({
     var { icon, btn, mini, span, small, escape, timeline, paper } = require_helm_desk_ui();
     var { DeskDialogs } = require_helm_desk_dialogs();
     var { showReports } = require_helm_trend_ui();
+    var { advanceTrends } = require_helm_trend_flow();
     var { activityMap, activityDetail, BATCH_SIZE } = require_helm_desk_activity();
     var { calendarPreview } = require_helm_calendar_card();
     var { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require_helm_module_counts();
@@ -72939,7 +73036,18 @@ var require_helm_desk2 = __commonJS({
           }
         });
         this.resize.observe(host);
+        this.syncTrendVisibility = () => {
+          this.trendsHidden = this.trendOffscreen || host.ownerDocument.hidden;
+          this.root.classList.toggle("trends-hidden", !!this.trendsHidden);
+        };
+        host.ownerDocument.addEventListener?.("visibilitychange", this.syncTrendVisibility);
+        this.syncTrendVisibility();
         if (this.win.IntersectionObserver) {
+          this.trendVisibility = new this.win.IntersectionObserver(([entry]) => {
+            if (this.disposed || entry.target !== this.cards.get(3)) return;
+            this.trendOffscreen = !entry.isIntersecting;
+            this.syncTrendVisibility();
+          });
           this.visibility = new this.win.IntersectionObserver(([entry]) => {
             if (this.disposed) return;
             this.offscreen = !entry.isIntersecting;
@@ -72959,6 +73067,7 @@ var require_helm_desk2 = __commonJS({
         this.motion?.addEventListener?.("change", this.onMotion);
         this.clock = this.win.setInterval(() => {
           this.renderTimer();
+          this.tickTrends();
           if (this.inkRange === "today" && this.inkPeriod !== Math.floor((/* @__PURE__ */ new Date()).getHours() / 4)) {
             this.paintActivity();
             this.board();
@@ -72976,6 +73085,7 @@ var require_helm_desk2 = __commonJS({
         this.$("surface").hidden = !!page;
         this.$("pageFrame").hidden = !page;
         if (page && this.cards.size) {
+          this.trendVisibility?.disconnect();
           this.$("board").replaceChildren();
           this.cards.clear();
           this.shape = null;
@@ -73004,6 +73114,8 @@ var require_helm_desk2 = __commonJS({
         this.resize?.disconnect();
         this.landscapeResize?.disconnect();
         this.visibility?.disconnect();
+        this.trendVisibility?.disconnect();
+        this.host.ownerDocument.removeEventListener?.("visibilitychange", this.syncTrendVisibility);
         this.motion?.removeEventListener?.("change", this.onMotion);
         this.wind?.destroy();
         this.closeGallery?.();
@@ -73303,6 +73415,8 @@ var require_helm_desk2 = __commonJS({
             }).join("")}</section>`
           ).join("");
           for (const card of this.data.layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
+          this.trendVisibility?.disconnect();
+          if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
           this.wind.attach();
         }
         for (const card of this.data.layout) {
@@ -73316,8 +73430,20 @@ var require_helm_desk2 = __commonJS({
           for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
           el.deskHTML = html;
         }
+        const pause = this.cards.get(3)?.querySelector(".trendPause");
+        if (pause) {
+          pause.title = this.data.trendPaused ? "\u7EE7\u7EED\u8D8B\u52BF\u52A8\u6548" : "\u6682\u505C\u8D8B\u52BF\u52A8\u6548";
+          pause.setAttribute("aria-label", pause.title);
+          this.root.classList.toggle("trends-paused", this.data.trendPaused);
+        }
         this.paintLandscape();
         this.renderTimer();
+      }
+      tickTrends() {
+        if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open || this.motion?.matches || this.data.trendPaused || this.data.thirdCard === "books") return;
+        const card = this.cards.get(3);
+        const stories = card?.querySelector(".trendStories");
+        if (stories && !card.matches(":hover, :focus-within")) advanceTrends(stories);
       }
       renderTimer() {
         if (this.page) return;
@@ -73527,6 +73653,7 @@ var require_helm_desk2 = __commonJS({
       click(e) {
         if (!e.target.closest(".capture")) this.$("modeMenu").hidden = true;
         const el = e.target.closest("[data-action]");
+        if (el?.dataset.action === "trendPause" && e.detail) el.blur();
         if (el && !el.disabled) void this.action(el.dataset.action, el.dataset.id || "", el);
       }
       async action(name, id = "", el) {

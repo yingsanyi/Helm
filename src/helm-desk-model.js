@@ -117,6 +117,7 @@ function deskData(raw, reduced = false) {
     gust: !!v.gust,
     layout: normalizeLayout(v.layout),
     thirdCard: v.thirdCard === "books" ? "books" : "trends",
+    trendPaused: v.trendPaused === true,
     sixthCard: Object.hasOwn(SIXTH_CARDS, v.sixthCard) ? v.sixthCard : "modules",
     recent: list("recent")
       .filter((r) => Number.isFinite(r.at))

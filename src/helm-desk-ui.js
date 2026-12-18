@@ -2,6 +2,7 @@ const { Art } = require("./helm-desk-art.js");
 const { activityCard } = require("./helm-activity-card.js");
 const { calendarCard } = require("./helm-calendar-card.js");
 const { moduleCard } = require("./helm-module-counts.js");
+const { signal, trendHeadlines, trendLabel } = require("./helm-trend-flow.js");
 const { localDay, daysFrom, PHASES, readingWeek, SIXTH_CARDS } = require("./helm-desk-model.js");
 const { makeTaskRef } = require("./helm-tasks.js");
 const { icon } = Art;
@@ -202,8 +203,8 @@ function trendCard(d) {
   const service = d.plugin.trends;
   const state = service?.state;
   const configured = !!state?.folder;
-  const sources = [["github", "GitHub 项目", "GitHub Trending", "repository"], ["ai", "AI 论文", "AI Trending", "spark"]];
-  const rows = sources.map(([key, name, origin, symbol]) => {
+  const sources = [["github", "GitHub 项目", "repository"], ["ai", "AI 论文", "spark"]];
+  const rows = sources.map(([key, name, symbol]) => {
     const snapshot = state?.[key];
     const top = snapshot?.preview?.[0];
     const stat = top ? snapshot.count + (key === "github" ? " 项" : " 篇") : "";
@@ -212,14 +213,20 @@ function trendCard(d) {
       key === "github" ? "探索热门开源项目" : "追踪热门 AI 论文");
     const note = service?.errors?.[key] ? "未更新" : snapshot?.day && snapshot.day !== d.day ?
       snapshot.day.slice(5).replace("-", "/") : stat;
+    const headlines = configured ? trendHeadlines(snapshot, title) : [title];
+    const slides = headlines.map((text, i) =>
+      '<span class="trendHeadline' + (i ? "" : " is-current") + '">' + escape(text) + "</span>"
+    ).join("");
     return btn(!configured ? "trendSetup" : top ? "trendOpen" : "trendHub",
       '<span class="trendOrigin">' + icon(symbol) + escape(name) + small(note) + "</span>" +
-      '<span class="trendHeadline">' + escape(title) + "</span>", key, "trendSource " + key,
-      (top ? "打开完整日报 · " : "") + origin + " · " + title);
+      '<span class="trendWindow" aria-hidden="true">' + slides + "</span>", key, "trendSource " + key,
+      trendLabel(key, title, !!top));
   });
   return [
-    '<div class="recentTools">' + square("trendSwap", "", "swap", "切换到在读文献架") + "</div>",
-    '<div class="trendStories">' + rows.join("") + "</div>",
+    '<div class="recentTools">' +
+      btn("trendPause", icon("pause") + icon("play"), "", "square trendPause", "暂停趋势动效") +
+      square("trendSwap", "", "swap", "切换到在读文献架") + "</div>",
+    '<div class="trendStories">' + rows.join(signal) + "</div>",
     btn("trendSetup", icon("settings") + "归档设置") +
       mini("trendHub", service?.busy ? "更新中…" : "查看要点 ↗", "", "textGreen")
   ];

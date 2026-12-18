@@ -20,6 +20,7 @@ const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
 const { showReports } = require("./helm-trend-ui.js");
+const { advanceTrends } = require("./helm-trend-flow.js");
 const { activityMap, activityDetail, BATCH_SIZE } = require("./helm-desk-activity.js");
 const { calendarPreview } = require("./helm-calendar-card.js");
 const { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require("./helm-module-counts.js");
@@ -158,7 +159,18 @@ class SunDesk extends DeskDialogs {
       }
     });
     this.resize.observe(host);
+    this.syncTrendVisibility = () => {
+      this.trendsHidden = this.trendOffscreen || host.ownerDocument.hidden;
+      this.root.classList.toggle("trends-hidden", !!this.trendsHidden);
+    };
+    host.ownerDocument.addEventListener?.("visibilitychange", this.syncTrendVisibility);
+    this.syncTrendVisibility();
     if (this.win.IntersectionObserver) {
+      this.trendVisibility = new this.win.IntersectionObserver(([entry]) => {
+        if (this.disposed || entry.target !== this.cards.get(3)) return;
+        this.trendOffscreen = !entry.isIntersecting;
+        this.syncTrendVisibility();
+      });
       this.visibility = new this.win.IntersectionObserver(([entry]) => {
         if (this.disposed) return;
         this.offscreen = !entry.isIntersecting;
@@ -178,6 +190,7 @@ class SunDesk extends DeskDialogs {
     this.motion?.addEventListener?.("change", this.onMotion);
     this.clock = this.win.setInterval(() => {
       this.renderTimer();
+      this.tickTrends();
       if (this.inkRange === "today" && this.inkPeriod !== Math.floor(new Date().getHours() / 4)) {
         this.paintActivity();
         this.board();
@@ -195,6 +208,7 @@ class SunDesk extends DeskDialogs {
     this.$("surface").hidden = !!page;
     this.$("pageFrame").hidden = !page;
     if (page && this.cards.size) {
+      this.trendVisibility?.disconnect();
       this.$("board").replaceChildren();
       this.cards.clear();
       this.shape = null;
@@ -223,6 +237,8 @@ class SunDesk extends DeskDialogs {
     this.resize?.disconnect();
     this.landscapeResize?.disconnect();
     this.visibility?.disconnect();
+    this.trendVisibility?.disconnect();
+    this.host.ownerDocument.removeEventListener?.("visibilitychange", this.syncTrendVisibility);
     this.motion?.removeEventListener?.("change", this.onMotion);
     this.wind?.destroy();
     this.closeGallery?.();
@@ -554,6 +570,8 @@ class SunDesk extends DeskDialogs {
         )
         .join("");
       for (const card of this.data.layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
+      this.trendVisibility?.disconnect();
+      if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
       this.wind.attach();
     }
     for (const card of this.data.layout) {
@@ -567,8 +585,21 @@ class SunDesk extends DeskDialogs {
       for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
       el.deskHTML = html;
     }
+    const pause = this.cards.get(3)?.querySelector(".trendPause");
+    if (pause) {
+      pause.title = this.data.trendPaused ? "继续趋势动效" : "暂停趋势动效";
+      pause.setAttribute("aria-label", pause.title);
+      this.root.classList.toggle("trends-paused", this.data.trendPaused);
+    }
     this.paintLandscape();
     this.renderTimer();
+  }
+  tickTrends() {
+    if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open ||
+        this.motion?.matches || this.data.trendPaused || this.data.thirdCard === "books") return;
+    const card = this.cards.get(3);
+    const stories = card?.querySelector(".trendStories");
+    if (stories && !card.matches(":hover, :focus-within")) advanceTrends(stories);
   }
   renderTimer() {
     if (this.page) return;
@@ -793,6 +824,7 @@ class SunDesk extends DeskDialogs {
   click(e) {
     if (!e.target.closest(".capture")) this.$("modeMenu").hidden = true;
     const el = e.target.closest("[data-action]");
+    if (el?.dataset.action === "trendPause" && e.detail) el.blur();
     if (el && !el.disabled) void this.action(el.dataset.action, el.dataset.id || "", el);
   }
   async action(name, id = "", el) {
