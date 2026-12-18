@@ -3,6 +3,7 @@
 
 # 二进制文件不做换行转换
 *.png binary
+*.webp binary
 *.jpg binary
 *.jpeg binary
 *.gif binary

@@ -90,68 +90,6 @@
   color: var(--hj-text);
 }
 
-/* 主题色板联动（温润纸笺 · 克制微角） */
-body.theme-light[data-helm-theme="fresh"] .helm-journal-app {
-  --hj-paper: #fbfcf9;
-  --hj-rail: #f3f7f4;
-  --hj-surface: #eff5f1;
-  --hj-surface-2: #e4efe8;
-  --hj-line: rgba(34, 76, 62, 0.095);
-  --hj-line-strong: rgba(34, 76, 62, 0.22);
-  --hj-accent: #2a7f6b;
-  --hj-accent-soft: rgba(42, 127, 107, 0.1);
-  --hj-accent-mid: rgba(42, 127, 107, 0.24);
-  --hj-heading: #182a24;
-  --hj-text: #273934;
-  --hj-muted: #5a7069;
-  --hj-faint: #879b95;
-}
-body.theme-dark[data-helm-theme="fresh"] .helm-journal-app {
-  --hj-paper: #171e1c;
-  --hj-rail: #121816;
-  --hj-surface: #1e2724;
-  --hj-surface-2: #25312d;
-  --hj-line: rgba(190, 224, 212, 0.09);
-  --hj-line-strong: rgba(190, 224, 212, 0.2);
-  --hj-accent: #6ec4ad;
-  --hj-accent-soft: rgba(110, 196, 173, 0.13);
-  --hj-accent-mid: rgba(110, 196, 173, 0.28);
-  --hj-heading: #eef6f3;
-  --hj-text: #d7e4df;
-  --hj-muted: #93aaa3;
-  --hj-faint: #677d76;
-}
-body.theme-light[data-helm-theme="tech"] .helm-journal-app {
-  --hj-paper: #fcfdfe;
-  --hj-rail: #f4f6fa;
-  --hj-surface: #f1f4f9;
-  --hj-surface-2: #e6ecf5;
-  --hj-line: rgba(15, 23, 42, 0.09);
-  --hj-line-strong: rgba(15, 23, 42, 0.2);
-  --hj-accent: #2457c5;
-  --hj-accent-soft: rgba(36, 87, 197, 0.095);
-  --hj-accent-mid: rgba(36, 87, 197, 0.22);
-  --hj-heading: #101828;
-  --hj-text: #1f293b;
-  --hj-muted: #556378;
-  --hj-faint: #8492a6;
-}
-body.theme-dark[data-helm-theme="tech"] .helm-journal-app {
-  --hj-paper: #1b1e25;
-  --hj-rail: #15181e;
-  --hj-surface: #222630;
-  --hj-surface-2: #2a2f3c;
-  --hj-line: rgba(226, 232, 240, 0.085);
-  --hj-line-strong: rgba(226, 232, 240, 0.2);
-  --hj-accent: #6ea3f7;
-  --hj-accent-soft: rgba(110, 163, 247, 0.13);
-  --hj-accent-mid: rgba(110, 163, 247, 0.28);
-  --hj-heading: #eff3fa;
-  --hj-text: #d1d8e5;
-  --hj-muted: #8e98aa;
-  --hj-faint: #636e82;
-}
-
 .helm-journal-header {
   background: var(--hj-paper);
   border-bottom-color: var(--hj-line);
@@ -170,7 +108,7 @@ body.theme-dark[data-helm-theme="tech"] .helm-journal-app {
 .helm-journal-header .helm-private-header-actions button.mod-cta {
   background: var(--hj-accent) !important;
   border-color: var(--hj-accent) !important;
-  color: #ffffff !important;
+  color: var(--helm-on-accent, #fff) !important;
 }
 .helm-journal-title-row {
   display: flex;
@@ -1457,7 +1395,7 @@ body.theme-dark[data-helm-theme="tech"] .helm-journal-app {
 .helm-jcal-cell.is-selected {
   background: var(--hj-accent) !important;
   border-color: var(--hj-accent) !important;
-  color: #ffffff !important;
+  color: var(--helm-on-accent, #fff) !important;
   font-weight: 650;
 }
 
@@ -1481,7 +1419,7 @@ body.theme-dark[data-helm-theme="tech"] .helm-journal-app {
 }
 
 .helm-jcal-cell.is-selected .helm-jcal-dot {
-  background: #ffffff;
+  background: var(--helm-on-accent, #fff);
 }
 
 /* 成长统计条与那年今日 */
@@ -1532,7 +1470,7 @@ body.theme-dark[data-helm-theme="tech"] .helm-journal-app {
   padding: 1px 6px;
   border-radius: 3px;
   background: var(--hj-accent);
-  color: #ffffff;
+  color: var(--helm-on-accent, #fff);
   font-size: 10px;
   font-weight: 600;
   font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";

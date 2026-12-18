@@ -7,7 +7,7 @@ const {
   imageType,
   parsePhotoIndex
 } = require("../src/helm-photo-library.js");
-const { layoutPrints } = require("../src/helm-photo-wall.js");
+const { template, samples: originals } = require("../src/helm-photo-art.js");
 
 function fixture() {
   const files = new Map();
@@ -38,6 +38,147 @@ function fixture() {
 const measure = async () => 1.2;
 const png = [137, 80, 78, 71, 13, 10, 26, 10];
 const photo = (name, bytes = png) => ({ name, arrayBuffer: async () => new Uint8Array(bytes).buffer });
+
+const samples = Array.from({ length: 24 }, (_, frame) => ({
+  path: "sample-" + String(frame + 1).padStart(2, "0") + ".webp",
+  frame, name: "风景 " + frame, tags: "自然 景物", favorite: false, ratio: 1.25
+}));
+
+function previewFixture() {
+  const f = fixture();
+  f.plugin.hostData = { existing: true };
+  f.plugin.readHostData = async () => f.plugin.hostData;
+  f.plugin.writeHostData = async () => { f.savedData = JSON.stringify(f.plugin.hostData); };
+  f.album = () => createPhotoLibrary(f.plugin, samples);
+  return f;
+}
+
+test("sample edits are serialized and persisted as metadata without touching Vault files", async () => {
+  const f = previewFixture();
+  f.plugin.app.vault = new Proxy({}, { get() { assert.fail("sample preview must not access Vault"); } });
+  const lib = f.album();
+  await lib.load();
+  assert.deepEqual(lib.photos, samples);
+  assert.equal(f.savedData, undefined);
+  const [a, b] = lib.photos;
+  assert.equal(lib.resource(a.path), "");
+  const [, , undo] = await Promise.all([
+    lib.edit("rename", a.path, "春日"), lib.edit("favorite", a.path), lib.edit("swap", a.path, b.path)
+  ]);
+  assert.deepEqual(lib.photos[1], { ...a, name: "春日", favorite: true });
+  assert.equal(lib.photos[0].frame, 1);
+  await undo();
+  const undoRemove = await lib.edit("remove", a.path);
+  assert.equal(lib.photos.length, 23);
+  await undoRemove();
+  assert.equal(lib.photos[0].frame, 0);
+  assert.equal(samples[0].favorite, false);
+  assert.doesNotMatch(f.savedData, /webp|ratio|tags|url|path/);
+  assert.equal(JSON.parse(f.savedData).existing, true);
+  const second = f.album();
+  await second.load();
+  assert.deepEqual(second.photos, lib.photos);
+  const restore = await lib.hideSamples();
+  await second.load();
+  assert.deepEqual(second.photos, []);
+  await restore();
+  assert.equal(lib.photos.length, 24);
+});
+
+test("stale preview panes and failed metadata writes do not roll back newer sample changes", async () => {
+  const f = previewFixture();
+  const a = f.album(), b = f.album();
+  await Promise.all([a.load(), b.load()]);
+  const first = samples[0].path;
+  await a.edit("favorite", first);
+  await assert.rejects(b.edit("rename", first, "旧窗口"), /别处更新/);
+  await assert.rejects(b.importFiles([photo("a.png")], measure), /别处更新/);
+  f.plugin.writeHostData = async () => { throw new Error("synthetic persistence failure"); };
+  await assert.rejects(a.hideSamples(), /未能核验/);
+  assert.equal(a.photos.length, 24);
+  await b.load();
+  assert.equal(b.photos[0].favorite, true);
+  assert.equal(f.files.size, 0);
+});
+
+test("first personal import removes preview photos, later loads never merge preview state into a real album", async () => {
+  const f = previewFixture();
+  const lib = f.album();
+  await lib.load();
+  await lib.edit("favorite", samples[0].path);
+  await assert.rejects(lib.importFiles([photo("bad.png", [1])], measure), /格式/);
+  assert.equal(lib.photos.length, 24);
+  assert.equal(f.files.size, 0);
+  await lib.importFiles([photo("花.png")], measure);
+  assert.equal(lib.photos.length, 1);
+  assert.equal(lib.photos[0].name, "花");
+  assert.deepEqual(parsePhotoIndex(f.index().text), lib.photos);
+  assert.equal(await lib.hideSamples(), null);
+  f.plugin.readHostData = () => assert.fail("a configured album must not read preview metadata");
+  const reopened = f.album();
+  await reopened.load();
+  assert.deepEqual(reopened.photos, lib.photos);
+  await reopened.edit("remove", reopened.photos[0].path);
+  await reopened.load();
+  assert.equal(reopened.photos.length, 0);
+});
+
+test("replacing a sample preserves the slot and favorites while hide/undo affects only atlas frames", async () => {
+  const f = previewFixture();
+  const lib = f.album();
+  await lib.load();
+  const replaced = samples[4].path;
+  await lib.edit("favorite", replaced);
+  await lib.edit("rename", samples[0].path, "夏天");
+  await lib.importFiles([photo("海边.png")], measure, { replace: replaced });
+  const real = lib.photos[4];
+  assert.equal(real.frame, undefined);
+  assert.equal(real.favorite, true);
+  assert.equal(lib.photos[0].name, "夏天");
+  assert.equal(lib.photos.length, 24);
+  assert.equal(f.files.size, 3);
+  const reopened = f.album();
+  await reopened.load();
+  assert.deepEqual(reopened.photos, lib.photos);
+  const original = f.vault.getAbstractFileByPath;
+  f.vault.getAbstractFileByPath = () => assert.fail("samples must never resolve to disk");
+  assert.equal(reopened.resource(samples[0].path), "");
+  f.vault.getAbstractFileByPath = original;
+  const undo = await reopened.hideSamples();
+  assert.deepEqual(reopened.photos, [real]);
+  assert.deepEqual(parsePhotoIndex(f.index().text), [real]);
+  await undo();
+  assert.deepEqual(reopened.photos, lib.photos);
+  assert.equal(f.files.size, 3);
+});
+
+test("a mixed index validates every atlas reference and refuses injected sample paths and duplicate frames", async () => {
+  const f = previewFixture();
+  const lib = f.album();
+  await lib.load();
+  f.plugin.hostData.sunAlbumSamples = { version: 1, photos: [
+    { frame: 0, name: "风景", favorite: false, path: "../private.png", url: "file:///outside", tags: "spoofed" }
+  ] };
+  await lib.load();
+  assert.deepEqual(lib.photos, [{ ...samples[0], name: "风景" }]);
+  const entry = f.plugin.hostData.sunAlbumSamples.photos[0];
+  f.plugin.hostData.sunAlbumSamples.photos.push(entry);
+  await assert.rejects(lib.load(), /索引/);
+  f.plugin.hostData.sunAlbumSamples.photos = [{ ...entry, frame: 24 }];
+  await assert.rejects(lib.load(), /索引/);
+  delete f.plugin.hostData.sunAlbumSamples;
+  await lib.load();
+  await lib.importFiles([photo("a.png")], measure, { keepSamples: true });
+  assert.equal(lib.photos.length, 25);
+  const valid = JSON.parse(f.index().text);
+  const sample = valid.photos[1];
+  for (const change of [{ frame: 24 }, { frame: "0" }, { frame: null }, { frame: 1 }, { path: "real.png" }]) {
+    f.index().text = JSON.stringify({ ...valid, photos: [{ ...sample, ...change }] });
+    await assert.rejects(lib.load(), /索引/);
+  }
+  assert.throws(() => createPhotoLibrary(f.plugin, [{ ...sample, path: "../outside.webp" }]), /索引/);
+  assert.throws(() => parsePhotoIndex(JSON.stringify({ ...valid, version: 1 })), /索引/);
+});
 
 test("opening a blank photo wall and rejecting unsupported input never write to the Vault", async () => {
   const f = fixture();
@@ -282,25 +423,12 @@ test("index rejects foreign paths, duplicate entries, malformed data and private
   assert.equal(f.files.get(PHOTO_FOLDER + "/" + PHOTO_INDEX).text, saved);
 });
 
-test("peg positions follow the same rope arc on phone, split view and desktop without overlap", () => {
-  const photos = Array.from({ length: 25 }, (_, index) => ({ ratio: [1.8, .7, 1.3][index % 3] }));
-  for (const [width, cols] of [[360, 2], [510, 3], [720, 4], [1000, 6], [1440, 6]]) {
-    for (const fullscreen of [false, true]) {
-      const layout = layoutPrints(width, 860, photos, fullscreen);
-      assert.equal(layout.cols, cols);
-      assert.equal(layout.strands.length, Math.ceil(photos.length / cols));
-      for (const [i, row] of layout.strands.entries()) {
-        for (const [j, print] of row.prints.entries()) {
-          const t = (print.x - row.left) / row.span;
-          assert.ok(Math.abs(print.y - 4 * row.sag * t * (1 - t)) < 1e-6);
-          assert.ok(print.x - print.w / 2 > 0 && print.x + print.w / 2 < width);
-          assert.ok(row.y + print.y + print.h < layout.height);
-          const below = layout.strands[i + 1];
-          if (below?.prints[j]) {
-            assert.ok(row.y + print.y + print.h < below.y + below.prints[j].y - below.prints[j].h * .15);
-          }
-        }
-      }
-    }
-  }
+
+test("original album keeps all 24 prints, the window controls and tags", () => {
+  assert.equal(originals.length, 24);
+  assert.equal(originals[0].name, "浪花拍岸");
+  assert.equal(originals.at(-1).name, "港湾灯火");
+  assert.equal(new Set(originals.map(p => p.frame)).size, 24);
+  for (const key of ["wall", "prints", "ropes", "wind", "viewer", "focus", "helmBack", "query"]) assert.ok(template.includes('id="' + key + '"'));
+  assert.doesNotMatch(template, /<script|<iframe|https?:\/\/(?!www\.w3\.org)/);
 });

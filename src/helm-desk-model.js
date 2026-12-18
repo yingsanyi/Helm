@@ -1,7 +1,8 @@
 const { isAiExcludedSource } = require("./privacy-boundary.js");
 const { createId } = require("./id-utils.js");
 
-const THEMES = ["暖棉白", "画廊白", "复古斑驳", "清晰绿"];
+const { HELM_THEMES, getHelmTheme } = require("./helm-themes.js");
+const THEMES = HELM_THEMES.map((theme) => theme.name);
 const ROPES = ["棉绳", "织带", "滚珠链", "皮绳"];
 const PHASES = ["构思", "实验", "撰写", "审稿", "完成"];
 const SESSION = 25 * 60 * 1000;
@@ -108,7 +109,7 @@ function deskData(raw, reduced = false) {
     Array.isArray(v[k]) ? v[k].filter((o) => o && typeof o === "object" && !Array.isArray(o)) : [];
   return {
     version: 1,
-    theme: THEMES.includes(v.theme) ? v.theme : THEMES[0],
+    theme: getHelmTheme(v.theme).name,
     rope: ROPES.includes(v.rope) ? v.rope : ROPES[0],
     sun: v.sun !== false,
     wind: !reduced && v.wind !== false,
@@ -206,7 +207,9 @@ function viewData(plugin, state) {
 class DeskStore {
   constructor(plugin, reduced = false) {
     this.plugin = plugin;
-    this.state = deskData(plugin.hostData?.sunDesk, reduced);
+    const saved = plugin.hostData;
+    this.state = deskData(saved?.sunDesk, reduced);
+    if (!saved?.sunDesk?.theme) this.state.theme = getHelmTheme(saved?.theme).name;
     this.listeners = new Set();
     this.day = localDay();
     this.tail = Promise.resolve();
@@ -229,11 +232,19 @@ class DeskStore {
           deskMessage: "检测到其他版本的工作台配置，旧数据已保留。"
         });
       }
+      // Keep both settings in the same write. A split pane never sees an
+      // uncommitted palette, even when a later preference write is queued.
+      const previousTheme = data.theme;
+      const theme = getHelmTheme(next.theme);
+      next.theme = theme.name;
       data.sunDesk = next;
+      data.theme = theme.id;
       try {
         await this.plugin.writeHostData();
       } catch (error) {
         data.sunDesk = old;
+        if (previousTheme === undefined) delete data.theme;
+        else data.theme = previousTheme;
         throw error;
       }
       this.state = next;

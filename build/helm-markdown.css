@@ -12,172 +12,48 @@
       简洁行内代码与学术三线表（booktabs）。
    ===================================================================== */
 
-/* ---------------- 1. 主题令牌（定义在 body，零循环依赖） ---------------- */
+/* 1. 直接继承当前窗口的工作台配色。这里仅定义变量，原生笔记仍按美化模式生效。
+   在 body 上解析 Obsidian 兜底值，防止下方对原生变量的映射产生循环依赖。 */
+body[data-helm-theme],
 body[data-helm-md-style] {
-  --hmd-paper: var(--background-primary);
-  --hmd-rail: color-mix(in srgb, var(--text-normal) 3%, var(--background-primary));
-  --hmd-toolbar-bg: color-mix(in srgb, var(--text-normal) 1.8%, var(--background-primary));
-  --hmd-surface: color-mix(in srgb, var(--text-normal) 4%, var(--background-primary));
-  --hmd-surface-2: color-mix(in srgb, var(--text-normal) 7%, var(--background-primary));
-  --hmd-hover: color-mix(in srgb, var(--text-normal) 7%, transparent);
-  --hmd-text: var(--text-normal);
-  --hmd-heading: var(--text-normal);
-  --hmd-h2: var(--text-normal);
-  --hmd-h3: var(--text-normal);
-  --hmd-muted: var(--text-muted);
-  --hmd-faint: var(--text-faint);
-  --hmd-hairline: color-mix(in srgb, var(--text-normal) 9%, transparent);
-  --hmd-rule: color-mix(in srgb, var(--text-normal) 22%, transparent);
-  --hmd-rule-strong: color-mix(in srgb, var(--text-normal) 56%, transparent);
-  --hmd-accent: var(--interactive-accent);
-  --hmd-accent-hover: var(--interactive-accent-hover);
-  --hmd-accent-soft: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
-  --hmd-toc-active-bg: color-mix(in srgb, var(--text-normal) 8%, transparent);
-  --hmd-toc-active-ink: var(--text-normal);
-  --hmd-code-bg: color-mix(in srgb, var(--text-normal) 6%, var(--background-primary));
-  --hmd-code-ink: var(--text-normal);
-  --hmd-highlight: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
-  --hmd-quote-bg: color-mix(in srgb, var(--text-normal) 3.8%, var(--background-primary));
-  --hmd-quote-edge: color-mix(in srgb, var(--text-normal) 20%, transparent);
-  --hmd-marker: color-mix(in srgb, var(--text-muted) 82%, transparent);
-  --hmd-indent-guide: color-mix(in srgb, var(--text-normal) 6%, transparent);
-  --hmd-indent-guide-active: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
-  --hmd-radius: 3px;
-  --hmd-radius-sm: 2px;
+  --hmd-paper: var(--helm-paper, var(--background-primary));
+  --hmd-rail: var(--helm-bg, var(--background-secondary));
+  --hmd-toolbar-bg: var(--helm-surface, var(--background-primary));
+  --hmd-text: var(--helm-ink, var(--text-normal));
+  /* 深层目录、保存状态和行内标签字号较小，保留工作台的完整文字对比度。 */
+  --hmd-faint: var(--helm-muted, var(--text-muted));
+  --hmd-muted: color-mix(in srgb, var(--hmd-faint) 85%, var(--hmd-text));
+  --hmd-accent: var(--helm-accent, var(--interactive-accent));
+  --hmd-accent-hover: color-mix(in srgb, var(--hmd-accent) 72%, var(--hmd-text));
+  --hmd-accent-soft: var(--helm-accent-soft, color-mix(in srgb, var(--hmd-accent) 12%, transparent));
+  --hmd-surface: color-mix(in srgb, var(--hmd-accent) 5%, var(--hmd-paper));
+  --hmd-surface-2: color-mix(in srgb, var(--hmd-accent) 10%, var(--hmd-paper));
+  --hmd-hover: color-mix(in srgb, var(--hmd-accent) 8%, transparent);
+  --hmd-heading: var(--hmd-text);
+  --hmd-h2: color-mix(in srgb, var(--hmd-text) 70%, var(--hmd-accent));
+  --hmd-h3: var(--hmd-accent);
+  --hmd-hairline: var(--helm-line, color-mix(in srgb, var(--hmd-text) 12%, transparent));
+  --hmd-rule: color-mix(in srgb, var(--hmd-text) 24%, transparent);
+  --hmd-rule-strong: color-mix(in srgb, var(--hmd-text) 56%, transparent);
+  --hmd-toc-active-bg: var(--helm-wash, var(--hmd-accent-soft));
+  --hmd-toc-active-ink: var(--hmd-accent-hover);
+  --hmd-code-bg: var(--hmd-surface-2);
+  --hmd-code-ink: var(--hmd-accent-hover);
+  --hmd-highlight: color-mix(in srgb, var(--helm-gold, var(--hmd-accent)) 20%, transparent);
+  --hmd-quote-bg: var(--hmd-surface);
+  --hmd-quote-edge: color-mix(in srgb, var(--hmd-accent) 36%, transparent);
+  --hmd-marker: color-mix(in srgb, var(--hmd-accent) 68%, var(--hmd-muted));
+  --hmd-indent-guide: color-mix(in srgb, var(--hmd-text) 8%, transparent);
+  --hmd-indent-guide-active: var(--hmd-quote-edge);
+  --hmd-radius: 5px;
+  --hmd-radius-sm: 3px;
   --hmd-toc-w: 248px;
-}
-
-/* 小清新 (fresh) · 简约学术 · 浅色 */
-body.theme-light[data-helm-theme="fresh"][data-helm-md-style] {
-  --hmd-paper: #fafcfb;
-  --hmd-rail: #f2f7f4;
-  --hmd-toolbar-bg: #f5f9f7;
-  --hmd-surface: #eff6f2;
-  --hmd-surface-2: #e4efe9;
-  --hmd-hover: rgba(30, 84, 68, 0.075);
-  --hmd-text: #24332f;
-  --hmd-heading: #152420;
-  --hmd-h2: #193830;
-  --hmd-h3: #24574a;
-  --hmd-muted: #566a64;
-  --hmd-faint: #849791;
-  --hmd-hairline: rgba(28, 68, 56, 0.095);
-  --hmd-rule: rgba(28, 68, 56, 0.22);
-  --hmd-rule-strong: rgba(22, 52, 43, 0.62);
-  --hmd-accent: #277a66;
-  --hmd-accent-hover: #1d6150;
-  --hmd-accent-soft: rgba(39, 122, 102, 0.11);
-  --hmd-toc-active-bg: rgba(39, 122, 102, 0.12);
-  --hmd-toc-active-ink: #175c4b;
-  --hmd-code-bg: rgba(39, 122, 102, 0.08);
-  --hmd-code-ink: #1e5e4e;
-  --hmd-highlight: rgba(114, 198, 173, 0.26);
-  --hmd-quote-bg: #eff6f2;
-  --hmd-quote-edge: rgba(39, 122, 102, 0.26);
-  --hmd-marker: #4d8a7a;
-  --hmd-indent-guide: rgba(28, 68, 56, 0.06);
-  --hmd-indent-guide-active: rgba(39, 122, 102, 0.24);
-}
-
-/* 小清新 (fresh) · 简约学术 · 深色 */
-body.theme-dark[data-helm-theme="fresh"][data-helm-md-style] {
-  --hmd-paper: #1a211f;
-  --hmd-rail: #141a18;
-  --hmd-toolbar-bg: #161d1b;
-  --hmd-surface: #212b28;
-  --hmd-surface-2: #283531;
-  --hmd-hover: rgba(190, 232, 218, 0.08);
-  --hmd-text: #d6e2de;
-  --hmd-heading: #edf5f2;
-  --hmd-h2: #e4f2ed;
-  --hmd-h3: #9ed4c3;
-  --hmd-muted: #93a9a2;
-  --hmd-faint: #677d76;
-  --hmd-hairline: rgba(190, 224, 213, 0.095);
-  --hmd-rule: rgba(190, 224, 213, 0.2);
-  --hmd-rule-strong: rgba(212, 236, 228, 0.5);
-  --hmd-accent: #6ec4ad;
-  --hmd-accent-hover: #86d4bf;
-  --hmd-accent-soft: rgba(110, 196, 173, 0.14);
-  --hmd-toc-active-bg: rgba(110, 196, 173, 0.14);
-  --hmd-toc-active-ink: #eaf7f3;
-  --hmd-code-bg: rgba(110, 196, 173, 0.11);
-  --hmd-code-ink: #9adbc8;
-  --hmd-highlight: rgba(110, 196, 173, 0.22);
-  --hmd-quote-bg: #222c29;
-  --hmd-quote-edge: rgba(160, 210, 195, 0.25);
-  --hmd-marker: #73b09f;
-  --hmd-indent-guide: rgba(190, 224, 213, 0.06);
-  --hmd-indent-guide-active: rgba(110, 196, 173, 0.24);
-}
-
-/* 高级简约科技风 (tech) · 简约学术 · 浅色 */
-body.theme-light[data-helm-theme="tech"][data-helm-md-style] {
-  --hmd-paper: #fcfdfe;
-  --hmd-rail: #f3f5f8;
-  --hmd-toolbar-bg: #f7f9fb;
-  --hmd-surface: #f1f4f9;
-  --hmd-surface-2: #e6ebf2;
-  --hmd-hover: rgba(15, 23, 42, 0.065);
-  --hmd-text: #1e2636;
-  --hmd-heading: #101726;
-  --hmd-h2: #16243d;
-  --hmd-h3: #2c436b;
-  --hmd-muted: #556378;
-  --hmd-faint: #8693a6;
-  --hmd-hairline: rgba(15, 23, 42, 0.09);
-  --hmd-rule: rgba(15, 23, 42, 0.2);
-  --hmd-rule-strong: rgba(15, 23, 42, 0.6);
-  --hmd-accent: #2457c5;
-  --hmd-accent-hover: #1b46a3;
-  --hmd-accent-soft: rgba(36, 87, 197, 0.1);
-  --hmd-toc-active-bg: rgba(36, 87, 197, 0.1);
-  --hmd-toc-active-ink: #1a44a0;
-  --hmd-code-bg: rgba(36, 87, 197, 0.075);
-  --hmd-code-ink: #1e429f;
-  --hmd-highlight: rgba(36, 87, 197, 0.14);
-  --hmd-quote-bg: #f2f5f9;
-  --hmd-quote-edge: rgba(36, 87, 197, 0.22);
-  --hmd-marker: #5f7699;
-  --hmd-indent-guide: rgba(15, 23, 42, 0.055);
-  --hmd-indent-guide-active: rgba(36, 87, 197, 0.22);
-}
-
-/* 高级简约科技风 (tech) · 简约学术 · 深色（参考图深灰石板风） */
-body.theme-dark[data-helm-theme="tech"][data-helm-md-style] {
-  --hmd-paper: #1e2128;
-  --hmd-rail: #181a20;
-  --hmd-toolbar-bg: #1a1d24;
-  --hmd-surface: #252932;
-  --hmd-surface-2: #2d323e;
-  --hmd-hover: rgba(226, 232, 240, 0.075);
-  --hmd-text: #cfd6e3;
-  --hmd-heading: #eef2f8;
-  --hmd-h2: #e5ebf5;
-  --hmd-h3: #c3d2ea;
-  --hmd-muted: #8c96a8;
-  --hmd-faint: #636d80;
-  --hmd-hairline: rgba(226, 232, 240, 0.085);
-  --hmd-rule: rgba(226, 232, 240, 0.2);
-  --hmd-rule-strong: rgba(226, 232, 240, 0.48);
-  --hmd-accent: #6ea3f7;
-  --hmd-accent-hover: #89b5fa;
-  --hmd-accent-soft: rgba(110, 163, 247, 0.14);
-  --hmd-toc-active-bg: rgba(226, 232, 240, 0.09);
-  --hmd-toc-active-ink: #f1f5fb;
-  --hmd-code-bg: rgba(226, 232, 240, 0.075);
-  --hmd-code-ink: #e2a76f;
-  --hmd-highlight: rgba(110, 163, 247, 0.2);
-  --hmd-quote-bg: #252932;
-  --hmd-quote-edge: rgba(154, 168, 192, 0.28);
-  --hmd-marker: #6b7d9c;
-  --hmd-indent-guide: rgba(226, 232, 240, 0.055);
-  --hmd-indent-guide-active: rgba(110, 163, 247, 0.24);
 }
 
 /* =====================================================================
    2. 映射到 Obsidian 原生 Markdown 变量（阅读视图 & 实时预览同步生效）
    ===================================================================== */
+body[data-helm-theme] :is(.helm-emb-app, .helm-journal-app, .helm-markdown-preview),
 body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"],
 body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"],
 body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-reading-view {
@@ -189,36 +65,22 @@ body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"]
   --background-modifier-hover: var(--hmd-hover);
   --interactive-accent: var(--hmd-accent);
   --interactive-accent-hover: var(--hmd-accent-hover);
+  --text-on-accent: var(--helm-on-accent, white);
   --text-accent: var(--hmd-accent);
+  --text-accent-hover: var(--hmd-accent-hover);
+  --text-selection: color-mix(in srgb, var(--hmd-accent) 22%, transparent);
+  --caret-color: var(--hmd-accent);
   --text-normal: var(--hmd-text);
   --text-muted: var(--hmd-muted);
   --text-faint: var(--hmd-faint);
   --inline-title-color: var(--hmd-heading);
-  --inline-title-size: 1.85em;
-  --inline-title-weight: 700;
-  --inline-title-line-height: 1.32;
-  --inline-title-margin-bottom: 0.72em;
   --h1-color: var(--hmd-heading);
-  --h1-size: 1.72em;
-  --h1-weight: 700;
-  --h1-line-height: 1.34;
   --h2-color: var(--hmd-h2);
-  --h2-size: 1.38em;
-  --h2-weight: 700;
-  --h2-line-height: 1.38;
   --h3-color: var(--hmd-h3);
-  --h3-size: 1.15em;
-  --h3-weight: 640;
-  --h3-line-height: 1.42;
   --h4-color: var(--hmd-heading);
-  --h4-size: 1.03em;
-  --h4-weight: 600;
   --h5-color: var(--hmd-muted);
-  --h5-size: 0.96em;
   --h6-color: var(--hmd-muted);
-  --h6-size: 0.9em;
   --bold-color: var(--hmd-heading);
-  --bold-weight: 650;
   --italic-color: var(--hmd-muted);
   --text-highlight-bg: var(--hmd-highlight);
   --text-highlight-bg-active: var(--hmd-highlight);
@@ -226,23 +88,67 @@ body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"]
   --link-color-hover: var(--hmd-accent-hover);
   --link-external-color: var(--hmd-accent);
   --link-external-color-hover: var(--hmd-accent-hover);
-  --link-decoration: none;
-  --link-decoration-hover: underline;
-  --link-external-decoration: none;
-  --link-external-decoration-hover: underline;
   --tag-background: var(--hmd-surface);
   --tag-background-hover: var(--hmd-accent-soft);
   --tag-color: var(--hmd-muted);
   --tag-color-hover: var(--hmd-accent);
+  --tag-border-color: var(--hmd-hairline);
+  --blockquote-background-color: var(--hmd-quote-bg);
+  --blockquote-color: var(--hmd-muted);
+  --table-row-background-hover: var(--hmd-surface);
+  --table-border-color: var(--hmd-hairline);
+  --table-header-border-color: var(--hmd-rule);
+  --code-background: var(--hmd-code-bg);
+  --code-normal: var(--hmd-code-ink);
+  --list-marker-color: var(--hmd-marker);
+  --list-marker-color-hover: var(--hmd-accent);
+  --indentation-guide-color: var(--hmd-indent-guide);
+  --indentation-guide-color-active: var(--hmd-indent-guide-active);
+  --checkbox-color: var(--hmd-accent);
+  --checkbox-color-hover: var(--hmd-accent-hover);
+  --checkbox-border-color: var(--hmd-rule);
+  --checkbox-border-color-hover: var(--hmd-accent);
+  --hr-color: var(--hmd-hairline);
+  --metadata-background: var(--hmd-surface);
+  --metadata-border-color: var(--hmd-hairline);
+  --pill-background: var(--hmd-surface-2);
+  --pill-background-hover: var(--hmd-accent-soft);
+  --pill-color: var(--hmd-text);
+  --pill-color-hover: var(--hmd-accent);
+}
+
+/* 原生笔记的字阶、页边距和表格布局保留在独立的美化范围内。 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"],
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"],
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-reading-view {
+  --inline-title-size: 1.85em;
+  --inline-title-weight: 700;
+  --inline-title-line-height: 1.32;
+  --inline-title-margin-bottom: 0.72em;
+  --h1-size: 1.72em;
+  --h1-weight: 700;
+  --h1-line-height: 1.34;
+  --h2-size: 1.38em;
+  --h2-weight: 700;
+  --h2-line-height: 1.38;
+  --h3-size: 1.15em;
+  --h3-weight: 640;
+  --h3-line-height: 1.42;
+  --h4-size: 1.03em;
+  --h4-weight: 600;
+  --h5-size: 0.96em;
+  --h6-size: 0.9em;
+  --bold-weight: 650;
+  --link-decoration: none;
+  --link-decoration-hover: underline;
+  --link-external-decoration: none;
+  --link-external-decoration-hover: underline;
   --tag-radius: var(--hmd-radius-sm);
   --tag-padding-x: 0.48em;
   --tag-padding-y: 0.1em;
   --tag-border-width: 1px;
-  --tag-border-color: var(--hmd-hairline);
-  --blockquote-background-color: var(--hmd-quote-bg);
   --blockquote-border-thickness: 0px;
   --blockquote-border-color: transparent;
-  --blockquote-color: var(--hmd-muted);
   --callout-radius: var(--hmd-radius);
   --callout-border-width: 1px;
   --callout-border-opacity: 0.16;
@@ -254,37 +160,17 @@ body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"]
   --table-background: transparent;
   --table-header-background: transparent;
   --table-header-background-hover: transparent;
-  --table-row-background-hover: var(--hmd-surface);
-  --table-border-color: var(--hmd-hairline);
   --table-border-width: 0px;
   --table-column-first-border-width: 0px;
   --table-column-last-border-width: 0px;
   --table-header-border-width: 0px 0px 1px 0px;
-  --table-header-border-color: var(--hmd-rule);
   --table-row-last-border-width: 0px;
-  --code-background: var(--hmd-code-bg);
-  --code-normal: var(--hmd-code-ink);
   --code-radius: var(--hmd-radius);
-  --list-marker-color: var(--hmd-marker);
-  --list-marker-color-hover: var(--hmd-accent);
-  --indentation-guide-color: var(--hmd-indent-guide);
-  --indentation-guide-color-active: var(--hmd-indent-guide-active);
   --checkbox-radius: var(--hmd-radius-sm);
-  --checkbox-color: var(--hmd-accent);
-  --checkbox-color-hover: var(--hmd-accent-hover);
-  --checkbox-border-color: var(--hmd-rule);
-  --checkbox-border-color-hover: var(--hmd-accent);
-  --hr-color: var(--hmd-hairline);
   --hr-thickness: 1px;
-  --metadata-background: var(--hmd-surface);
-  --metadata-border-color: var(--hmd-hairline);
   --metadata-border-radius: var(--hmd-radius);
   --metadata-border-width: 1px;
   --metadata-padding: 9px 14px;
-  --pill-background: var(--hmd-surface-2);
-  --pill-background-hover: var(--hmd-accent-soft);
-  --pill-color: var(--hmd-text);
-  --pill-color-hover: var(--hmd-accent);
   --pill-border-width: 0px;
   --pill-radius: var(--hmd-radius-sm);
   --line-height-normal: 1.82;
@@ -1336,32 +1222,26 @@ body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"]
    ===================================================================== */
 
 /* 实时预览中压缩标准 --- 前后语法空行与分隔线后标题顶距，彻底消除分隔线后大空白 */
-body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active),
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) {
   padding-top: 8px !important;
   padding-bottom: 8px !important;
   line-height: 0 !important;
   font-size: 0 !important;
 }
 
-body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) hr,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) hr {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) hr {
   margin: 0 !important;
 }
 
-body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr:not(.cm-active), .helm-cm-setext-hr-line) .cm-widgetBuffer,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr:not(.cm-active), .helm-cm-setext-hr-line) .cm-widgetBuffer {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr:not(.cm-active), .helm-cm-setext-hr-line) .cm-widgetBuffer {
   height: 0 !important;
   line-height: 0 !important;
   vertical-align: middle !important;
 }
 
 body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-blank-near-hr:not(.cm-active),
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-blank-near-hr:not(.cm-active),
 body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:not(.cm-active):has(> br:only-child):has(+ .cm-line:is(.hr, .helm-cm-setext-hr-line)),
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:not(.cm-active):has(> br:only-child):has(+ .cm-line:is(.hr, .helm-cm-setext-hr-line)),
-body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child),
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) {
   height: 4px;
   min-height: 4px;
   line-height: 4px;
@@ -1371,19 +1251,16 @@ body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .
 }
 
 body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-after-hr,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-after-hr,
 body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h),
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h),
-body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h),
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h) {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h) {
   padding-top: 0.12em !important;
   margin-top: 0 !important;
 }
 
 /* 实时预览：紧贴正文写 --- 时，正文行还原为正常段落，不误变二级大标题 */
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-header,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-header-2 {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body,
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-header,
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-header-2 {
   font-size: var(--font-text-size, 1em) !important;
   font-weight: 400 !important;
   line-height: var(--line-height-normal, 1.8) !important;
@@ -1392,13 +1269,13 @@ body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .
   padding-bottom: 0 !important;
 }
 
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-strong {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-strong {
   font-weight: var(--bold-weight, 650) !important;
   color: var(--hmd-heading) !important;
 }
 
 /* 实时预览：紧贴正文写的 --- 行本身渲染为简洁分隔线（光标移入时柔和展示源码 ---） */
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-line {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-line {
   font-size: 0 !important;
   font-weight: 400 !important;
   line-height: 0 !important;
@@ -1423,9 +1300,9 @@ body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .
   background-color: var(--hmd-hairline);
 }
 
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw .cm-header,
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw .cm-formatting-header {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw,
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw .cm-header,
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw .cm-formatting-header {
   font-size: var(--font-text-size, 1em) !important;
   font-weight: 400 !important;
   line-height: 1.6 !important;
@@ -1434,26 +1311,26 @@ body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .
 }
 
 /* 实时预览：##无空格标题容错排版 */
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h2 {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h2 {
   font-size: var(--h2-size);
   font-weight: var(--h2-weight);
   line-height: var(--h2-line-height);
   color: var(--hmd-h2);
   padding-top: 0.55em;
 }
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h3 {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h3 {
   font-size: var(--h3-size);
   font-weight: var(--h3-weight);
   line-height: var(--h3-line-height);
   color: var(--hmd-h3);
   padding-top: 0.45em;
 }
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h4 {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h4 {
   font-size: var(--h4-size);
   font-weight: var(--h4-weight);
   color: var(--hmd-heading);
 }
-body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.helm-cm-loose-h5, .helm-cm-loose-h6) {
+body[data-helm-md-style="both"][data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.helm-cm-loose-h5, .helm-cm-loose-h6) {
   font-size: var(--h5-size);
   font-weight: 600;
   color: var(--hmd-muted);
@@ -1711,26 +1588,20 @@ body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown
   font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
 }
 
-/* 拾光日记在原生标签页中的温润日记纸笺排版 */
-body.theme-light[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] {
-  --hmd-paper: #fbfaf6;
-  --background-primary: #fbfaf6;
-  --file-line-width: 740px;
-  --line-height-normal: 1.9;
-}
-
-body.theme-dark[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] {
+/* 拾光日记沿用工作台纸色，仅收窄行宽并加大行距。 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"],
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"][data-mode="preview"] {
   --file-line-width: 740px;
   --line-height-normal: 1.9;
 }
 
 body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-preview-sizer,
-body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-source-view.mod-cm6 .cm-sizer {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-source-view.mod-cm6 .cm-sizer {
   max-width: 740px;
 }
 
 body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-preview-view,
-body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-source-view.mod-cm6 .cm-scroller {
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-source-view.mod-cm6 .cm-scroller {
   line-height: 1.9;
   letter-spacing: 0.015em;
 }

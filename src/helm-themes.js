@@ -1,4 +1,4 @@
-const DEFAULT_THEME = "fresh";
+const DEFAULT_THEME = "warm";
 const DEFAULT_MARKDOWN_STYLE = "both";
 
 const HELM_MARKDOWN_STYLES = [
@@ -24,37 +24,54 @@ const HELM_MARKDOWN_STYLES = [
 
 const HELM_THEMES = [
   {
-    id: "fresh",
-    name: "小清新",
-    shortName: "小清新",
-    desc: "清透薄荷与柔雾纸白，轻盈舒展、柔和耐看",
-    icon: "sprout",
-    swatches: ["#f1f6f3", "#3b9d86", "#64b2c8", "#a89fcf"]
+    id: "warm",
+    name: "暖棉白",
+    shortName: "暖棉白",
+    desc: "晨光下的米白纸张与原木，搭配墨绿字迹",
+    icon: "sun",
+    swatches: ["#eee9dc", "#fffdf6", "#345c4b", "#945428"],
+    dark: ["#1f211d", "#30332b", "#a6cbb1", "#e8b17e"]
   },
   {
-    id: "tech",
-    name: "高级简约科技风",
-    shortName: "简约科技",
-    desc: "冷钛中性灰与冰蓝微光，精密克制、低噪聚焦",
-    icon: "cpu",
-    swatches: ["#11151f", "#5b9bff", "#38bdf8", "#8f9bb0"]
+    id: "gallery",
+    name: "画廊白",
+    shortName: "画廊白",
+    desc: "纯白墙面与柔和灰影，适合阅读与写作",
+    icon: "panels-top-left",
+    swatches: ["#eeefed", "#ffffff", "#3f5452", "#705d45"],
+    dark: ["#1c1e1e", "#313434", "#b7ceca", "#d5bea1"]
   },
   {
-    id: "default",
-    name: "经典默认",
-    shortName: "经典默认",
-    desc: "保留原版配色并跟随 Obsidian 当前主题",
-    icon: "palette",
-    swatches: ["#f6f5f2", "#5f8a4a", "#92bfb8", "#b394af"]
+    id: "retro",
+    name: "复古斑驳",
+    shortName: "复古斑驳",
+    desc: "泛黄书页与琥珀色光影，温润如旧藏",
+    icon: "book-open",
+    swatches: ["#e6d3b1", "#f7e8c7", "#804021", "#933e1a"],
+    dark: ["#261d18", "#403027", "#efb67d", "#f0ae78"]
+  },
+  {
+    id: "green",
+    name: "清晰绿",
+    shortName: "清晰绿",
+    desc: "夏日绿荫与薄荷色墙面，清透安静",
+    icon: "leaf",
+    swatches: ["#e1f2e7", "#fcfffd", "#076749", "#95501f"],
+    dark: ["#12241e", "#223d33", "#85d8b1", "#eeb07e"]
   }
 ];
 
-const THEME_IDS = new Set(HELM_THEMES.map((item) => item.id));
+// The hanging desk stores display names. Earlier plugin settings stored IDs.
+const THEME_IDS = new Map([["fresh", "green"], ["tech", "gallery"], ["default", "warm"]]);
+for (const { id, name } of HELM_THEMES) {
+  THEME_IDS.set(name, id);
+  THEME_IDS.set(id, id);
+}
 const MARKDOWN_STYLE_IDS = new Set(HELM_MARKDOWN_STYLES.map((item) => item.id));
 
 function normalizeHelmTheme(value) {
   const key = String(value || "").trim().toLowerCase();
-  return THEME_IDS.has(key) ? key : DEFAULT_THEME;
+  return THEME_IDS.get(key) || DEFAULT_THEME;
 }
 
 function getHelmTheme(value) {
@@ -84,227 +101,37 @@ function nextMarkdownStyle(value) {
   return HELM_MARKDOWN_STYLES[(idx + 1) % HELM_MARKDOWN_STYLES.length].id;
 }
 
+// CSS variables let an open chart or board preview change colour in place.
+// Keep the palette as a fallback for SVGs rendered outside the Helm view.
 function getThemeVisuals(themeId, isDark) {
-  const id = normalizeHelmTheme(themeId);
-  if (id === "fresh") {
-    if (isDark) {
-      return {
-        weekGradStart: "#7fdcc2",
-        weekGradEnd: "#4aa68e",
-        weekBarPassive: "rgba(116, 214, 187, 0.34)",
-        weekTodayDot: "#7fdcc2",
-        weekBaseLine: "rgba(196, 232, 220, 0.10)",
-        boardColor: "#78bdd4",
-        noteFallbackColor: "#6bcbb0",
-        moduleColors: ["#6bcbb0", "#76bdd6", "#b1aad9", "#e0ab86", "#91c48e", "#d49eb2"],
-        boardArt: [
-          {
-            bg0: "#1c2d29",
-            bg1: "#14201d",
-            glow: "rgba(116,214,187,0.16)",
-            nodeFill: "rgba(255,255,255,0.065)",
-            nodeStroke: "rgba(127,220,194,0.34)",
-            subFill: "rgba(255,255,255,0.04)",
-            subStroke: "rgba(218,242,234,0.14)",
-            edge: "rgba(127,220,194,0.36)"
-          },
-          {
-            bg0: "#1c2a31",
-            bg1: "#141d23",
-            glow: "rgba(118,189,214,0.18)",
-            nodeFill: "rgba(255,255,255,0.06)",
-            nodeStroke: "rgba(118,189,214,0.38)",
-            subFill: "rgba(255,255,255,0.04)",
-            subStroke: "rgba(218,236,245,0.14)",
-            edge: "rgba(118,189,214,0.36)"
-          },
-          {
-            bg0: "#242230",
-            bg1: "#171722",
-            glow: "rgba(177,170,217,0.18)",
-            nodeFill: "rgba(255,255,255,0.06)",
-            nodeStroke: "rgba(177,170,217,0.38)",
-            subFill: "rgba(255,255,255,0.04)",
-            subStroke: "rgba(232,228,248,0.14)",
-            edge: "rgba(177,170,217,0.34)"
-          }
-        ]
-      };
-    }
-    return {
-      weekGradStart: "#63c7ad",
-      weekGradEnd: "#3b9d86",
-      weekBarPassive: "rgba(69, 173, 148, 0.30)",
-      weekTodayDot: "#328c77",
-      weekBaseLine: "rgba(56, 112, 96, 0.11)",
-      boardColor: "#5da9c4",
-      noteFallbackColor: "#46a38c",
-      moduleColors: ["#46a38c", "#5da9c4", "#9890c7", "#d99d73", "#77b079", "#c98ca3"],
-      boardArt: [
-        {
-          bg0: "#eaf5f0",
-          bg1: "#dfeee8",
-          glow: "rgba(70,163,140,0.14)",
-          nodeFill: "rgba(255,255,255,0.82)",
-          nodeStroke: "rgba(59,157,134,0.28)",
-          subFill: "rgba(255,255,255,0.62)",
-          subStroke: "rgba(59,157,134,0.16)",
-          edge: "rgba(59,157,134,0.32)"
-        },
-        {
-          bg0: "#eaf3f8",
-          bg1: "#dfecf4",
-          glow: "rgba(93,169,196,0.16)",
-          nodeFill: "rgba(255,255,255,0.84)",
-          nodeStroke: "rgba(93,169,196,0.30)",
-          subFill: "rgba(255,255,255,0.64)",
-          subStroke: "rgba(93,169,196,0.16)",
-          edge: "rgba(93,169,196,0.34)"
-        },
-        {
-          bg0: "#f1eef8",
-          bg1: "#e7e3f3",
-          glow: "rgba(152,144,199,0.15)",
-          nodeFill: "rgba(255,255,255,0.84)",
-          nodeStroke: "rgba(152,144,199,0.28)",
-          subFill: "rgba(255,255,255,0.64)",
-          subStroke: "rgba(152,144,199,0.16)",
-          edge: "rgba(152,144,199,0.32)"
-        }
-      ]
-    };
-  }
-
-  if (id === "tech") {
-    if (isDark) {
-      return {
-        weekGradStart: "#60a5fa",
-        weekGradEnd: "#3b82f6",
-        weekBarPassive: "rgba(96, 165, 250, 0.26)",
-        weekTodayDot: "#60a5fa",
-        weekBaseLine: "rgba(226, 232, 240, 0.09)",
-        boardColor: "#5b9bff",
-        noteFallbackColor: "#60a5fa",
-        moduleColors: ["#60a5fa", "#38bdf8", "#818cf8", "#2dd4bf", "#94a3b8", "#a78bfa"],
-        boardArt: [
-          {
-            bg0: "#141a26",
-            bg1: "#0d111a",
-            glow: "rgba(91,155,255,0.16)",
-            nodeFill: "rgba(255,255,255,0.045)",
-            nodeStroke: "rgba(96,165,250,0.36)",
-            subFill: "rgba(255,255,255,0.03)",
-            subStroke: "rgba(226,232,240,0.12)",
-            edge: "rgba(96,165,250,0.36)"
-          },
-          {
-            bg0: "#121b24",
-            bg1: "#0c1118",
-            glow: "rgba(56,189,248,0.15)",
-            nodeFill: "rgba(255,255,255,0.045)",
-            nodeStroke: "rgba(56,189,248,0.36)",
-            subFill: "rgba(255,255,255,0.03)",
-            subStroke: "rgba(226,232,240,0.12)",
-            edge: "rgba(56,189,248,0.34)"
-          },
-          {
-            bg0: "#171826",
-            bg1: "#0e1019",
-            glow: "rgba(129,140,248,0.16)",
-            nodeFill: "rgba(255,255,255,0.045)",
-            nodeStroke: "rgba(129,140,248,0.36)",
-            subFill: "rgba(255,255,255,0.03)",
-            subStroke: "rgba(226,232,240,0.12)",
-            edge: "rgba(129,140,248,0.34)"
-          }
-        ]
-      };
-    }
-    return {
-      weekGradStart: "#4f8df9",
-      weekGradEnd: "#2563eb",
-      weekBarPassive: "rgba(37, 99, 235, 0.20)",
-      weekTodayDot: "#2563eb",
-      weekBaseLine: "rgba(15, 23, 42, 0.09)",
-      boardColor: "#2563eb",
-      noteFallbackColor: "#3b82f6",
-      moduleColors: ["#2563eb", "#0284c7", "#4f46e5", "#0d9488", "#475569", "#7c3aed"],
-      boardArt: [
-        {
-          bg0: "#eef3fa",
-          bg1: "#e4ecf6",
-          glow: "rgba(37,99,235,0.12)",
-          nodeFill: "rgba(255,255,255,0.88)",
-          nodeStroke: "rgba(37,99,235,0.28)",
-          subFill: "rgba(255,255,255,0.70)",
-          subStroke: "rgba(15,23,42,0.10)",
-          edge: "rgba(37,99,235,0.28)"
-        },
-        {
-          bg0: "#ebf4f9",
-          bg1: "#e1edf5",
-          glow: "rgba(2,132,199,0.12)",
-          nodeFill: "rgba(255,255,255,0.88)",
-          nodeStroke: "rgba(2,132,199,0.28)",
-          subFill: "rgba(255,255,255,0.70)",
-          subStroke: "rgba(15,23,42,0.10)",
-          edge: "rgba(2,132,199,0.28)"
-        },
-        {
-          bg0: "#eff1fa",
-          bg1: "#e5e8f6",
-          glow: "rgba(79,70,229,0.12)",
-          nodeFill: "rgba(255,255,255,0.88)",
-          nodeStroke: "rgba(79,70,229,0.26)",
-          subFill: "rgba(255,255,255,0.70)",
-          subStroke: "rgba(15,23,42,0.10)",
-          edge: "rgba(79,70,229,0.26)"
-        }
-      ]
-    };
-  }
-
+  const theme = getHelmTheme(themeId);
+  const [bg, sheet, tone, ochre] = isDark ? theme.dark : theme.swatches;
+  const accent = "var(--helm-accent, " + tone + ")";
+  const gold = "var(--helm-gold, " + ochre + ")";
+  const paper = "var(--helm-paper, " + sheet + ")";
+  const wall = "var(--helm-bg, " + bg + ")";
+  const mix = (a, percent, b) => "color-mix(in srgb, " + a + " " + percent + "%, " + b + ")";
+  const moduleColors = [accent, "var(--helm-slate, #557284)", gold, "var(--helm-violet, #83677e)",
+    mix(accent, 56, gold), mix(gold, 62, "var(--helm-violet, #83677e)")];
   return {
-    weekGradStart: "#8fbf6f",
-    weekGradEnd: "#6f9a5e",
-    weekBarPassive: "rgba(169, 201, 138, 0.50)",
-    weekTodayDot: "#6f9a5e",
-    weekBaseLine: "var(--hm-line)",
-    boardColor: "#8b83d6",
-    noteFallbackColor: "#5d86a4",
-    moduleColors: ["#7c6df2", "#3f9c6d", "#d9834a", "#3f7fd1", "#c2568a", "#8a6d3b"],
-    boardArt: [
-      {
-        bg0: isDark ? "#1b2a24" : "#eef2ea",
-        bg1: isDark ? "#0d1113" : "#e5ebe0",
-        glow: isDark ? "rgba(125,227,195,0.14)" : "rgba(95,138,74,0.14)",
-        nodeFill: isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.82)",
-        nodeStroke: isDark ? "rgba(159,232,112,0.42)" : "rgba(95,138,74,0.30)",
-        subFill: isDark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.62)",
-        subStroke: isDark ? "rgba(255,255,255,0.16)" : "rgba(63,75,70,0.15)",
-        edge: isDark ? "rgba(125,227,195,0.38)" : "rgba(95,138,74,0.32)"
-      },
-      {
-        bg0: isDark ? "#221a2e" : "#efeaf3",
-        bg1: isDark ? "#0c0d12" : "#e6e0ee",
-        glow: isDark ? "rgba(155,140,255,0.16)" : "rgba(155,135,188,0.16)",
-        nodeFill: isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.82)",
-        nodeStroke: isDark ? "rgba(155,140,255,0.42)" : "rgba(140,118,176,0.32)",
-        subFill: isDark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.62)",
-        subStroke: isDark ? "rgba(255,255,255,0.15)" : "rgba(63,75,70,0.14)",
-        edge: isDark ? "rgba(255,255,255,0.22)" : "rgba(140,118,176,0.30)"
-      },
-      {
-        bg0: isDark ? "#13202c" : "#e9eff4",
-        bg1: isDark ? "#0b0e11" : "#dfe8ef",
-        glow: isDark ? "rgba(63,127,209,0.16)" : "rgba(93,134,164,0.15)",
-        nodeFill: isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.82)",
-        nodeStroke: isDark ? "rgba(110,168,236,0.42)" : "rgba(93,134,164,0.32)",
-        subFill: isDark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.62)",
-        subStroke: isDark ? "rgba(255,255,255,0.15)" : "rgba(63,75,70,0.14)",
-        edge: isDark ? "rgba(255,255,255,0.20)" : "rgba(93,134,164,0.30)"
-      }
-    ]
+    weekGradStart: mix(accent, 75, paper),
+    weekGradEnd: accent,
+    weekBarPassive: mix(accent, 30, "transparent"),
+    weekTodayDot: accent,
+    weekBaseLine: "var(--helm-line)",
+    boardColor: moduleColors[1],
+    noteFallbackColor: accent,
+    moduleColors,
+    boardArt: moduleColors.slice(0, 3).map((color) => ({
+      bg0: mix(color, 7, paper),
+      bg1: mix(color, 9, wall),
+      glow: mix(color, 14, "transparent"),
+      nodeFill: paper,
+      nodeStroke: mix(color, 40, paper),
+      subFill: mix(paper, 66, wall),
+      subStroke: mix(color, 20, paper),
+      edge: mix(color, 52, paper)
+    }))
   };
 }
 

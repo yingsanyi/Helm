@@ -220,6 +220,8 @@ class SecureFolderView {
   }
 
   mount(container) {
+    // 日记已自行监听 Vault。宿主收到自动保存通知时，沿用原编辑器和输入法会话。
+    if (this.mounted && this.containerEl === container && this._shellEl?.isConnected) return;
     if (this.containerEl && this.pointerHandler) this.containerEl.removeEventListener("pointerdown", this.pointerHandler);
     this.containerEl = container;
     this.mounted = true;
@@ -346,6 +348,7 @@ class SecureFolderView {
   }
 
   detachVaultWatchers() {
+    this.loadSeq += 1;
     if (this.reloadTimer) {
       window.clearTimeout(this.reloadTimer);
       this.reloadTimer = null;
@@ -583,7 +586,6 @@ class SecureFolderView {
     this.selfModifyingPath = job.path;
     try {
       await this.app.vault.modify(file, job.content);
-      this.contentCache.set(job.path, job.content);
     } catch (e) {
     } finally {
       window.setTimeout(() => {
@@ -604,6 +606,7 @@ class SecureFolderView {
     if (statusBadge) statusBadge.setText(modeTag + "正在保存…");
     const timer = window.setTimeout(async () => {
       await this.flushActiveSave();
+      if (!this.unlocked || this.contentCache.get(file.path) !== nextRaw) return;
       const doneTag = this.viewMode === "write" ? (this.sourceMode ? "源码模式 · " : "即时渲染 · ") : "";
       if (statusBadge && statusBadge.isConnected) statusBadge.setText(doneTag + "已自动保存");
       // 同步刷新缓存条目元数据与右侧日历/时间轴摘要（不打断正在输入的编辑框）
@@ -716,19 +719,26 @@ class SecureFolderView {
   async refreshJournalData(preserveEditorIfWriting = false) {
     if (!this.unlocked || !this.mounted) return;
     const seq = ++this.loadSeq;
+    const currentPath = this.activePath;
     const files = this.getFiles();
     const mdFiles = files.filter((f) => String(f.extension || "").toLowerCase() === "md");
     const otherFiles = files.filter((f) => String(f.extension || "").toLowerCase() !== "md");
 
     const entries = [];
     for (const file of mdFiles) {
+      const before = this.contentCache.get(file.path);
       let raw = "";
       try {
         raw = await this.app.vault.cachedRead(file);
       } catch (e) {
         raw = this.contentCache.get(file.path) || "";
       }
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq || !this.unlocked || !this.mounted) return;
+      // 刷新时间轴时，不能让异步读回的旧正文覆盖待保存或仍在选词的内容。
+      if (this.contentCache.get(file.path) !== before || this.pendingSave?.path === file.path ||
+          this.selfModifyingPath === file.path || (file.path === this.activePath && this.activeEditor?.isComposing())) {
+        raw = this.contentCache.get(file.path) ?? raw;
+      }
       this.contentCache.set(file.path, raw);
       entries.push(extractDiaryEntryMeta(file, raw));
     }
@@ -741,6 +751,10 @@ class SecureFolderView {
     this.entries = entries;
     this.otherFiles = otherFiles;
 
+    if (preserveEditorIfWriting && currentPath !== this.activePath) {
+      this.paintRightRail();
+      return;
+    }
     if (this.activePath && !entries.some((e) => e.path === this.activePath)) {
       this.activePath = "";
     }
@@ -753,7 +767,13 @@ class SecureFolderView {
       }
     }
 
-    if (preserveEditorIfWriting && this.viewMode === "write" && this._railEl && this._railEl.isConnected) {
+    if (preserveEditorIfWriting && this.viewMode === "write" && currentPath === this.activePath &&
+        this.activeEditor && this._railEl?.isConnected) {
+      const { body } = parseDiaryFrontmatter(this.contentCache.get(currentPath));
+      if (!this.activeEditor.isComposing() && this.activeEditor.getValue() !== body.replace(/\r\n?/g, "\n")) {
+        this.activeEditor.setValue(body);
+        this.tocSidebar?.update(body, { friendlySyntax: this.plugin.isFriendlySyntaxEnabled?.() ?? true });
+      }
       this.paintRightRail();
       return;
     }
@@ -1308,6 +1328,7 @@ class SecureFolderView {
       editorHandle = createJournalEditor({
         parent: editorWrap,
         value: parsed.body,
+        startAfterTitle: true,
         placeholderText: "记录今天的经历、念头、收获与情绪…（即时渲染，Ctrl+E 随时切换源码）",
         sourceMode: this.sourceMode,
         app: this.app,

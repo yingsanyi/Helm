@@ -3150,8 +3150,8 @@ body.theme-dark {
   border-radius: 999px;
   font-size: 9.5px;
   font-weight: 650;
-  color: #1f2a18;
-  background: linear-gradient(120deg, #a9c98a, #92bfb8);
+  color: var(--helm-on-accent, #1f2a18);
+  background: var(--helm-accent, #a9c98a);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
 }
 
@@ -6817,7 +6817,7 @@ body.theme-light .helm-view .cl-hm-todoico { background: rgba(95, 138, 74, 0.12)
   top: 1.5px;
   width: 4px;
   height: 8px;
-  border: solid #fff;
+  border: solid var(--helm-on-accent, #fff);
   border-width: 0 1.6px 1.6px 0;
   transform: rotate(42deg);
 }

@@ -243,8 +243,7 @@ function updateDiaryFrontmatter(rawText, patch) {
   if (!lines.length) {
     return parsed.body;
   }
-  const cleanBody = parsed.body.replace(/^\r?\n/, "");
-  return "---" + eol + lines.join(eol) + eol + "---" + eol + (cleanBody ? cleanBody : "");
+  return "---" + eol + lines.join(eol) + eol + "---" + eol + parsed.body;
 }
 
 function inferDateKeyFromName(name) {
@@ -515,9 +514,7 @@ function buildNewDiaryTemplate(dateKey, options) {
     "mood: " + mood,
     "weather: " + weather,
     "---",
-    "",
     "# " + title,
-    "",
     ""
   ].join("\n");
 }

@@ -56,7 +56,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .photoPromo{margin-top:auto;padding-top:clamp(18px,3.5cqh,42px);flex:none}
 .photoPromo button{
   position:relative;overflow:hidden;width:100%;border-radius:10px;min-height:78px;height:clamp(85px,12cqh,145px);box-shadow:inset 0 0 0 1px #825e3126,0 2px 4px #45310e0c;
-  background:linear-gradient(0deg,#301a0ad6 0%,#301a0a44 46%,transparent 80%),var(--wall-art) 0 53%/185% auto;
+  background:linear-gradient(0deg,#301a0ad6 0%,#301a0a44 46%,transparent 80%),var(--album-atlas) 13% 31%/156% auto;
   color:white;justify-content:flex-start;align-items:flex-end;
 }
 .photoPromo span{display:flex;align-items:center;gap:8px;font-size:.92rem;font-weight:600;margin:0 0 12px 13px;letter-spacing:.03em;text-shadow:0 1px 5px #3b2217}
@@ -734,6 +734,45 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .navLink span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .navLink small{flex-shrink:0}
 .navLink[data-action=finance] small{font-size:.7rem;letter-spacing:normal}
+/* 文件树保留窗纱背景，长文件夹名和多层目录不挤压命令栏。 */
+#nav .navScroll{scrollbar-width:thin;padding-bottom:7px}
+#nav .navgroup{margin-top:clamp(10px,1.75cqh,22px)}
+#shell #nav .navLink{height:clamp(29px,3.65cqh,41px)}
+#nav .navgroup h3{margin-bottom:5px}
+#nav .navgroup .treeHeading{display:flex;align-items:center;margin-bottom:3px}
+#nav .treeHeading button{margin-left:auto}
+#nav .vaultTree{max-height:clamp(144px,28cqh,385px);overflow:auto;scroll-padding-block:4px}
+@container desk (min-height:740px){
+  #nav #groups{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+  #nav .navgroup{flex:none}
+  #nav .treeGroup{display:flex;flex-direction:column;flex:0 1 auto;min-height:92px}
+  #nav .vaultTree{max-height:none}
+  #nav .treeHeading{flex:none}
+  #nav .photoPromo{padding:18px 0 6px}
+}
+#nav .treeRow{padding-left:calc(var(--depth)*10px);display:flex;align-items:center;min-height:clamp(30px,3.7cqh,39px);border-radius:6px;color:var(--ink)}
+#nav .treeRow:hover,#nav .treeRow:focus-within{background:rgb(var(--veil)/.64)}
+#nav .treeIcon{width:23px;height:27px;flex:none;color:var(--dim);border-radius:5px}
+#nav .treeIcon:hover{background:var(--highlight);color:var(--forest)}
+#nav .treeIcon .ico{width:14px;height:14px}
+#nav .treeIcon[aria-expanded=false] .ico{transform:rotate(-90deg)}
+#nav .treeIcon[aria-expanded=true]{color:var(--forest)}
+#nav .treeLabel{flex:1;min-width:0;justify-content:flex-start;gap:7px;padding-block:5px;font-size:.91rem;font-weight:510}
+#nav .treeLabel .ico{width:15px;height:15px;color:var(--forest)}
+#nav .treeLabel span,#modeBtn span,#modeMenu .folderMode span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#nav .treeFile .treeLabel{padding-left:23px;font-size:.86rem;font-weight:450}
+#nav .treeFile .ico,#nav .treeEmpty{color:var(--dim)}
+#nav .treeEmpty{font-size:.84rem;padding:6px 11px}
+#nav .treeNew{opacity:.76}
+@media (hover:hover) and (pointer:fine){
+  #nav .treeRow:not(:hover):not(:focus-within) .treeNew{opacity:0}
+}
+#modeBtn{max-width:46%}
+#modeMenu{max-height:min(58cqh,480px);overflow:auto;overscroll-behavior:contain}
+#modeMenu .folderMode{justify-content:flex-start}
+#modeMenu .folderMode small{margin-left:auto}
+#modeMenu .folderMode .ico{width:16px;height:16px}
+.field select[name="folder"]{width:100%;text-overflow:ellipsis}
 .desk .chosen{border-radius:6px}
 .chosen,.sortRow,.taskRow{display:flex;align-items:center;gap:7px}
 .chosen>.task{flex:1;min-width:0}
@@ -799,11 +838,3 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 :host-context(.theme-dark) #timeline :is(.event, .event time,.timelineHead h2,.timelineHead time,.energy,h4,.archive,.mini){color:#eee8d5}
 :host-context(.theme-dark) #timeline .event .dot{box-shadow:0 0 0 4px #242822}
 :host-context(.theme-dark) #timeline #logInput{background:#faf9f4;color:#302f28}
-
-
-/* The entry is an illustration, never a thumbnail from a personal album. */
-#nav .photoPromo button{isolation:isolate;background:linear-gradient(168deg,#b4cbbc,#f9dfaa 80%)}
-#nav .photoPromo button .mountains{inset:0;width:100%;height:100%;opacity:.98;z-index:-2;pointer-events:none}
-#nav .photoPromo button::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 25%,#142c268a);z-index:-1;pointer-events:none}
-#nav .photoPromo button::before{z-index:2}
-

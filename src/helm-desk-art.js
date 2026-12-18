@@ -80,6 +80,7 @@ const Art = (() => {
     settings:
       '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    folder: '<path d="M2.5 7V5a2 2 0 0 1 2-2H10l2.5 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 9h18"/>',
     x: '<path d="m6 6 12 12M6 18 18 6"/>',
     sun: '<circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m7.8.2-2.1 2.1M23 12h-3m-.2 7.8-2.1-2.1M12 23v-3m-7.8-.2 2.1-2.1M1 12h3m.2-7.8 2.1 2.1"/>',
     wind: '<path d="M3 8h10a3 3 0 1 0-3-4M2 12h17a3 3 0 1 0-2-5M5 16h8a3 3 0 1 1-3 4"/>',

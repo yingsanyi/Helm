@@ -1,12 +1,12 @@
 /* 理财微瞰 · 仅在解锁弹窗显示记录 */
 .modal.helm-investment {
-  --hij-paper: #faf9f4;
-  --hij-panel: #fffefa;
-  --hij-ink: #37362e;
-  --hij-muted: #736f61;
-  --hij-brand: #35594c;
-  --hij-rule: #79623530;
-  --hij-highlight: #855d24;
+  --hij-paper: var(--helm-surface);
+  --hij-panel: var(--helm-paper);
+  --hij-ink: var(--helm-ink);
+  --hij-muted: var(--helm-muted);
+  --hij-brand: var(--helm-accent);
+  --hij-rule: var(--helm-line);
+  --hij-highlight: var(--helm-gold);
   width: min(710px, 94vw);
   max-height: 88vh;
   padding: clamp(18px, 3vw, 32px);
@@ -14,15 +14,6 @@
   color: var(--hij-ink);
   border: 1px solid var(--hij-rule);
   font-variant-numeric: tabular-nums;
-}
-.theme-dark .modal.helm-investment {
-  --hij-paper: #23251f;
-  --hij-panel: #2e3029;
-  --hij-ink: #f2f0e6;
-  --hij-muted: #bebdae;
-  --hij-brand: #9ac5ae;
-  --hij-rule: #ede3bc30;
-  --hij-highlight: #e2bd82;
 }
 .modal.helm-investment.hij-locked { width: min(430px, 94vw); }
 .helm-investment .modal-content {
@@ -50,7 +41,7 @@
 .helm-investment .hij-due { color: var(--hij-highlight); font-size: var(--font-ui-small); }
 .helm-investment .hij-error:not(:empty) { color: var(--hij-highlight); margin: 12px 0 0; line-height: 1.6; }
 .helm-investment button.hij-primary {
-  color: var(--hij-panel);
+  color: var(--helm-on-accent);
   background: var(--hij-brand);
   box-shadow: none;
   padding: 0 16px;

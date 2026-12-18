@@ -6,7 +6,6 @@ const {
   localDay,
   visibleNote,
   eligiblePath,
-  inside,
   excluded,
   addEvent
 } = require("./helm-desk-model.js");
@@ -16,7 +15,6 @@ const {
   square,
   icon,
   field,
-  select,
   row,
   span,
   small,
@@ -35,6 +33,7 @@ const {
   writeProjectTask
 } = require("./helm-tasks.js");
 const { stripEncryptedBlocks } = require("./privacy-boundary.js");
+const { folderKey, folderNode, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 
 const templates = [
   ["晨间启动", "日常", "## 今天最重要的一件事\n\n- [ ] \n\n## 等待反馈\n\n## 今日状态\n"],
@@ -43,9 +42,18 @@ const templates = [
   ["会议纪要", "工作", "## 讨论要点\n\n## 决定\n\n## 后续行动\n\n- [ ] "]
 ];
 const themeIds = ["warm", "gallery", "retro", "green"];
-const domainList = ["日常", "工作", "科研", "收集箱"];
 const failed = (message) => Object.assign(new Error(message), { deskMessage: message });
 const stale = () => failed("来源已变更、受保护或存在重名，请重新选择。");
+
+function folderField(view, domain) {
+  const options = folderOptions(view);
+  const selected = suggestedFolder(options, domain);
+  const prompt = selected === undefined ? '<option value="" selected disabled>请选择保存位置</option>' : "";
+  const choices = options.map(({ path, label }) =>
+    `<option value="${escape(folderKey(path))}"${selected === path ? " selected" : ""}>${escape(label)}</option>`
+  );
+  return '<label class="field">保存位置<select name="folder" required>' + prompt + choices.join("") + "</select></label>";
+}
 
 function safeName(text) {
   return (
@@ -76,7 +84,7 @@ class DeskDialogs extends DeskProjects {
       e.preventDefault();
       if (this.pendingForm) return;
       const values = Object.fromEntries(new this.win.FormData(form));
-      for (const key of Object.keys(values)) values[key] = values[key].trim();
+      for (const key of Object.keys(values)) if (key !== "folder" && key !== "body") values[key] = values[key].trim();
       if ([...form.querySelectorAll("[required]")].some((x) => !x.value.trim())) return this.toast("请填写必填内容");
       this.pendingForm = true;
       const submit = form.querySelector("button[type=submit]");
@@ -138,6 +146,7 @@ class DeskDialogs extends DeskProjects {
     };
     input.oninput = show;
     el.onkeydown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Enter" && e.target === input) {
         e.preventDefault();
         hits.querySelector("button")?.click();
@@ -158,36 +167,38 @@ class DeskDialogs extends DeskProjects {
   }
   async createNote(name, body, domain, open = true) {
     const { vault } = this.app;
-    const folder = domain !== "收集箱" && domainList.includes(domain) ? domain : "";
-    if (excluded(this.plugin, folder ? folder + "/note.md" : "note.md"))
-      throw failed("目标文件夹不可用，请检查隐私设置。");
-    if (folder && !vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
+    const folder = domain?.startsWith("dir:") ? domain.slice(4) : suggestedFolder(folderOptions(this.view), domain);
+    if (!folderNode(this.view, folder)) throw failed("保存位置已移动或不可用，请重新选择文件夹。");
     const root = (folder ? folder + "/" : "") + safeName(name);
     let path = root + ".md";
     for (let n = 2; vault.getAbstractFileByPath(path); n++) path = root + " " + n + ".md";
+    if (excluded(this.plugin, path)) throw failed("该路径受保护，请重新选择保存位置。");
     const file = await vault.create(path, body);
     if (open && this.active) {
       this.close();
-      this.view.openFile(file);
+      this.view.openEmbeddedNote(file, { viewMode: "write" });
     }
     return file;
   }
-  noteForm(title = "", body = "", domain = "日常") {
+  noteForm(title = "", body = "", domain = this.draft?.mode?.startsWith("dir:") ? this.draft.mode : "收集箱", onSaved) {
     this.form(
       "新建 Markdown 笔记",
       field("title", "标题", title) +
-        select("domain", "领域", domainList, domain) +
+        folderField(this.view, domain) +
         field("body", "正文", body, "textarea", ""),
-      (v) => this.createNote(v.title, v.body, v.domain),
+      async (v) => {
+        const file = await this.createNote(v.title, v.body, v.folder);
+        onSaved?.(file);
+      },
       "保存并打开"
     );
   }
-  async importNotes(files) {
+  async importNotes(files, folder = "收集箱") {
     let saved = 0;
     for (const file of files) {
       if (!/\.(md|markdown|txt)$/i.test(file.name)) continue;
       try {
-        await this.createNote(file.name.replace(/\.[^.]+$/, ""), await file.text(), "收集箱", false);
+        await this.createNote(file.name.replace(/\.[^.]+$/, ""), await file.text(), folder, false);
         saved++;
       } catch (_) {
         /* Report a partial batch without exposing local paths. */
@@ -483,10 +494,6 @@ class DeskDialogs extends DeskProjects {
         return this.search();
       case "open":
         return this.openNote(id);
-      case "domain": {
-        const pool = this.notesList().filter((f) => inside(f.path, id));
-        return pool.length ? this.pickNote(id, (f) => this.openNote(f.path), pool) : this.noteForm("", "", id);
-      }
       case "more":
         return this.modal(
           "更多工具",
@@ -541,9 +548,12 @@ class DeskDialogs extends DeskProjects {
         return board ? board.createBoard() : this.view.go("canvas");
       }
       case "import":
-        return this.$("mdImport").click();
+        return this.form("导入 Markdown", folderField(this.view, this.draft.mode.startsWith("dir:") ? this.draft.mode : "收集箱"), (v) => {
+          this.importFolder = v.folder;
+          this.$("mdImport").click();
+        }, "选择文件");
       case "newNote":
-        return this.noteForm();
+        return this.noteForm("", "", id || undefined);
       case "templates":
         return this.modal(
           "从模板新建",

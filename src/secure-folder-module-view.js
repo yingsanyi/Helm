@@ -16,6 +16,9 @@ class SecureFolderModuleView {
   touchFolderSession() {
     this.folderView.resetLockTimer();
   }
+  setTocOpen(open) {
+    this.folderView.setTocOpen(open);
+  }
   previewOfficeFile(file) {
     this.folderView.previewOfficeFile(file);
   }

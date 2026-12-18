@@ -885,6 +885,7 @@ var HelmGalleryPanel2 = class {
   }
   showCreateMenu(event) {
     const menu = new Menu2();
+    menu.dom?.classList?.add("helm-menu");
     menu.addItem((mi) => mi.setTitle("\u65B0\u5EFA\u7A7A\u767D\u753B\u5E03").setIcon("plus").onClick(() => {
       void this.createBoard();
     }));
@@ -901,6 +902,7 @@ var HelmGalleryPanel2 = class {
   }
   showSortMenu(event) {
     const menu = new Menu2();
+    menu.dom?.classList?.add("helm-menu");
     const options = [
       ["created", "\u6309\u521B\u5EFA\u65F6\u95F4"],
       ["modified", "\u6309\u4FEE\u6539\u65F6\u95F4"],
@@ -916,6 +918,7 @@ var HelmGalleryPanel2 = class {
   /** 顶栏 ⋯ 只放全局动作；排序与多选在第二行各有一处入口，不重复。 */
   showMoreMenu(event) {
     const menu = new Menu2();
+    menu.dom?.classList?.add("helm-menu");
     menu.addItem((item) => item.setTitle("\u65B0\u5EFA\u5206\u7EC4\u2026").setIcon("folder-plus").onClick(() => {
       void this.createGroup();
     }));
@@ -1095,6 +1098,7 @@ var HelmGalleryPanel2 = class {
       const anchor2 = event.currentTarget ?? event.target;
       const rect2 = anchor2?.getBoundingClientRect?.();
       const menu = new Menu2();
+      menu.dom?.classList?.add("helm-menu");
       menu.addItem(
         (mi) => mi.setTitle("\u91CD\u547D\u540D\u2026").setIcon("pencil").onClick(() => this.promptRename(item))
       );
@@ -1184,6 +1188,7 @@ var HelmGalleryPanel2 = class {
     const map = this.helm && this.helm.settings.boardTints || {};
     const current = map[item.file.path] || "";
     const menu = new Menu2();
+    menu.dom?.classList?.add("helm-menu");
     for (const [key, label] of BOARD_TINT_LABELS) {
       menu.addItem(
         (mi) => mi.setTitle(label).setChecked(current === key).onClick(() => {

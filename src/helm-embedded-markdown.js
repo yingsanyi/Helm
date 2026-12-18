@@ -537,9 +537,12 @@ class HelmEmbeddedMarkdownView {
 
   async handleExternalModify(file) {
     if (!file || file.path !== this.filePath) return;
-    if (this.selfModifyingPath === file.path || this.pendingSave) return;
+    if (this.selfModifyingPath === file.path || this.pendingSave || this.activeEditor?.isComposing()) return;
+    const seq = this._loadSeq;
+    const before = this.rawContent;
     try {
       const latest = await this.app.vault.read(file);
+      if (seq !== this._loadSeq || this.rawContent !== before || this.pendingSave || this.activeEditor?.isComposing()) return;
       if (latest === this.rawContent) return;
       this.rawContent = latest;
       if (this.viewMode === "write" && this.activeEditor) {

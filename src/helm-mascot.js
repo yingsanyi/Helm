@@ -7,6 +7,7 @@
    - 对话历史自动保存在本地插件目录 mascot-history.json，不污染 Vault 笔记
    ===================================================================== */
 
+const { DEFAULT_THEME } = require("./helm-themes.js");
 const BoardBundle = require("../vendor/helm-board-core.js");
 const { isAiExcludedPath, stripEncryptedBlocks, stripFrontmatter } = require("./privacy-boundary.js");
 const {
@@ -656,7 +657,7 @@ class HelmMascotController {
   getTheme() {
     return this.plugin && typeof this.plugin.currentTheme === "function"
       ? this.plugin.currentTheme()
-      : "fresh";
+      : DEFAULT_THEME;
   }
 
   getHistoryFilePath() {

@@ -1,7 +1,7 @@
 /* =====================================================================
    Helm · 整体视图右侧时间线面板（动态 + 今日双模式）
    设计语言与左侧 .cl-nav 完全对称：同款浮起圆角卡片、极简细边框、
-   三套主题（小清新 / 高级简约科技风 / 默认）明暗双态自适应。
+   跟随工作台主题和 Obsidian 明暗模式。
    ===================================================================== */
 
 .helm-view .cl-app {
@@ -24,15 +24,15 @@
   --htl-radius: 12px;
   --htl-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 
-  --htl-kind-note: #2f8f72;
-  --htl-kind-todo: #d4892a;
-  --htl-kind-card: #7b6cc4;
-  --htl-kind-board: #3b89b8;
+  --htl-kind-note: var(--helm-accent);
+  --htl-kind-todo: var(--helm-gold);
+  --htl-kind-card: var(--helm-violet);
+  --htl-kind-board: var(--helm-slate);
 
-  --htl-cat-focus: #2f8f72;
-  --htl-cat-meeting: #3b89b8;
-  --htl-cat-idea: #7b6cc4;
-  --htl-cat-life: #d4892a;
+  --htl-cat-focus: var(--htl-kind-note);
+  --htl-cat-meeting: var(--htl-kind-board);
+  --htl-cat-idea: var(--htl-kind-card);
+  --htl-cat-life: var(--htl-kind-todo);
 
   box-sizing: border-box;
   position: relative;
@@ -60,69 +60,6 @@
   border: 1px solid var(--htl-line);
   border-radius: var(--htl-radius);
   box-shadow: var(--htl-shadow);
-}
-
-/* 主题配色适配：小清新 (fresh) */
-body.theme-light[data-helm-theme="fresh"] .helm-view .helm-tl-rail,
-body.theme-light .helm-view[data-helm-theme="fresh"] .helm-tl-rail {
-  --htl-canvas: #edf5f1;
-  --htl-panel: linear-gradient(180deg, #fcfefd 0%, #f6fbf8 100%);
-  --htl-surface: rgba(57, 154, 130, 0.055);
-  --htl-surface-2: rgba(57, 154, 130, 0.1);
-  --htl-line: rgba(52, 118, 99, 0.11);
-  --htl-line-strong: rgba(52, 118, 99, 0.22);
-  --htl-text: #243632;
-  --htl-muted: #556d67;
-  --htl-faint: #7e9690;
-  --htl-accent: #2d8a72;
-  --htl-radius: 16px;
-  --htl-shadow: 0 4px 18px rgba(38, 92, 76, 0.045), 0 1px 3px rgba(38, 92, 76, 0.03);
-}
-
-body.theme-dark[data-helm-theme="fresh"] .helm-view .helm-tl-rail,
-body.theme-dark .helm-view[data-helm-theme="fresh"] .helm-tl-rail {
-  --htl-accent: #5bc4a8;
-  --htl-radius: 16px;
-  --htl-kind-note: #5bc4a8;
-  --htl-kind-todo: #e5a852;
-  --htl-kind-card: #a598e6;
-  --htl-kind-board: #6cb8e0;
-  --htl-cat-focus: #5bc4a8;
-  --htl-cat-meeting: #6cb8e0;
-  --htl-cat-idea: #a598e6;
-  --htl-cat-life: #e5a852;
-}
-
-/* 主题配色适配：高级简约科技风 (tech) */
-body.theme-light[data-helm-theme="tech"] .helm-view .helm-tl-rail,
-body.theme-light .helm-view[data-helm-theme="tech"] .helm-tl-rail {
-  --htl-canvas: #eef1f5;
-  --htl-panel: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  --htl-surface: rgba(45, 95, 165, 0.045);
-  --htl-surface-2: rgba(45, 95, 165, 0.09);
-  --htl-line: rgba(48, 64, 88, 0.11);
-  --htl-line-strong: rgba(48, 64, 88, 0.22);
-  --htl-text: #1c2430;
-  --htl-muted: #536072;
-  --htl-faint: #818fa2;
-  --htl-accent: #2f6ee5;
-  --htl-kind-note: #2f6ee5;
-  --htl-cat-focus: #2f6ee5;
-  --htl-radius: 12px;
-  --htl-shadow: 0 3px 14px rgba(24, 38, 60, 0.045), 0 1px 2px rgba(24, 38, 60, 0.03);
-}
-
-body.theme-dark[data-helm-theme="tech"] .helm-view .helm-tl-rail,
-body.theme-dark .helm-view[data-helm-theme="tech"] .helm-tl-rail {
-  --htl-accent: #68a0ff;
-  --htl-kind-note: #68a0ff;
-  --htl-kind-todo: #e8b05a;
-  --htl-kind-card: #a89be8;
-  --htl-kind-board: #6bc4d8;
-  --htl-cat-focus: #68a0ff;
-  --htl-cat-meeting: #6bc4d8;
-  --htl-cat-idea: #a89be8;
-  --htl-cat-life: #e8b05a;
 }
 
 .theme-dark .helm-view .helm-tl-rail::before {
@@ -521,8 +458,8 @@ body.theme-dark .helm-view[data-helm-theme="tech"] .helm-tl-rail {
   display: block;
   width: 5px;
   height: 3px;
-  border-left: 1.5px solid #ffffff;
-  border-bottom: 1.5px solid #ffffff;
+  border-left: 1.5px solid var(--helm-on-accent, #fff);
+  border-bottom: 1.5px solid var(--helm-on-accent, #fff);
   transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 
@@ -802,7 +739,7 @@ body.theme-dark .helm-view[data-helm-theme="tech"] .helm-tl-rail {
   border: none !important;
   border-radius: 6px !important;
   background: var(--htl-accent) !important;
-  color: #ffffff !important;
+  color: var(--helm-on-accent, #fff) !important;
   box-shadow: none !important;
   cursor: pointer;
 }
@@ -866,7 +803,7 @@ body.theme-dark .helm-view[data-helm-theme="tech"] .helm-tl-rail {
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--htl-accent);
-  color: #ffffff;
+  color: var(--helm-on-accent, #fff);
   font-size: 10px;
   font-weight: 650;
   line-height: 15px;
@@ -963,8 +900,8 @@ body.theme-dark .helm-view[data-helm-theme="tech"] .helm-tl-rail {
   display: block;
   width: 5px;
   height: 3px;
-  border-left: 1.5px solid #ffffff;
-  border-bottom: 1.5px solid #ffffff;
+  border-left: 1.5px solid var(--helm-on-accent, #fff);
+  border-bottom: 1.5px solid var(--helm-on-accent, #fff);
   transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 
@@ -1116,7 +1053,7 @@ body.theme-dark .helm-view[data-helm-theme="tech"] .helm-tl-rail {
   border: none !important;
   border-radius: 5px !important;
   background: var(--htl-accent) !important;
-  color: #fff !important;
+  color: var(--helm-on-accent, #fff) !important;
   font-size: 11px !important;
   box-shadow: none !important;
   cursor: pointer;

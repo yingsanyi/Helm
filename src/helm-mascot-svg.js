@@ -2,11 +2,11 @@
    Helm 舵轮 · AI 伙伴 / 桌宠「舵豆 (Helmie)」矢量渲染引擎（纯函数，零 DOM 依赖）
    支持：
    - 6 种插件交互状态：idle / thinking / writing / spark / guard / sleep
-   - 3 套 Helm 主题自适应配色：fresh（小清新）/ tech（简约科技）/ default（经典默认）
+   - 跟随阳光挂绳工作台配色
    - 完整桌宠立绘 SVG 与紧凑 32px 头像 SVG
    ===================================================================== */
 
-const { normalizeHelmTheme } = require("./helm-themes.js");
+const { getHelmTheme } = require("./helm-themes.js");
 
 const DEFAULT_MASCOT_NAME = "舵豆";
 const DEFAULT_MASCOT_SIZE = "md";
@@ -82,78 +82,11 @@ function getMascotSizeMeta(sizeId) {
 }
 
 function getMascotPalette(themeId) {
-  const id = normalizeHelmTheme(themeId);
-  if (id === "tech") {
-    return {
-      themeId: "tech",
-      outline: "#3F322A",
-      potatoLight: "#F7DCAB",
-      potatoMid: "#E6BC82",
-      potatoShade: "#CA975C",
-      speckle: "#BF8A4F",
-      cheek: "#F49988",
-      eye: "#35241B",
-      mouthFill: "#E06E5D",
-      sproutLight: "#7DE8F8",
-      sproutMid: "#38BDF8",
-      sproutDeep: "#2563EB",
-      scarfMain: "#3B82F6",
-      scarfAccent: "#7DD3FC",
-      scarfShade: "#2563EB",
-      brassLight: "#F6DA8B",
-      brassMid: "#D8A44B",
-      brassDeep: "#9F6E26",
-      woodMid: "#9B6237",
-      woodDark: "#744522",
-      holo: "#60A5FA",
-      holoBright: "#BAE6FD",
-      spark: "#FDE047",
-      sparkWarm: "#F59E0B",
-      cushionLight: "#E0F2FE",
-      cushionShade: "#B9D8F0",
-      cardPaper: "#F8FAFC",
-      cardLine: "#94A3B8",
-      pencilBody: "#38BDF8",
-      lanternGlow: "#FDE68A"
-    };
-  }
-  if (id === "default") {
-    return {
-      themeId: "default",
-      outline: "#4A3A30",
-      potatoLight: "#F6D9A3",
-      potatoMid: "#E3B87E",
-      potatoShade: "#C79357",
-      speckle: "#BC864A",
-      cheek: "#F29884",
-      eye: "#3A261B",
-      mouthFill: "#DE6C5B",
-      sproutLight: "#98C57E",
-      sproutMid: "#5F8A4A",
-      sproutDeep: "#466A36",
-      scarfMain: "#638E51",
-      scarfAccent: "#92BFB8",
-      scarfShade: "#4B6F3C",
-      brassLight: "#F3D380",
-      brassMid: "#D69E45",
-      brassDeep: "#9B6A24",
-      woodMid: "#9F6438",
-      woodDark: "#784723",
-      holo: "#5B9BFF",
-      holoBright: "#BEE3FF",
-      spark: "#FDE047",
-      sparkWarm: "#F59E0B",
-      cushionLight: "#E8EFE6",
-      cushionShade: "#C7D8C4",
-      cardPaper: "#FFFDF7",
-      cardLine: "#C7B9A5",
-      pencilBody: "#6E9A59",
-      lanternGlow: "#FCD34D"
-    };
-  }
-  // fresh（默认：小清新薄荷）
+  const theme = getHelmTheme(themeId);
+  const [cushion, paper, accent, gold] = theme.swatches;
+  const [,, highlight, brass] = theme.dark;
   return {
-    themeId: "fresh",
+    themeId: theme.id,
     outline: "#4A3A30",
     potatoLight: "#F8DCA6",
     potatoMid: "#E4BA80",
@@ -162,26 +95,26 @@ function getMascotPalette(themeId) {
     cheek: "#F49A86",
     eye: "#3A261B",
     mouthFill: "#E06D5C",
-    sproutLight: "#76D6BC",
-    sproutMid: "#3B9D86",
-    sproutDeep: "#2B7D69",
-    scarfMain: "#3B9D86",
-    scarfAccent: "#64B2C8",
-    scarfShade: "#2A7A67",
+    sproutLight: highlight,
+    sproutMid: accent,
+    sproutDeep: theme.id === "retro" ? "#60341a" : "#204438",
+    scarfMain: accent,
+    scarfAccent: brass,
+    scarfShade: theme.id === "retro" ? "#562c1c" : "#193f35",
     brassLight: "#F5D684",
     brassMid: "#D9A148",
     brassDeep: "#9E6B24",
     woodMid: "#A26537",
     woodDark: "#7A4823",
-    holo: "#5B9BFF",
-    holoBright: "#BCE6FF",
+    holo: accent,
+    holoBright: highlight,
     spark: "#FDE047",
     sparkWarm: "#F59E0B",
-    cushionLight: "#E5F4EF",
-    cushionShade: "#C0DDD4",
-    cardPaper: "#FFFDF7",
-    cardLine: "#C9BBA6",
-    pencilBody: "#54B89E",
+    cushionLight: paper,
+    cushionShade: cushion,
+    cardPaper: paper,
+    cardLine: highlight,
+    pencilBody: gold,
     lanternGlow: "#FCD34D"
   };
 }

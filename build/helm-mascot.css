@@ -1,26 +1,26 @@
 /* =====================================================================
    Helm 舵轮 · AI 伙伴 / 桌宠「舵豆 (Helmie)」样式与微动效
    对齐 Helm 极简克制的设计语言：统一网格对齐、低噪细边、清晰层级
-   严格限定在 .helm-mascot-* 命名空间内，兼容 fresh / tech / default 及明暗主题
+   严格限定在 .helm-mascot-* 命名空间内，跟随工作台的四套主题与明暗外观
    ===================================================================== */
 
 .helm-mascot-root {
-  --hm-accent: #3b9d86;
-  --hm-accent-soft: rgba(59, 157, 134, 0.11);
-  --hm-accent-border: rgba(59, 157, 134, 0.26);
-  --hm-panel-bg: rgba(252, 254, 253, 0.97);
-  --hm-panel-surface: #f2f6f4;
-  --hm-panel-elevated: #ffffff;
-  --hm-panel-border: rgba(45, 78, 68, 0.12);
-  --hm-panel-shadow: 0 12px 32px rgba(20, 44, 37, 0.11), 0 2px 6px rgba(20, 44, 37, 0.05);
-  --hm-bubble-shadow: 0 6px 20px rgba(20, 44, 37, 0.10), 0 1px 3px rgba(20, 44, 37, 0.06);
-  --hm-text: var(--text-normal, #23302b);
-  --hm-muted: var(--text-muted, #62746d);
-  --hm-user-bg: #3b9d86;
-  --hm-user-fg: #ffffff;
-  --hm-bot-bg: #ffffff;
-  --hm-warn: #b4742a;
-  --hm-warn-soft: rgba(217, 157, 115, 0.13);
+  --hm-accent: var(--helm-accent);
+  --hm-accent-soft: var(--helm-accent-soft);
+  --hm-accent-border: color-mix(in srgb, var(--helm-accent) 26%, transparent);
+  --hm-panel-bg: var(--helm-paper);
+  --hm-panel-surface: var(--helm-surface);
+  --hm-panel-elevated: var(--helm-wash);
+  --hm-panel-border: var(--helm-line);
+  --hm-panel-shadow: 0 12px 32px rgba(32, 26, 17, .16);
+  --hm-bubble-shadow: var(--helm-shadow);
+  --hm-text: var(--helm-ink);
+  --hm-muted: var(--helm-muted);
+  --hm-user-bg: var(--helm-accent);
+  --hm-user-fg: var(--helm-on-accent);
+  --hm-bot-bg: var(--helm-surface);
+  --hm-warn: var(--helm-gold);
+  --hm-warn-soft: color-mix(in srgb, var(--helm-gold) 12%, transparent);
   --hm-dock-size: 74px;
   position: fixed;
   inset: 0;
@@ -39,67 +39,6 @@
 
 .helm-mascot-root[data-mascot-size="lg"] {
   --hm-dock-size: 92px;
-}
-
-.helm-mascot-root[data-helm-theme="tech"] {
-  --hm-accent: #2563eb;
-  --hm-accent-soft: rgba(37, 99, 235, 0.10);
-  --hm-accent-border: rgba(37, 99, 235, 0.28);
-  --hm-panel-bg: rgba(249, 251, 254, 0.97);
-  --hm-panel-surface: #eef2f8;
-  --hm-panel-elevated: #ffffff;
-  --hm-panel-border: rgba(30, 48, 84, 0.12);
-  --hm-panel-shadow: 0 14px 36px rgba(15, 23, 42, 0.13), 0 2px 6px rgba(15, 23, 42, 0.05);
-  --hm-user-bg: #2563eb;
-}
-
-.helm-mascot-root[data-helm-theme="default"] {
-  --hm-accent: #5f8a4a;
-  --hm-accent-soft: rgba(95, 138, 74, 0.11);
-  --hm-accent-border: rgba(95, 138, 74, 0.28);
-  --hm-panel-bg: rgba(252, 251, 248, 0.97);
-  --hm-panel-surface: #f3f1eb;
-  --hm-panel-elevated: #ffffff;
-  --hm-panel-border: rgba(68, 64, 52, 0.12);
-  --hm-user-bg: #5f8a4a;
-}
-
-.theme-dark .helm-mascot-root {
-  --hm-panel-bg: rgba(22, 31, 29, 0.97);
-  --hm-panel-surface: rgba(32, 45, 41, 0.92);
-  --hm-panel-elevated: rgba(44, 62, 56, 0.96);
-  --hm-panel-border: rgba(132, 218, 194, 0.16);
-  --hm-panel-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
-  --hm-bubble-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
-  --hm-text: var(--text-normal, #e6f0ec);
-  --hm-muted: var(--text-muted, #94aba2);
-  --hm-bot-bg: rgba(255, 255, 255, 0.055);
-  --hm-warn: #eab36c;
-  --hm-warn-soft: rgba(234, 179, 108, 0.14);
-}
-
-.theme-dark .helm-mascot-root[data-helm-theme="tech"] {
-  --hm-accent: #60a5fa;
-  --hm-accent-soft: rgba(96, 165, 250, 0.14);
-  --hm-accent-border: rgba(96, 165, 250, 0.30);
-  --hm-panel-bg: rgba(16, 21, 33, 0.97);
-  --hm-panel-surface: rgba(24, 33, 50, 0.94);
-  --hm-panel-elevated: rgba(35, 48, 72, 0.96);
-  --hm-panel-border: rgba(148, 184, 240, 0.16);
-  --hm-text: var(--text-normal, #e5edf7);
-  --hm-muted: var(--text-muted, #94a3b8);
-  --hm-user-bg: #3b82f6;
-}
-
-.theme-dark .helm-mascot-root[data-helm-theme="default"] {
-  --hm-accent: #82b36b;
-  --hm-panel-bg: rgba(29, 30, 27, 0.97);
-  --hm-panel-surface: rgba(40, 42, 37, 0.94);
-  --hm-panel-elevated: rgba(54, 57, 50, 0.96);
-  --hm-panel-border: rgba(165, 198, 146, 0.16);
-  --hm-text: var(--text-normal, #ecebe6);
-  --hm-muted: var(--text-muted, #a7a69c);
-  --hm-user-bg: #5f8a4a;
 }
 
 /* ---------------- 右下角悬浮桌宠停靠区 ---------------- */

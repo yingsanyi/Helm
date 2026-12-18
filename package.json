@@ -3,7 +3,7 @@
   "version": "0.1.7",
   "private": true,
   "description": "Helm personal workspace plugin for Obsidian",
-  "author": "yingsanyi",
+  "author": "土豆王",
   "scripts": {
     "build": "node build/build.js",
     "check": "node build/check.js",

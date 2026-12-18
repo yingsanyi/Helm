@@ -506,6 +506,12 @@ function createLivePreviewExtension(plugin) {
 
   const hrWidget = new HelmHrWidget();
 
+  function liveMode(view) {
+    const style = plugin?.currentMarkdownStyle?.() ?? "both";
+    if (style !== "both" || !view.dom?.closest?.(".is-live-preview")) return "native";
+    return plugin?.isFriendlySyntaxEnabled?.() ? "friendly" : "styled";
+  }
+
   function selectionIntersects(state, from, to) {
     for (const range of state.selection.ranges) {
       if (range.from <= to && range.to >= from) return true;
@@ -518,11 +524,15 @@ function createLivePreviewExtension(plugin) {
       constructor(view) {
         this.cachedDoc = null;
         this.cachedAnalysis = null;
+        this.mode = liveMode(view);
         this.decorations = this.build(view);
       }
 
       update(update) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        // 切换为仅阅读或关闭时，立即撤下已打开编辑器的装饰，不等待下一次输入。
+        const mode = liveMode(update.view);
+        if (mode !== this.mode || update.docChanged || update.selectionSet || update.viewportChanged) {
+          this.mode = mode;
           this.decorations = this.build(update.view);
         }
       }
@@ -541,15 +551,8 @@ function createLivePreviewExtension(plugin) {
 
       build(view) {
         const builder = new RangeSetBuilder();
-        const mdStyle = plugin && typeof plugin.currentMarkdownStyle === "function" ? plugin.currentMarkdownStyle() : "both";
-        const friendlyEnabled = Boolean(plugin && plugin.isFriendlySyntaxEnabled && plugin.isFriendlySyntaxEnabled());
-        if (mdStyle === "off" && !friendlyEnabled) {
-          return builder.finish();
-        }
-        // 仅在实时预览（Live Preview）生效，纯源码模式保持原生
-        if (!view.dom || !view.dom.closest || !view.dom.closest(".is-live-preview")) {
-          return builder.finish();
-        }
+        if (this.mode === "native") return builder.finish();
+        const friendlyEnabled = this.mode === "friendly";
 
         const doc = view.state.doc;
         const analysis = this.getAnalysis(doc);
@@ -587,41 +590,39 @@ function createLivePreviewExtension(plugin) {
             const kind = analysis.lineKinds[idx];
 
             // 0) 连续引用块保底装饰：彻底修复 Obsidian 实时预览下引用内列表/公式/代码导致引用块断开
-            if (mdStyle === "both") {
-              const qMeta = analysis.quoteLineMeta.get(idx);
-              if (qMeta) {
-                const classes = ["helm-cm-quote", "helm-cm-quote-d" + qMeta.quoteDepth];
-                if (qMeta.isFirst) classes.push("helm-cm-quote-first");
-                if (qMeta.isLast) classes.push("helm-cm-quote-last");
-                if (qMeta.listType) {
-                  classes.push("helm-cm-quote-list", "helm-cm-quote-list-" + qMeta.listType, "helm-cm-quote-list-d" + qMeta.listDepth);
-                }
-                pending.push({
-                  from: line.from,
-                  to: line.from,
-                  order: 0,
-                  deco: Decoration.line({ class: classes.join(" ") })
-                });
-                // 若 Obsidian 未将引用内无序/有序标记转成圆点，用无冲突 mark 补齐圆点与序号样式
-                if (qMeta.listType === "ul" && qMeta.markerTo > qMeta.markerFrom) {
-                  const mFrom = line.from + qMeta.markerFrom;
-                  const mTo = line.from + qMeta.markerTo;
-                  if (!selectionIntersects(view.state, line.from, Math.min(line.to, mTo + 1))) {
-                    pending.push({
-                      from: mFrom,
-                      to: mTo,
-                      order: 1,
-                      deco: Decoration.mark({ class: "helm-cm-qbullet-raw" })
-                    });
-                  }
-                } else if (qMeta.listType === "ol" && qMeta.markerTo > qMeta.markerFrom) {
+            const qMeta = analysis.quoteLineMeta.get(idx);
+            if (qMeta) {
+              const classes = ["helm-cm-quote", "helm-cm-quote-d" + qMeta.quoteDepth];
+              if (qMeta.isFirst) classes.push("helm-cm-quote-first");
+              if (qMeta.isLast) classes.push("helm-cm-quote-last");
+              if (qMeta.listType) {
+                classes.push("helm-cm-quote-list", "helm-cm-quote-list-" + qMeta.listType, "helm-cm-quote-list-d" + qMeta.listDepth);
+              }
+              pending.push({
+                from: line.from,
+                to: line.from,
+                order: 0,
+                deco: Decoration.line({ class: classes.join(" ") })
+              });
+              // 若 Obsidian 未将引用内无序/有序标记转成圆点，用无冲突 mark 补齐圆点与序号样式
+              if (qMeta.listType === "ul" && qMeta.markerTo > qMeta.markerFrom) {
+                const mFrom = line.from + qMeta.markerFrom;
+                const mTo = line.from + qMeta.markerTo;
+                if (!selectionIntersects(view.state, line.from, Math.min(line.to, mTo + 1))) {
                   pending.push({
-                    from: line.from + qMeta.markerFrom,
-                    to: line.from + qMeta.markerTo,
+                    from: mFrom,
+                    to: mTo,
                     order: 1,
-                    deco: Decoration.mark({ class: "helm-cm-qnum-raw" })
+                    deco: Decoration.mark({ class: "helm-cm-qbullet-raw" })
                   });
                 }
+              } else if (qMeta.listType === "ol" && qMeta.markerTo > qMeta.markerFrom) {
+                pending.push({
+                  from: line.from + qMeta.markerFrom,
+                  to: line.from + qMeta.markerTo,
+                  order: 1,
+                  deco: Decoration.mark({ class: "helm-cm-qnum-raw" })
+                });
               }
             }
 

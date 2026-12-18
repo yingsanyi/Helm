@@ -10,8 +10,6 @@ const {
   visibleNote,
   eligiblePath,
   viewData,
-  excluded,
-  inside,
   packRows,
   columnCount,
   radar,
@@ -21,9 +19,11 @@ const {
 const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
+const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 const styles = require("../build/helm-desk.css");
+const albumAtlas = require("../build/album/prints.webp");
 
-const modes = ["灵感", "待办", "等待反馈", "科研", "工作", "理财", "日常", "收集箱"];
+const modes = ["灵感", "待办", "等待反馈", "理财", "收集箱"];
 const commands = { t: "待办", w: "等待反馈", r: "科研", f: "理财", i: "收集箱", s: "灵感" };
 const themeKeys = ["warm", "gallery", "retro", "green"];
 
@@ -46,6 +46,7 @@ class SunDesk extends DeskDialogs {
     this.ideas = [];
     this.doc = {};
     this.cards = new Map();
+    this.expanded = view._navExpanded ||= new Set();
     this.epoch = 0;
     this.data = viewData(this.plugin, this.store.state);
     this.draft = view.deskDraft ||= { mode: "灵感", capture: "", mood: "" };
@@ -59,10 +60,8 @@ class SunDesk extends DeskDialogs {
     this.shadow.append(style);
     this.root = host.ownerDocument.createElement("div");
     this.root.className = "desk";
-    this.root.innerHTML = deskTemplate.replace(
-      '<span><i data-icon="image">',
-      Art.landscape.replaceAll("mist", "coverMist") + '<span><i data-icon="image">'
-    );
+    this.root.innerHTML = deskTemplate;
+    this.root.style.setProperty("--album-atlas", 'url("' + albumAtlas + '")');
     this.shadow.append(this.root);
     this.$ = (id) => this.shadow.getElementById(id);
     this.shadow.querySelectorAll("[data-icon]").forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
@@ -89,14 +88,15 @@ class SunDesk extends DeskDialogs {
         return;
       }
       this.draft.capture = value;
-      if (value.startsWith("/")) this.modes();
-      else this.$("modeMenu").hidden = true;
+      if (value.startsWith("/")) {
+        if (this.$("modeMenu").hidden) this.modes();
+      } else this.$("modeMenu").hidden = true;
     };
     this.$("mood").oninput = (e) => (this.draft.mood = e.target.value);
     this.$("mdImport").onchange = (e) => {
       const files = [...e.target.files];
       e.target.value = "";
-      void this.run(() => this.importNotes(files));
+      void this.run(() => this.importNotes(files, this.importFolder));
     };
     this.unsubscribe = this.store.subscribe(() => this.refresh());
     this.resize = new this.win.ResizeObserver(() => {
@@ -287,27 +287,49 @@ class SunDesk extends DeskDialogs {
         "navLink" + (a === "home" ? " selected" : "")
       );
     const section = (cn, en, body) => `<div class="navgroup"><h3>${cn} <span>${en}</span></h3>${body}</div>`;
-    const modules = this.view.getModules().filter((m) => !excluded(this.plugin, this.view.moduleTargetFolder(m)));
-    const moduleLink = (m) => link("module", m.name || m.folder || m.module, "", m.id || m.module || m.name);
-    const domains = ["科研", "工作", "日常"].map((domain) => {
-      const mod = modules.find((m) => (m.name || m.folder) === domain);
-      return mod ? moduleLink(mod) : link("domain", domain, "", domain);
-    });
-    domains.splice(2, 0, link("finance", "理财", "finance", "", isReviewDue(this.plugin) ? "有待复盘" : ""));
-    const others = modules.filter((m) => !["科研", "工作", "日常"].includes(m.name || m.folder)).map(moduleLink);
+    const tree = this.fileRows("");
+    const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">文件树 <span>FILES</span>' +
+      btn("newModule", icon("plus"), "", "treeIcon", "新建文件夹模块") + '</h3><div class="vaultTree">' +
+      (tree || '<button class="treeEmpty" type="button" data-action="newModule">新建文件夹模块</button>') + "</div></div>";
     const rhythm =
-      link("home", "首页挂墙", "grid") + link("inbox", "收集箱", "inbox") + link("history", "复盘与罗盘", "compass");
+      link("home", "首页挂墙", "grid") + link("inbox", "收集箱", "inbox") + link("history", "复盘与罗盘", "compass") +
+      link("finance", "理财", "finance", "", isReviewDue(this.plugin) ? "有待复盘" : "");
     const studio =
       link("notes", "灵感库", "bulb") +
       link("canvas", "画布", "canvas") +
+      link("journal", this.plugin.settings.secureJournalName || "拾光日记", "book") +
       link("templates", "模板箱", "template") +
       link("more", "更多工具", "settings");
-    replaceContent(
-      this.$("groups"),
-      section("节律", "RHYTHM", rhythm) +
-        section("领域", "DOMAINS", domains.concat(others).join("")) +
-        section("工坊", "STUDIO", studio)
-    );
+    const groups = this.$("groups");
+    const top = groups.querySelector(".vaultTree")?.scrollTop;
+    replaceContent(groups, section("节律", "RHYTHM", rhythm) + files + section("工坊", "STUDIO", studio));
+    if (top) groups.querySelector(".vaultTree").scrollTop = top;
+  }
+  fileRows(path, depth = 0) {
+    const indent = 'style="--depth:' + Math.min(depth, 6) + '"';
+    const rows = [];
+    for (const folder of treeFolders(this.view, path)) {
+      const mod = this.view.moduleForFolder(folder.path);
+      if (!mod) continue;
+      const key = mod.id || mod.module || mod.name;
+      const open = this.expanded.has(key);
+      const label = mod.name || folder.name;
+      const hint = (open ? "折叠 " : "展开 ") + folder.path;
+      rows.push(
+        '<div class="treeRow" ' + indent + '>' +
+        `<button type="button" data-action="toggleFolder" data-id="${escape(folder.path)}" class="treeIcon" aria-expanded="${open}" aria-label="${escape(hint)}">${icon("down")}</button>` +
+        btn("openFolder", icon("folder") + span(label), folder.path, "treeLabel", "打开模块 · " + folder.path) +
+        btn("newNote", icon("plus"), folderKey(folder.path), "treeIcon treeNew", "在 " + folder.path + " 新建笔记") +
+        "</div>"
+      );
+      if (open) rows.push(this.fileRows(folder.path, depth + 1));
+    }
+    for (const file of treeFiles(this.view, path)) {
+      const name = file.extension === "md" ? file.basename : file.name;
+      rows.push('<div class="treeRow treeFile" ' + indent + '>' +
+        btn("treeFile", icon("file") + span(name), file.path, "treeLabel", file.path) + "</div>");
+    }
+    return rows.join("");
   }
   board() {
     if (this.$("shell").hidden || this.offscreen) return;
@@ -410,12 +432,14 @@ class SunDesk extends DeskDialogs {
   }
   modes() {
     const menu = this.$("modeMenu");
+    const options = folderOptions(this.view);
+    const research = suggestedFolder(options, "科研");
     menu.innerHTML = modes
       .map((m) =>
         btn(
           "mode",
           span(m) +
-            small(
+            small(m === "收集箱" ? "根目录 /i" :
               Object.keys(commands)
                 .filter((k) => commands[k] === m)
                 .map((k) => "/" + k)
@@ -425,13 +449,21 @@ class SunDesk extends DeskDialogs {
           m === this.draft.mode ? "chosen" : ""
         )
       )
-      .join("");
+      .join("") + options.slice(1).map(({ path, label }) => btn(
+        "mode", icon("folder") + span(label) + (research === path ? small("/r") : ""),
+        folderKey(path), "folderMode" + (this.draft.mode === folderKey(path) ? " chosen" : ""), label
+      )).join("");
     menu.hidden = false;
   }
   modeLabel() {
     const mode = this.draft.mode;
-    this.$("modeBtn").innerHTML = icon(mode === "灵感" ? "spark" : "tag") + escape(mode) + icon("down");
-    this.$("capture").placeholder = mode === "灵感" ? "随手记灵感，输入 / 使用指令" : "记录" + mode + "，回车保存";
+    const folder = mode.startsWith("dir:") ? mode.slice(4) : "";
+    const label = folder ? folder.split("/").pop() : mode;
+    const button = this.$("modeBtn");
+    button.innerHTML = icon(folder ? "folder" : mode === "灵感" ? "spark" : "tag") + span(label) + icon("down");
+    button.title = folder || (mode === "收集箱" ? "收集箱 · 仓库根目录" : mode);
+    this.$("capture").placeholder = folder ? "保存到 " + folder + "，回车新建笔记" :
+      mode === "灵感" ? "随手记灵感，输入 / 使用指令" : "记录" + mode + "，回车保存";
   }
   async capture() {
     const draft = this.draft;
@@ -446,6 +478,16 @@ class SunDesk extends DeskDialogs {
       if (!m || !Object.hasOwn(commands, m[1])) return this.modes();
       mode = commands[m[1]];
       value = m[2].trim();
+      if (mode === "科研") {
+        const target = suggestedFolder(folderOptions(this.view), mode);
+        if (target) mode = folderKey(target);
+        else {
+          const original = draft.capture;
+          return this.noteForm(value.slice(0, 50), value, "科研", () => {
+            if (draft.capture === original) draft.capture = "";
+          });
+        }
+      }
       if (mode === "理财") {
         this.$("capture").value = draft.capture = "";
         return this.finance();
@@ -463,7 +505,7 @@ class SunDesk extends DeskDialogs {
     else await this.createNote(value.split("\n")[0].slice(0, 50), value, mode, false);
     if (draft.capture === original) this.$("capture").value = draft.capture = "";
     this.hidePanels();
-    this.toast("已保存至" + mode);
+    this.toast("已保存至 " + (mode.startsWith("dir:") ? mode.slice(4) : mode));
     this.refresh();
   }
   changeMode(mode) {
@@ -478,7 +520,7 @@ class SunDesk extends DeskDialogs {
     this.$("capture").focus();
   }
   keydown(e) {
-    if (e.isComposing || this.closeGallery) return;
+    if (e.isComposing || e.keyCode === 229 || this.closeGallery) return;
     if (e.key === "Escape") {
       if (!this.dialog.open) this.hidePanels();
       e.stopPropagation();
@@ -568,6 +610,34 @@ class SunDesk extends DeskDialogs {
           }
           case "history":
             return this.modal("全部记录", timeline(this, true), true);
+          case "treeFile": {
+            const file = treeFile(this.view, id);
+            if (!file) return this.toast("文件已移动或不可用");
+            if (file.extension !== "md") return this.plugin.openNativeFile(file);
+            return this.view.openFile(file);
+          }
+          case "openFolder":
+          case "toggleFolder": {
+            const mod = folderNode(this.view, id) && this.view.moduleForFolder(id);
+            if (!mod) return this.toast("文件夹已移动或不可用");
+            const key = mod.id || mod.module || mod.name;
+            if (name === "openFolder") {
+              this.expanded.add(key);
+              return this.view.go(key);
+            }
+            if (this.expanded.has(key)) this.expanded.delete(key);
+            else this.expanded.add(key);
+            this.nav();
+            const toggle = [...this.$("groups").querySelectorAll('[data-action="toggleFolder"]')].find((b) => b.dataset.id === id);
+            toggle?.focus({ preventScroll: true });
+            if (toggle && this.expanded.has(key)) {
+              const tree = toggle.closest(".vaultTree");
+              const row = toggle.closest(".treeRow").getBoundingClientRect();
+              const box = tree.getBoundingClientRect();
+              if (row.bottom + 2 * row.height > box.bottom) tree.scrollTop += row.top - box.top;
+            }
+            return;
+          }
           case "module":
           case "inbox":
           case "notes":

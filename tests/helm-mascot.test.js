@@ -66,17 +66,16 @@ test("mascot SVG registry defines 6 states, 3 sizes, and theme-adaptive palettes
   assert.equal(getMascotStateMeta("guard").label, "拾光守护");
   assert.equal(getMascotSizeMeta("sm").px, 58);
 
-  const fresh = getMascotPalette("fresh");
-  const tech = getMascotPalette("tech");
-  const classic = getMascotPalette("default");
-  assert.notEqual(fresh.sproutMid, tech.sproutMid);
-  assert.notEqual(fresh.scarfMain, classic.scarfMain);
+  const themes = ["warm", "gallery", "retro", "green"];
+  const palettes = themes.map(getMascotPalette);
+  assert.deepEqual(palettes.map((p) => p.themeId), themes);
+  assert.equal(new Set(palettes.map((p) => p.scarfMain)).size, themes.length);
 });
 
 test("renderMascotSvg renders all 6 states with distinct signature elements and unique gradient IDs", () => {
   const seenIds = new Set();
   for (const state of MASCOT_STATES) {
-    const svg = renderMascotSvg(state.id, { theme: "fresh" });
+    const svg = renderMascotSvg(state.id, { theme: "warm" });
     assert.match(svg, /^<svg\b[^>]*viewBox="0 0 160 160"/);
     assert.match(svg, new RegExp(`data-mascot-state="${state.id}"`));
     assert.match(svg, /<\/svg>$/);
@@ -87,17 +86,17 @@ test("renderMascotSvg renders all 6 states with distinct signature elements and 
     seenIds.add(idMatch[1]);
   }
 
-  assert.match(renderMascotSvg("idle", { theme: "fresh" }), /hm-prop-helm/);
-  assert.match(renderMascotSvg("thinking", { theme: "tech" }), /hm-holo-wheel/);
-  assert.match(renderMascotSvg("writing", { theme: "fresh" }), /hm-pencil/);
-  assert.match(renderMascotSvg("spark", { theme: "fresh" }), /hm-spark-bud/);
-  assert.match(renderMascotSvg("guard", { theme: "fresh" }), /hm-padlock/);
-  assert.match(renderMascotSvg("guard", { theme: "fresh" }), /hm-lantern/);
-  assert.match(renderMascotSvg("sleep", { theme: "fresh" }), /hm-zzz/);
+  assert.match(renderMascotSvg("idle", { theme: "warm" }), /hm-prop-helm/);
+  assert.match(renderMascotSvg("thinking", { theme: "gallery" }), /hm-holo-wheel/);
+  assert.match(renderMascotSvg("writing", { theme: "warm" }), /hm-pencil/);
+  assert.match(renderMascotSvg("spark", { theme: "warm" }), /hm-spark-bud/);
+  assert.match(renderMascotSvg("guard", { theme: "warm" }), /hm-padlock/);
+  assert.match(renderMascotSvg("guard", { theme: "warm" }), /hm-lantern/);
+  assert.match(renderMascotSvg("sleep", { theme: "warm" }), /hm-zzz/);
 
-  const avatar = renderMascotAvatarSvg({ theme: "tech", state: "spark" });
+  const avatar = renderMascotAvatarSvg({ theme: "gallery", state: "spark" });
   assert.match(avatar, /^<svg\b[^>]*viewBox="0 0 64 64"/);
-  assert.match(avatar, /data-mascot-theme="tech"/);
+  assert.match(avatar, /data-mascot-theme="gallery"/);
 });
 
 test("normalizeMascotSettings and clampDockPosition sanitize user inputs safely", () => {

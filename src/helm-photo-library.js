@@ -10,7 +10,21 @@ const CREATE_FAILED = "未能创建照片墙专用目录。未导入照片，请
 const BAD_COPY = "照片墙副本未通过回读核验，未加入索引。请检查专用目录。";
 const BAD_INDEX = "照片墙索引更新未能核验。请重新打开照片墙，检查挂位后再试。";
 const BAD_LINK = "照片墙只可关联专用目录中尚未挂上的有效图片。";
-const creating = new WeakMap();
+const queues = new WeakMap();
+
+// Serialize reads and edits with first import, including across split panes.
+// Do not let an older pane overwrite edits made after it loaded.
+function queued(plugin, fn) {
+  return (...args) => {
+    const result = (queues.get(plugin) || Promise.resolve()).then(() => fn(...args));
+    const end = result.catch(() => {});
+    queues.set(plugin, end);
+    end.then(() => {
+      if (queues.get(plugin) === end) queues.delete(plugin);
+    });
+    return result;
+  };
+}
 
 function photoName(value) {
   const name = String(value || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g, "").trim();
@@ -41,14 +55,48 @@ function validPath(path) {
     /^[^\\/%:?#\u0000-\u001f\u007f]+\.(?:jpe?g|png|gif|webp|avif)$/i.test(path);
 }
 
-function parsePhotoIndex(text) {
+function sampleLibrary(samples) {
+  const catalog = new Map();
+  for (const sample of samples) {
+    const frame = sample?.frame;
+    if (!Number.isInteger(frame) || frame < 0 || frame >= 24 || catalog.has(frame) ||
+        sample.path !== "sample-" + String(frame + 1).padStart(2, "0") + ".webp" ||
+        photoName(sample.name) !== sample.name || typeof sample.tags !== "string" ||
+        typeof sample.favorite !== "boolean" || !Number.isFinite(sample.ratio) || sample.ratio <= 0) {
+      throw new Error(INVALID);
+    }
+    const { path, name, tags, favorite, ratio } = sample;
+    catalog.set(frame, { frame, path, name, tags, favorite, ratio });
+  }
+  return catalog;
+}
+
+// Only display titles, order, membership and favorites are user data. A saved
+// sample can never supply its own image, path, geometry, tags or resource URL.
+function sampleRows(catalog, metadata) {
+  if (metadata === undefined) return [...catalog.values()].map(item => ({ ...item }));
+  if (metadata?.version !== 1 || !Array.isArray(metadata.photos) || metadata.photos.length > catalog.size) {
+    throw new Error(INVALID);
+  }
+  const seen = new Set();
+  return metadata.photos.map(item => {
+    const original = catalog.get(item?.frame);
+    if (!original || seen.has(item.frame) || photoName(item.name) !== item.name ||
+        typeof item.favorite !== "boolean") throw new Error(INVALID);
+    seen.add(item.frame);
+    return { ...original, name: item.name, favorite: item.favorite };
+  });
+}
+
+function parsePhotoIndex(text, catalog = new Map()) {
+  if (Array.isArray(catalog)) catalog = sampleLibrary(catalog);
   let data;
   try {
     data = JSON.parse(text);
   } catch {
     throw new Error(INVALID);
   }
-  if (!data || data.kind !== KIND || data.version !== 1 || !Array.isArray(data.photos)) throw new Error(INVALID);
+  if (!data || data.kind !== KIND || ![1, 2].includes(data.version) || !Array.isArray(data.photos)) throw new Error(INVALID);
   const paths = new Set();
   return data.photos.map((item) => {
     if (!item || !validPath(item.path) || paths.has(item.path.toLowerCase()) ||
@@ -57,12 +105,20 @@ function parsePhotoIndex(text) {
       throw new Error(INVALID);
     }
     paths.add(item.path.toLowerCase());
+    if (Object.hasOwn(item, "frame")) {
+      const original = catalog.get(item.frame);
+      if (data.version !== 2 || !original || original.path !== item.path) throw new Error(INVALID);
+      return { ...original, name: item.name, favorite: item.favorite };
+    }
     return { path: item.path, name: item.name, favorite: item.favorite, ratio: item.ratio };
   });
 }
 
 function encodeIndex(photos) {
-  return JSON.stringify({ kind: KIND, version: 1, photos }, null, 2) + "\n";
+  // v1 remains byte-compatible for ordinary user albums. Older plugins must
+  // fail closed rather than try to resolve a v2 atlas entry as a real file.
+  const version = photos.some(item => item.frame != null) ? 2 : 1;
+  return JSON.stringify({ kind: KIND, version, photos }, null, 2) + "\n";
 }
 
 function folderOf(plugin) {
@@ -85,7 +141,7 @@ async function exists(vault, path) {
   return !!(vault.adapter && vault.adapter.exists && await vault.adapter.exists(path));
 }
 
-async function createPhotoFolder(plugin) {
+async function createPhotoFolder(plugin, initialPhotos) {
   const vault = plugin.app.vault;
   let folder = PHOTO_FOLDER;
   const journal = plugin.settings.secureJournalFolder?.toLowerCase();
@@ -98,7 +154,7 @@ async function createPhotoFolder(plugin) {
   plugin.settings.sunPhotoFolder = folder;
   try {
     await vault.createFolder(folder);
-    const initial = encodeIndex([]);
+    const initial = encodeIndex(initialPhotos);
     await vault.create(folder + "/" + PHOTO_INDEX, initial);
     if (await vault.read(getIndexFile(vault, folder)) !== initial) throw new Error(INVALID);
     await plugin.persistSettings();
@@ -107,19 +163,6 @@ async function createPhotoFolder(plugin) {
     throw new Error(CREATE_FAILED);
   }
   return folder;
-}
-
-async function ensurePhotoFolder(plugin) {
-  if (creating.has(plugin)) return creating.get(plugin);
-  const existing = folderOf(plugin);
-  if (existing) return existing;
-  const pending = createPhotoFolder(plugin);
-  creating.set(plugin, pending);
-  try {
-    return await pending;
-  } finally {
-    creating.delete(plugin);
-  }
 }
 
 function getIndexFile(vault, folder) {
@@ -145,17 +188,24 @@ function bytesEqual(a, b) {
 
 // Order is the order of the array. The index is the only mutable file. Removed
 // and replaced items keep their Vault copies, including after the undo expires.
-function createPhotoLibrary(plugin) {
+function createPhotoLibrary(plugin, samples = []) {
   const vault = plugin.app.vault;
+  const catalog = sampleLibrary(samples);
   let folder = "";
   let indexText = "";
   let photos = [];
 
   async function load() {
-    if (creating.has(plugin)) await creating.get(plugin);
     const next = folderOf(plugin);
-    const text = next ? await vault.read(getIndexFile(vault, next)) : encodeIndex([]);
-    const parsed = parsePhotoIndex(text);
+    let text, parsed;
+    if (next) {
+      text = await vault.read(getIndexFile(vault, next));
+      parsed = parsePhotoIndex(text, catalog);
+    } else {
+      const metadata = catalog.size ? (await plugin.readHostData?.())?.sunAlbumSamples : undefined;
+      parsed = sampleRows(catalog, metadata);
+      text = encodeIndex(parsed);
+    }
     folder = next;
     indexText = text;
     photos = parsed;
@@ -170,18 +220,48 @@ function createPhotoLibrary(plugin) {
   }
 
   function resource(path) {
+    // Atlas paths (even ones just removed) never fall through to disk. An
+    // existing v1 album may legitimately have an explicitly linked namesake.
+    if (/^sample-\d\d\.webp$/i.test(path) && !photos.some(p => p.frame == null && p.path === path)) return "";
     const file = fileFor(path);
     if (!file) return "";
     const url = vault.getResourcePath(file);
     return /^(app|capacitor|ionic|blob|file):|^https?:\/\/(?:localhost|127\.0\.0\.1)(?:[:/]|$)/i.test(url) ? url : "";
   }
 
+  async function checkPreview() {
+    const host = await plugin.readHostData();
+    if (folderOf(plugin) || encodeIndex(sampleRows(catalog, host.sunAlbumSamples)) !== indexText) {
+      throw new Error(NEWER);
+    }
+    return host;
+  }
+
   async function commit(next) {
     const previous = indexText;
+    if (!folder && catalog.size) {
+      const host = await checkPreview();
+      const old = host.sunAlbumSamples;
+      const metadata = { version: 1, photos: next.map(({ frame, name, favorite }) => ({ frame, name, favorite })) };
+      const parsed = sampleRows(catalog, metadata);
+      host.sunAlbumSamples = metadata;
+      try {
+        await plugin.writeHostData();
+      } catch {
+        if (host.sunAlbumSamples === metadata) {
+          if (old === undefined) delete host.sunAlbumSamples;
+          else host.sunAlbumSamples = old;
+        }
+        throw new Error(BAD_INDEX);
+      }
+      photos = parsed;
+      indexText = encodeIndex(parsed);
+      return;
+    }
     if (!folder || folderOf(plugin) !== folder) throw new Error(NEWER);
     const file = getIndexFile(vault, folder);
     const text = encodeIndex(next);
-    parsePhotoIndex(text);
+    parsePhotoIndex(text, catalog);
     // Re-check under Vault's read/modify/write lock. A second window or a
     // sync conflict must never silently roll back a newer index.
     try {
@@ -191,7 +271,7 @@ function createPhotoLibrary(plugin) {
       });
       const saved = await vault.read(getIndexFile(vault, folder));
       if (saved !== text || folder !== folderOf(plugin)) throw new Error(BAD_INDEX);
-      photos = parsePhotoIndex(saved);
+      photos = parsePhotoIndex(saved, catalog);
       indexText = saved;
     } catch (error) {
       if (error.message === NEWER) throw error;
@@ -247,7 +327,8 @@ function createPhotoLibrary(plugin) {
     const ratio = await measure(bytes, "image/" + format);
     if (!Number.isFinite(ratio) || ratio <= 0) throw new Error("图片无法解码。");
     if (!folder) {
-      await ensurePhotoFolder(plugin);
+      if (catalog.size) await checkPreview();
+      if (!folderOf(plugin)) await createPhotoFolder(plugin, photos);
       await load();
     }
     if (!folder || folderOf(plugin) !== folder) throw new Error(NEWER);
@@ -269,7 +350,9 @@ function createPhotoLibrary(plugin) {
     throw new Error("无法分配照片文件名。");
   }
 
-  async function importFiles(files, measure, { replace, progress, signal } = {}) {
+  async function importFiles(files, measure, { replace, progress, signal, keepSamples = false } = {}) {
+    if (!indexText) await load();
+    const firstImport = photos.length > 0 && photos.every(p => p.frame != null);
     const added = [];
     const failures = [];
     const batch = replace ? files.slice(0, 1) : files;
@@ -290,7 +373,7 @@ function createPhotoLibrary(plugin) {
     }
     const next = replace
       ? photos.map((p) => p.path === replace ? { ...added[0], favorite: p.favorite } : p)
-      : added.concat(photos);
+      : added.concat(firstImport && !keepSamples ? [] : photos);
     try {
       await commit(next);
     } catch {
@@ -314,16 +397,36 @@ function createPhotoLibrary(plugin) {
     } else throw new Error("未知照片操作。");
     await commit(next);
     if (action === "remove") {
-      return async () => {
+      const from = folder;
+      return queued(plugin, async () => {
+        if (folder !== from) throw new Error(NEWER);
         const restored = photos.slice();
         restored.splice(index, 0, item);
         await commit(restored);
-      };
+      });
     }
-    if (action === "swap") return () => edit("swap", path, value);
+    if (action === "swap") return queued(plugin, () => edit("swap", path, value));
   }
 
-  return { load, resource, importFiles, unlinked, relink, edit, get photos() { return photos; } };
+  async function hideSamples() {
+    const before = photos;
+    const real = photos.filter(item => item.frame == null);
+    if (real.length === before.length) return null;
+    await commit(real);
+    const saved = indexText;
+    const from = folder;
+    return queued(plugin, async () => {
+      if (folder !== from || saved !== indexText) throw new Error(NEWER);
+      await commit(before);
+    });
+  }
+
+  return {
+    load: queued(plugin, load), resource, unlinked,
+    importFiles: queued(plugin, importFiles), relink: queued(plugin, relink),
+    edit: queued(plugin, edit), hideSamples: queued(plugin, hideSamples),
+    get photos() { return photos; }
+  };
 }
 
 module.exports = { PHOTO_FOLDER, PHOTO_INDEX, FORMATS, imageType, createPhotoLibrary, parsePhotoIndex };

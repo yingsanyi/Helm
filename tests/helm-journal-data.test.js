@@ -50,6 +50,8 @@ test("parseDiaryFrontmatter and updateDiaryFrontmatter preserve unknown fields a
   // Adding frontmatter to plain note without frontmatter
   const added = updateDiaryFrontmatter("纯正文日记", { date: "2026-12-17", mood: "喜悦" });
   assert.equal(added, "---\ndate: 2026-12-17\nmood: 喜悦\n---\n纯正文日记");
+  const spaced = "---\r\nmood: 平静\r\n---\r\n\r\n# 手写的标题\r\n正文";
+  assert.equal(updateDiaryFrontmatter(spaced, { mood: "充实" }), spaced.replace("平静", "充实"));
 });
 
 test("extractDiaryEntryMeta infers date from frontmatter, filename, or stat and builds clean excerpt", () => {
@@ -116,9 +118,15 @@ test("groupEntriesByMonth and computeGrowthStats calculate streak, totals, and O
   assert.equal(stats.thisMonthCount, 3);
   assert.equal(stats.onThisDay.length, 1);
   assert.equal(stats.onThisDay[0].title, "去年今天");
+});
 
+test("new diaries begin with the date heading and one empty writing line after it", () => {
   const tpl = buildNewDiaryTemplate("2026-12-17");
-  assert.match(tpl, /^---\ndate: 2026-12-17\nmood: 平静\nweather: 晴\n---/);
+  assert.match(tpl, /^---\ndate: 2026-12-17\nmood: 平静\nweather: 晴\n---\n# /);
+  const { body } = parseDiaryFrontmatter(tpl);
+  assert.equal(body, "# 2026年12月17日 · 星期四\n");
+  assert.equal(parseDiaryFrontmatter(updateDiaryFrontmatter(tpl, { mood: "思考" })).body, body);
+  assert.equal(parseDiaryFrontmatter(buildNewDiaryTemplate("2026-12-17", { title: "今天" })).body, "# 今天\n");
 });
 
 test("blur lock policies normalize safely and expose selectable delays", () => {

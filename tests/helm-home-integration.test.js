@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const Module = require("node:module");
 const fs = require("node:fs");
 const { DeskStore, localDay } = require("../src/helm-desk-model.js");
+const { folderOptions, movedFolderKey, suggestedFolder } = require("../src/helm-vault-tree.js");
 const { todoAddLine, makeTaskRef, todoScan } = require("../src/helm-tasks.js");
 
 // Keep the real shell, card renderers, dialogs and store. Replace only platform
@@ -13,6 +14,7 @@ function loadDesk() {
     Module._load = function (request) {
       if (request === "obsidian") return { Modal: class {}, Notice: class {} };
       if (request === "../build/helm-desk.css") return fs.readFileSync(require.resolve("../build/helm-desk.css"), "utf8");
+      if (request === "../build/album/prints.webp") return "data:image/webp;base64," + fs.readFileSync(require.resolve(request)).toString("base64");
       if (request === "./helm-desk-wind.js") return {
         createDeskWind: () => ({
           attachments: 0,
@@ -158,6 +160,124 @@ function workspace(t) {
   desk.mount(deskHost());
   return { desk, plugin, view, tasks, note };
 }
+
+function withTree(t) {
+  const { desk, plugin, view } = workspace(t);
+  const root = { path: "", children: [] };
+  const files = new Map([["", root]]);
+  function add(path, props = {}) {
+    const parts = path.split("/");
+    const name = parts.pop();
+    const parent = files.get(parts.join("/"));
+    const node = { path, name, parent, ...props };
+    parent.children.push(node);
+    files.set(path, node);
+    return node;
+  }
+  const modules = [{ name: "工作", id: "work", folder: "Team/Work" }];
+  view.getModules = () => modules;
+  view.moduleTargetFolder = (mod) => mod.folder;
+  view.moduleForFolder = (path) => modules.find((mod) => mod.folder === path) ||
+    { name: files.get(path).name, folder: path, id: "dir:" + path };
+  view.isModuleFolderIgnored = (path) => ["工具", "画布", "隐藏"].includes(path);
+  plugin.settings.secureJournalFolder = "日记";
+  plugin.settings.sunPhotoFolder = "相片";
+  plugin.settings.privacy = { excludedFolders: ["Team/保密"] };
+  const vault = view.app.vault;
+  const get = vault.getAbstractFileByPath;
+  vault.getRoot = () => root;
+  vault.getAbstractFileByPath = (path) => files.get(path) || get(path);
+  vault.create = async (path, text) => {
+    assert(!files.has(path), "cannot overwrite " + path);
+    const basename = path.split("/").pop().slice(0, -3);
+    return add(path, { extension: "md", basename, text, meta: {} });
+  };
+  for (const dir of ["Team", "Team/Work", "Team/Work/会议", "Team/保密", "另一个", "另一个/会议", "MyPapers",
+    "工具", "画布", "日记", "相片", ".obsidian", "隐藏", "隐藏/内层", "A&B"]) add(dir, { children: [] });
+  return { desk, view, add, files, vault };
+}
+
+test("home reads live folders and files, expands nested modules and keeps private entries out", async (t) => {
+  const { desk, view, add, files, vault } = withTree(t);
+  await vault.create("散记.md", "");
+  await vault.create("Team/Work/会议/周五.md", "");
+  (await vault.create("Team/Work/会议/已保护.md", "")).meta.frontmatter = { helm_private: true };
+  (await vault.create("待索引.md", "")).meta = null;
+  add("密文.helm-workspace", { extension: "helm-workspace" });
+  add("Team/Work/会议/会场.pdf", { extension: "pdf" });
+  desk.nav();
+  const nav = () => desk.$("groups").innerHTML;
+  assert.match(nav(), /散记/);
+  assert.match(nav(), /A&amp;B/);
+  assert.doesNotMatch(nav(), /周五|待索引|密文|data-id="(?:日记|相片|画布|工具|隐藏|\.obsidian)"|data-action="domain"/);
+  for (const path of ["Team", "Team/Work", "Team/Work/会议"]) await desk.action("toggleFolder", path);
+  assert.match(nav(), /周五/);
+  assert.match(nav(), /会场\.pdf/);
+  assert.doesNotMatch(nav(), /已保护|保密/);
+  let opened;
+  view.openFile = (file) => { opened = file.path; };
+  await desk.action("treeFile", "Team/Work/会议/周五.md");
+  assert.equal(opened, "Team/Work/会议/周五.md");
+  files.get(opened).meta.frontmatter = { helm_ai: false };
+  const previous = opened;
+  opened = null;
+  await desk.action("treeFile", previous);
+  assert.equal(opened, null);
+  add("新项目", { children: [] });
+  desk.refresh();
+  assert.match(nav(), /新项目/);
+  assert.doesNotMatch(nav(), /周五/);
+});
+
+test("new notes, templates and quick capture use real folders and never silently create domain folders", async (t) => {
+  const { desk, view, files, vault, add } = withTree(t);
+  const choices = folderOptions(view);
+  assert.equal(suggestedFolder(choices, "工作"), "Team/Work");
+  assert.equal(suggestedFolder(choices, "科研"), "MyPapers");
+  assert.equal(suggestedFolder(choices, "会议"), undefined);
+  assert.equal(suggestedFolder(choices, "日常"), undefined);
+  assert(!choices.some((item) => /隐藏|日记|相片|保密|画布|\.obsidian/.test(item.path)));
+  let fields, submit, opened;
+  desk.form = (_, html, save) => { fields = html; submit = save; };
+  view.openEmbeddedNote = (file, opts) => { opened = [file.path, opts.viewMode]; };
+  await desk.action("template", "3");
+  assert.match(fields, /value="dir:Team\/Work" selected/);
+  await desk.action("newNote", "dir:Team/Work/会议");
+  assert.match(fields, /value="dir:Team\/Work\/会议" selected/);
+  await vault.create("Team/Work/会议/汇报.md", "原文");
+  await submit({ title: "汇报", folder: "dir:Team/Work/会议", body: "正文" });
+  assert.deepEqual(opened, ["Team/Work/会议/汇报 2.md", "write"]);
+  assert.equal(files.get("Team/Work/会议/汇报.md").text, "原文");
+  desk.draft.mode = "dir:另一个/会议";
+  desk.draft.capture = "简报";
+  await desk.action("capture");
+  assert(files.has("另一个/会议/简报.md"));
+  desk.draft.capture = "/r 新实验";
+  await desk.action("capture");
+  assert(files.has("MyPapers/新实验.md"));
+  assert(!files.has("科研"));
+  add("另一个/Research", { children: [] });
+  desk.draft.capture = "/r 待确认";
+  await desk.action("capture");
+  assert.match(fields, /请选择保存位置/);
+  assert.equal(desk.draft.capture, "/r 待确认");
+  files.delete("另一个/会议");
+  desk.draft.capture = "未提交";
+  await desk.action("capture");
+  assert.equal(desk.draft.capture, "未提交");
+  assert(!files.has("未提交.md"));
+  for (const path of ["Team/保密", "隐藏/内层", "日记", "../错误", "相片", "散失"]) {
+    await assert.rejects(desk.createNote("内容", "正文", "dir:" + path, false), /保存位置/);
+  }
+});
+
+test("moving a folder follows its nested capture target without changing siblings or custom module IDs", () => {
+  const move = (key) => movedFolderKey(key, "Work", "Team/工作");
+  assert.equal(move("dir:Work"), "dir:Team/工作");
+  assert.equal(move("dir:Work/会议"), "dir:Team/工作/会议");
+  assert.equal(move("dir:Workshop"), "dir:Workshop");
+  assert.equal(move("work"), "work");
+});
 
 test("home mounts six real cards, filters sensitive sources and adapts to pane width", async (t) => {
   const { desk, note } = workspace(t);

@@ -15,7 +15,7 @@ try {
       js: "/*! Helm is based on Noval by R529 (https://github.com/R529/Noval).\n\n" + read("LICENSE").trim() + "\n*/"
     },
     bundle: true,
-    loader: { ".css": "text" },
+    loader: { ".css": "text", ".png": "dataurl", ".webp": "dataurl" },
     platform: "node",
     format: "cjs",
     target: "es2020",
@@ -42,7 +42,7 @@ const manifest = {
   version: "0.1.7",
   minAppVersion: "1.13.0",
   description: "A personal workspace with local note tools and configurable AI providers.",
-  author: "yingsanyi",
+  author: "土豆王",
   isDesktopOnly: false
 };
 fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
@@ -90,10 +90,15 @@ const sources = [
   "src/helm-desk-projects.js",
   "src/helm-desk-schedule.js",
   "src/helm-desk-ui.js",
+  "src/helm-vault-tree.js",
   "src/helm-desk-wind.js",
   "src/helm-desk.js",
   "src/helm-investment-data.js",
   "src/helm-investment-journal.js",
+  "build/album/sunroom.png",
+  "build/album/prints.webp",
+  "src/helm-photo-art.js",
+  "src/helm-photo-display.js",
   "src/helm-photo-library.js",
   "src/helm-photo-style.js",
   "src/helm-photo-wall.js",

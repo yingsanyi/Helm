@@ -829,6 +829,56 @@ function resolveVaultImageSrc(app, sourcePath, target) {
   return "";
 }
 
+// 只对尚未填写正文的日记定位到标题下一行，不挪动已有笔记的内容。
+function initialAnchor(text, startAfterTitle) {
+  return startAfterTitle && /^#[ \t]+[^\n]+\n\s*$/.test(text) ? text.indexOf("\n") + 1 : 0;
+}
+
+// 外部修改只替换发生变化的范围，让两个编辑器都能保留其余位置的选区。
+function externalChange(current, nextText) {
+  const next = String(nextText || "").replace(/\r\n?/g, "\n");
+  if (current === next) return null;
+  let from = 0;
+  let to = current.length;
+  let end = next.length;
+  while (from < to && from < end && current[from] === next[from]) from++;
+  while (to > from && end > from && current[to - 1] === next[end - 1]) {
+    to--;
+    end--;
+  }
+  return { from, to, insert: next.slice(from, end) };
+}
+
+// 拼音组合由输入法掌管。CodeMirror 可能在 compositionend 后才处理最后一次 DOM
+// 变更，因此让它先完成同步，再恢复装饰并提交正文。切页后不再回调旧编辑器。
+function trackComposition(input, onCommit) {
+  const target = input.editContext || input;
+  let active = false;
+  let disposed = false;
+  const start = () => { active = true; };
+  const end = () => {
+    if (!active) return;
+    active = false;
+    queueMicrotask(() => {
+      if (!disposed && !active) onCommit();
+    });
+  };
+  target.addEventListener("compositionstart", start, true);
+  target.addEventListener("compositionupdate", start, true);
+  target.addEventListener("compositionend", end);
+  input.addEventListener("blur", end);
+  return {
+    isActive: () => active,
+    destroy() {
+      disposed = true;
+      target.removeEventListener("compositionstart", start, true);
+      target.removeEventListener("compositionupdate", start, true);
+      target.removeEventListener("compositionend", end);
+      input.removeEventListener("blur", end);
+    }
+  };
+}
+
 function createJournalEditor(options) {
   const {
     parent,
@@ -856,6 +906,8 @@ function createJournalEditor(options) {
   const { EditorState, StateEffect, StateField, Prec } = cmState;
 
   const setSourceModeEffect = StateEffect.define();
+  const refreshAfterComposition = StateEffect.define();
+  let composition;
 
   class HrWidget extends WidgetType {
     toDOM() {
@@ -1384,7 +1436,8 @@ function createJournalEditor(options) {
   const liveDecorationsField = StateField.define({
     create(state) { return buildDecorations(state); },
     update(deco, tr) {
-      if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setSourceModeEffect))) {
+      if (composition?.isActive()) return deco.map(tr.changes);
+      if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setSourceModeEffect) || e.is(refreshAfterComposition))) {
         return buildDecorations(tr.state);
       }
       return deco;
@@ -1394,6 +1447,14 @@ function createJournalEditor(options) {
 
   let suppressChange = false;
   let currentSourceMode = Boolean(sourceMode);
+  const initialText = String(value || "").replace(/\r\n?/g, "\n");
+  let publishedText = initialText;
+  const publish = (doc) => {
+    const next = doc.toString();
+    if (next === publishedText) return;
+    publishedText = next;
+    if (!suppressChange && typeof onChange === "function") onChange(next);
+  };
 
   const runActionOnView = (view, action, payload) => {
     const sel = view.state.selection.main;
@@ -1413,6 +1474,7 @@ function createJournalEditor(options) {
     {
       key: "Enter",
       run(view) {
+        if (composition?.isActive() || view.composing) return false;
         const sel = view.state.selection.main;
         if (!sel.empty) return false;
         const line = view.state.doc.lineAt(sel.from);
@@ -1438,6 +1500,7 @@ function createJournalEditor(options) {
     {
       key: "Tab",
       run(view) {
+        if (composition?.isActive() || view.composing) return false;
         const sel = view.state.selection.main;
         const line = view.state.doc.lineAt(sel.from);
         if (/^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line.text)) {
@@ -1453,6 +1516,7 @@ function createJournalEditor(options) {
     {
       key: "Shift-Tab",
       run(view) {
+        if (composition?.isActive() || view.composing) return false;
         const sel = view.state.selection.main;
         const line = view.state.doc.lineAt(sel.from);
         const m = line.text.match(/^( {1,2}|\t)/);
@@ -1492,6 +1556,7 @@ function createJournalEditor(options) {
     {
       key: "Escape",
       run() {
+        if (composition?.isActive()) return false;
         if (typeof onEscape === "function") return Boolean(onEscape());
         return false;
       }
@@ -1505,7 +1570,8 @@ function createJournalEditor(options) {
     smartKeymap,
     EditorView.updateListener.of((update) => {
       if (update.docChanged || update.selectionSet) {
-        if (typeof onActivity === "function") onActivity();
+        if (!suppressChange && typeof onActivity === "function") onActivity();
+        if (composition?.isActive()) return;
         if (typeof onCursorLineChange === "function") {
           try {
             const lineNo = update.state.doc.lineAt(update.state.selection.main.head).number - 1;
@@ -1513,9 +1579,7 @@ function createJournalEditor(options) {
           } catch (e) {}
         }
       }
-      if (update.docChanged && !suppressChange && typeof onChange === "function") {
-        onChange(update.state.doc.toString());
-      }
+      if (update.docChanged) publish(update.state.doc);
     })
   ];
 
@@ -1534,26 +1598,31 @@ function createJournalEditor(options) {
 
   const view = new EditorView({
     state: EditorState.create({
-      doc: String(value || ""),
+      doc: initialText,
+      selection: { anchor: initialAnchor(initialText, options.startAfterTitle) },
       extensions
     }),
     parent: host
   });
+  composition = trackComposition(view.contentDOM, () => {
+    view.dispatch({ effects: refreshAfterComposition.of(null) });
+    publish(view.state.doc);
+  });
 
   return {
     isCodeMirror: true,
+    isComposing: composition.isActive,
     el: host,
     getValue() {
       return view.state.doc.toString();
     },
     setValue(nextText) {
-      const target = String(nextText || "");
-      if (view.state.doc.toString() === target) return;
+      if (composition.isActive()) return;
+      const changes = externalChange(view.state.doc.toString(), nextText);
+      if (!changes) return;
       suppressChange = true;
       try {
-        view.dispatch({
-          changes: { from: 0, to: view.state.doc.length, insert: target }
-        });
+        view.dispatch({ changes });
       } finally {
         suppressChange = false;
       }
@@ -1603,6 +1672,7 @@ function createJournalEditor(options) {
       }
     },
     destroy() {
+      composition.destroy();
       try { view.destroy(); } catch (e) {}
       if (host.parentNode) host.parentNode.removeChild(host);
     }
@@ -1630,6 +1700,14 @@ function createFallbackTextareaEditor(options) {
   ta.spellcheck = false;
   ta.value = String(value || "");
   parent.appendChild(ta);
+  ta.selectionStart = ta.selectionEnd = initialAnchor(ta.value, options.startAfterTitle);
+  let publishedText = ta.value;
+  const publish = () => {
+    if (ta.value === publishedText) return;
+    publishedText = ta.value;
+    if (typeof onChange === "function") onChange(ta.value);
+  };
+  const composition = trackComposition(ta, publish);
 
   const runAction = (action, payload) => {
     const res = formatEditorAction(ta.value, ta.selectionStart || 0, ta.selectionEnd || 0, action, payload);
@@ -1638,15 +1716,16 @@ function createFallbackTextareaEditor(options) {
     ta.focus();
     ta.selectionStart = res.selStart;
     ta.selectionEnd = res.selEnd;
-    if (typeof onChange === "function") onChange(ta.value);
+    publish();
     return true;
   };
 
-  ta.addEventListener("input", () => {
+  ta.addEventListener("input", (event) => {
     if (typeof onActivity === "function") onActivity();
-    if (typeof onChange === "function") onChange(ta.value);
+    if (!composition.isActive() && !event.isComposing) publish();
   });
   ta.addEventListener("keydown", (event) => {
+    if (composition.isActive() || event.isComposing || event.keyCode === 229) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
       if (typeof onSave === "function") onSave();
@@ -1660,9 +1739,16 @@ function createFallbackTextareaEditor(options) {
 
   return {
     isCodeMirror: false,
+    isComposing: composition.isActive,
     el: ta,
     getValue() { return ta.value; },
-    setValue(nextText) { ta.value = String(nextText || ""); },
+    setValue(nextText) {
+      if (composition.isActive()) return;
+      const changes = externalChange(ta.value, nextText);
+      if (!changes) return;
+      ta.setRangeText(changes.insert, changes.from, changes.to, "preserve");
+      publishedText = ta.value;
+    },
     setSourceMode(flag) { currentSourceMode = Boolean(flag); },
     getSourceMode() { return currentSourceMode; },
     applyFormat(action, payload) { return runAction(action, payload); },
@@ -1681,7 +1767,10 @@ function createFallbackTextareaEditor(options) {
       const ratio = lines.length > 1 ? target / (lines.length - 1) : 0;
       ta.scrollTop = Math.round(ratio * Math.max(0, ta.scrollHeight - ta.clientHeight));
     },
-    destroy() { if (ta.parentNode) ta.parentNode.removeChild(ta); }
+    destroy() {
+      composition.destroy();
+      if (ta.parentNode) ta.parentNode.removeChild(ta);
+    }
   };
 }
 

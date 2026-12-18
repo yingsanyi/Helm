@@ -37,6 +37,7 @@ var { HelmEmbeddedMarkdownView } = require("./helm-embedded-markdown.js");
 var { DEFAULT_MASCOT_NAME, MASCOT_SIZES, MASCOT_STATES, getMascotStateMeta, renderMascotSvg } = require("./helm-mascot-svg.js");
 var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } = require("./helm-mascot.js");
 var { SunDesk } = require("./helm-desk.js");
+var { movedFolderKey, treeFolders, treeFiles, treeFile } = require("./helm-vault-tree.js");
 var { DeskStore, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
 var { stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require("./helm-timeline.js");
@@ -110,7 +111,7 @@ var BUNDLED_PLUGINS = [
       version: "2.0.5",
       minAppVersion: "1.4.0",
       description: "\u5728\u77E5\u8BC6\u5E93\u91CC\u901F\u8BB0\uFF1A\u4E0D\u5EFA\u6587\u4EF6\u3001\u4E0D\u8D77\u6807\u9898\uFF0C\u6309\u6708\u5B58\u8FDB\u672C\u5730 Markdown\u3002",
-      author: "yingsanyi",
+      author: "土豆王",
       isDesktopOnly: false
     }
   },
@@ -124,7 +125,7 @@ var BUNDLED_PLUGINS = [
       version: "0.7.9",
       minAppVersion: "1.13.0",
       description: "Canvas \u601D\u8003\u5DE5\u4F5C\u53F0\uFF1A\u753B\u5E03\u96C6\u3001\u8BED\u4E49\u8FDE\u7EBF\u3001\u5927\u7EB2\u3001Markdown \u5BFC\u51FA\u4E0E AI\u3002",
-      author: "yingsanyi",
+      author: "土豆王",
       isDesktopOnly: true
     }
   }
@@ -1964,7 +1965,14 @@ var HelmView = class extends ItemView {
     const markSearchDirty = () => {
       this._nvSearchDirty = true;
     };
-    this.registerEvent(this.app.vault.on("create", markSearchDirty));
+    const markTreeDirty = (file) => {
+      if (!file || !this.isSecureJournalPath(file.path)) this._treeDirty = true;
+    };
+    this.registerEvent(this.app.vault.on("create", (file) => {
+      markSearchDirty();
+      markTreeDirty(file);
+    }));
+    this.registerEvent(this.app.metadataCache.on("changed", markTreeDirty));
     this.registerEvent(this.app.vault.on("modify", (file) => {
       markSearchDirty();
       if (this.embeddedMd && file && file.path === this._embeddedNotePath) {
@@ -1973,12 +1981,15 @@ var HelmView = class extends ItemView {
     }));
     this.registerEvent(this.app.vault.on("delete", (file) => {
       markSearchDirty();
+      markTreeDirty(file);
       if (this._embeddedNotePath && file && file.path === this._embeddedNotePath) {
         this.closeEmbeddedNote();
       }
     }));
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
       markSearchDirty();
+      this._treeDirty = true;
+      if (Array.isArray(file?.children)) this.remapTree(oldPath, file.path);
       if (this._embeddedNotePath && oldPath === this._embeddedNotePath && file) {
         this._embeddedNotePath = file.path;
         if (this.embeddedMd) {
@@ -2052,6 +2063,7 @@ var HelmView = class extends ItemView {
   }
   async onClose() {
     this.destroySunDesk();
+    if (this.active === "journal") this.journal?.destroy();
     if (this._ro) {
       this._ro.disconnect();
       this._ro = null;
@@ -2172,6 +2184,17 @@ var HelmView = class extends ItemView {
   // 模块没有单独设置文件夹时，用模块名建一个同名目录。
   moduleTargetFolder(mod) {
     return moduleFolderOf(mod);
+  }
+  remapTree(from, to) {
+    const moved = (key) => movedFolderKey(key, from, to);
+    this.active = moved(this.active);
+    const expanded = [...this._navExpanded].map(moved);
+    this._navExpanded.clear();
+    for (const key of expanded) this._navExpanded.add(key);
+    if (this.deskDraft && !excludedDeskPath(this.plugin, to)) {
+      this.deskDraft.mode = moved(this.deskDraft.mode);
+      this.sunDesk?.modeLabel();
+    }
   }
   /* 写入模块条目。一个文件夹只对应一个模块——文件树里也不可能有两个同名文件夹，
    * 所以同一个文件夹上的其它条目（自动同步的 dir:、旧版留下的重复）一律让位。 */
@@ -2296,9 +2319,7 @@ var HelmView = class extends ItemView {
   submodulesOf(mod) {
     const dir = this.moduleTargetFolder(mod);
     if (!dir) return [];
-    const node = this.app.vault.getAbstractFileByPath(dir);
-    if (!node || !Array.isArray(node.children)) return [];
-    return node.children.filter((child) => Array.isArray(child.children)).filter((child) => !this.isModuleFolderIgnored(child.path)).sort(compareVaultNodes).map((child) => this.moduleForFolder(child.path)).filter(Boolean);
+    return treeFolders(this, dir).map((child) => this.moduleForFolder(child.path)).filter(Boolean);
   }
   moduleNoteFiles(mod) {
     return this.moduleFiles(mod).filter(
@@ -2331,17 +2352,9 @@ var HelmView = class extends ItemView {
     });
     return out;
   }
-  /* 导航根节点：没有被别的模块文件夹包含的配置模块。
-   * 顶层模块是用户挑出来的「入口」，入口以下则完全镜像文件树。 */
+  // 导航、面包屑和归入菜单都按当前文件树取根节点，配置仅提供显示名和图标。
   rootModules() {
-    const mods = this.getModules();
-    const dirs = mods.map((mod) => this.moduleTargetFolder(mod)).filter(Boolean);
-    return mods.filter((mod) => {
-      const dir = this.moduleTargetFolder(mod);
-      if (dir && this.isCanvasModuleFolder(dir)) return false;
-      if (!dir) return true;
-      return !dirs.some((other) => other && other !== dir && dir.startsWith(other + "/"));
-    });
+    return treeFolders(this, "").map((folder) => this.moduleForFolder(folder.path)).filter(Boolean);
   }
   // 从根模块到当前文件夹的链路，用于面包屑和导航展开
   modulePath(mod) {
@@ -2685,6 +2698,7 @@ var HelmView = class extends ItemView {
   showModuleMenu(mod, event) {
     if (!mod) return;
     const menu = new Menu();
+    menu.dom?.classList?.add("helm-menu");
     menu.addItem(
       (item) => item.setTitle("\u65B0\u5EFA\u6587\u4EF6").setIcon("file-plus").onClick(() => {
         void this.createFileInModule(mod);
@@ -2845,17 +2859,7 @@ var HelmView = class extends ItemView {
       this.plugin.remapModuleFolder(oldFolder, newFolder);
       mod.name = name;
       mod.folder = newFolder;
-      const oldId = "dir:" + oldFolder;
-      const newId = "dir:" + newFolder;
-      const remapId = (id) => {
-        if (id === oldId) return newId;
-        if (id.indexOf(oldId + "/") === 0) return newId + id.slice(oldId.length);
-        return id;
-      };
-      this.active = remapId(this.active);
-      const expanded = /* @__PURE__ */ new Set();
-      this._navExpanded.forEach((id) => expanded.add(remapId(id)));
-      this._navExpanded = expanded;
+      if (!node) this.remapTree(oldFolder, newFolder);
       await this.plugin.saveSettings();
       this.render();
       new Notice("\u5DF2\u91CD\u547D\u540D\u4E3A\u300C" + name + "\u300D");
@@ -2902,17 +2906,9 @@ var HelmView = class extends ItemView {
               }
             }
             this.plugin.remapModuleFolder(oldFolder, moved);
-            const oldId = "dir:" + oldFolder;
-            const newId = "dir:" + moved;
-            const remapId = (id) => {
-              if (id === oldId) return newId;
-              if (String(id).indexOf(oldId + "/") === 0) return newId + String(id).slice(oldId.length);
-              return id;
-            };
-            this.active = remapId(this.active);
-            const expanded = /* @__PURE__ */ new Set();
-            this._navExpanded.forEach((id) => expanded.add(remapId(id)));
-            this._navExpanded = expanded;
+            if (!node) this.remapTree(oldFolder, moved);
+            next.id = movedFolderKey(next.id, oldFolder, moved);
+            if (next.module) next.module = movedFolderKey(next.module, oldFolder, moved);
             folder = moved;
           }
         }
@@ -3147,6 +3143,7 @@ var HelmView = class extends ItemView {
   }
   showFileMenu(event, file) {
     const menu = new Menu();
+    menu.dom?.classList?.add("helm-menu");
     if (file && String(file.extension || "").toLowerCase() === "md") {
       menu.addItem(
         (item) => item.setTitle("在原生标签页中打开").setIcon("external-link").onClick(() => void this.plugin.openNativeFile(file))
@@ -3325,6 +3322,9 @@ var HelmView = class extends ItemView {
     }
     this._needsRefresh = false;
     this._ownership = null;
+    if (this._treeDirty && !this.sunDesk && (this._embeddedNotePath || ["canvas", "notes", "journal"].includes(this.active))) {
+      this.refreshNav();
+    }
     if (this.sunDesk) {
       this._mdFiles = this.app.vault.getMarkdownFiles();
       this._contentFiles = this._mdFiles.filter(isContentFile);
@@ -3341,10 +3341,9 @@ var HelmView = class extends ItemView {
       if (this.timeline) void this.timeline.refreshContent();
       return;
     }
-    if (this.active === "journal" && this.journal) {
-      this.journal.mount(this.contentEl.querySelector(".cl-scroll"));
-      return;
-    }
+    // The journal watches its own files. Remounting here after an autosave
+    // destroys CodeMirror's selection and interrupts an active IME composition.
+    if (this.active === "journal" && this.journal) return;
     if (this._embeddedNotePath && this.embeddedMd) {
       this.syncBoardNavCount();
       return;
@@ -3358,17 +3357,19 @@ var HelmView = class extends ItemView {
   /* 只重建左侧导航：文件树里增删、重命名文件夹后模块列表变了，
    * 但不该整页重绘（画布、卡片面板重绘会丢当前状态），所以只换掉 .cl-nav 这棵。 */
   refreshNav() {
-    if (this.sunDesk) return this.sunDesk.refresh();
+    if (this.sunDesk) return this.sunDesk.nav();
     if (!this.appEl) return;
     const main = this.appEl.querySelector(":scope > .cl-main");
     const old = this.appEl.querySelector(":scope > .cl-nav");
     if (!main || !old) return;
-    const tmp = document.createElement("div");
+    const scrollTop = old.querySelector(".cl-navlist")?.scrollTop;
+    const tmp = this.appEl.ownerDocument.createElement("div");
     this.renderNav(tmp);
     const nav = tmp.firstElementChild;
     if (!nav) return;
     this.appEl.insertBefore(nav, main);
     old.remove();
+    if (scrollTop) nav.querySelector(".cl-navlist").scrollTop = scrollTop;
     this.applyLayout();
   }
   /** 卡片文件写入后只刷新卡片数据，通知里有文件路径时不再整页 load */
@@ -3402,6 +3403,7 @@ var HelmView = class extends ItemView {
     this.refreshModulePage();
   }
   go(id) {
+    if (id === "journal" && this.active === id && this.journal) return;
     if (this._embeddedNotePath) this.destroyEmbeddedNote();
     if (id !== this.active && this._officePreviewPath) this.closeOfficePreview();
     if (this.active === "canvas" && id !== "canvas") this.destroyGallery();
@@ -3674,6 +3676,7 @@ var HelmView = class extends ItemView {
     this.applyLayout();
   }
   renderNav(root) {
+    this._treeDirty = false;
     const nav = root.createDiv({ cls: "cl-nav" });
     const brand = nav.createDiv({ cls: "cl-brand" });
     brand.createDiv({ cls: "cl-mark", text: "H" });
@@ -3760,7 +3763,7 @@ var HelmView = class extends ItemView {
     this.bindDropTarget(inboxItem, "root");
     const modules = navList.createDiv({ cls: "cl-navgroup" });
     const capRow = modules.createDiv({ cls: "cl-navcap-row" });
-    capRow.createDiv({ cls: "cl-navcap", text: "MODULES" });
+    capRow.createDiv({ cls: "cl-navcap", text: "文件树" });
     const capActs = capRow.createDiv({ cls: "cl-navcap-acts" });
     const addModule = capActs.createDiv({ cls: "cl-navcap-btn" });
     addModule.setAttribute("aria-label", "\u65B0\u5EFA\u6A21\u5757");
@@ -3772,9 +3775,26 @@ var HelmView = class extends ItemView {
     manageModule.onclick = () => this.openModuleManager();
     const allModules = this.getModules();
     const roots = this.rootModules();
+    const drawFile = (file, depth) => {
+      const note = file.extension === "md";
+      const item = addItem(modules, {
+        label: note ? file.basename : file.name,
+        icon: note ? "file-text" : "file",
+        active: file.path === this._embeddedNotePath,
+        depth,
+        onClick: () => {
+          if (treeFile(this, file.path) !== file) return this.refreshNav();
+          if (!note) return this.plugin.openNativeFile(file);
+          if (file.path !== this._embeddedNotePath) this.openFile(file);
+        }
+      });
+      item.title = file.path;
+    };
     const drawModule = (mod, depth) => {
       const key = moduleIdOf(mod);
       const children = this.submodulesOf(mod);
+      const files = treeFiles(this, this.moduleTargetFolder(mod));
+      const hasChildren = children.length > 0 || files.length > 0;
       const expanded = this._navExpanded.has(key);
       const index = allModules.indexOf(mod);
       const navItem = addItem(modules, {
@@ -3788,17 +3808,17 @@ var HelmView = class extends ItemView {
         count: (children.length ? this.moduleTreeNoteFiles(mod).length + this.moduleTreeOfficeFiles(mod).length : this.moduleNoteFiles(mod).length + this.moduleOfficeFiles(mod).length),
         depth,
         chevron: true,
-        hasChildren: children.length > 0,
+        hasChildren,
         expanded,
         onContextMenu: (event) => this.showModuleMenu(mod, event),
         onToggle: () => {
           if (expanded) this._navExpanded.delete(key);
           else this._navExpanded.add(key);
-          this.render();
+          this.refreshNav();
         },
         // 与文件树一致：有子模块时，点击模块名本身就展开/折叠；没有子模块则只做导航
         onClick: () => {
-          if (children.length) {
+          if (hasChildren) {
             if (expanded) this._navExpanded.delete(key);
             else this._navExpanded.add(key);
           }
@@ -3806,11 +3826,16 @@ var HelmView = class extends ItemView {
         }
       });
       this.bindDropTarget(navItem, "module", mod);
-      if (expanded) children.forEach((child) => drawModule(child, depth + 1));
+      if (expanded) {
+        children.forEach((child) => drawModule(child, depth + 1));
+        files.forEach((file) => drawFile(file, depth + 1));
+      }
     };
     roots.forEach((mod) => drawModule(mod, 0));
+    const looseFiles = treeFiles(this, "");
+    looseFiles.forEach((file) => drawFile(file, 0));
     // 没有文件夹就没有模块：这里只解释一句，不塞任何预置模块
-    if (!roots.length) {
+    if (!roots.length && !looseFiles.length) {
       modules.createDiv({ cls: "cl-navempty", text: "\u8DDF\u968F\u6587\u4EF6\u5939\uFF1A\u5E93\u91CC\u8FD8\u6CA1\u6709\u6587\u4EF6\u5939" });
     }
     const workspace = group("WORKSPACE");
@@ -3839,15 +3864,14 @@ var HelmView = class extends ItemView {
       onClick: () => this.go("journal")
     });
     const foot = nav.createDiv({ cls: "cl-navfoot" });
-    const themeMeta = getHelmTheme(this.plugin.currentTheme());
     const themeBtn = foot.createDiv({ cls: "cl-navitem cl-navtheme" });
-    themeBtn.setAttribute("aria-label", "\u5207\u6362\u4E3B\u9898\uFF08\u5F53\u524D\uFF1A" + themeMeta.name + "\uFF09");
-    const themeIcon = themeBtn.createDiv({ cls: "cl-navicon" });
-    setIcon(themeIcon, themeMeta.icon || "palette");
+    themeBtn.createDiv({ cls: "cl-navicon" });
     themeBtn.createDiv({ cls: "cl-navlabel", text: "\u4E3B\u9898" });
-    themeBtn.createDiv({ cls: "cl-navtheme-pill", text: themeMeta.shortName });
+    themeBtn.createDiv({ cls: "cl-navtheme-pill" });
+    this.syncThemeButton(themeBtn);
     themeBtn.onclick = (event) => {
       const menu = new Menu();
+      menu.dom?.classList?.add("helm-menu");
       const activeId = this.plugin.currentTheme();
       const activeMd = this.plugin.currentMarkdownStyle();
       HELM_THEMES.forEach((item) => {
@@ -3878,6 +3902,13 @@ var HelmView = class extends ItemView {
     setIcon(settingsIcon, "settings");
     settingsBtn.createDiv({ cls: "cl-navlabel", text: "\u8BBE\u7F6E" });
     settingsBtn.onclick = () => this.openSettings();
+  }
+  syncThemeButton(button = this.appEl?.querySelector(".cl-navtheme")) {
+    if (!button) return;
+    const theme = getHelmTheme(this.plugin.currentTheme());
+    button.setAttribute("aria-label", "切换主题（当前：" + theme.name + "）");
+    button.querySelector(".cl-navtheme-pill").textContent = theme.shortName;
+    setIcon(button.querySelector(".cl-navicon"), theme.icon);
   }
   renderHome(el) {
     this._contentFiles = this._contentFiles.filter((file) => visibleDeskNote(this.plugin, file));
@@ -4842,6 +4873,7 @@ var HelmView = class extends ItemView {
     setIcon(sortBtn.createSpan({ cls: "cl-inbox-sortico" }), "chevron-down");
     sortBtn.onclick = () => {
       const menu = new Menu();
+      menu.dom?.classList?.add("helm-menu");
       [["recent", "\u6700\u8FD1\u66F4\u65B0"], ["name", "\u540D\u79F0"]].forEach(([value, label]) => {
         menu.addItem((item) => {
           item.setTitle(label).setChecked((this._inboxSort || "recent") === value).onClick(() => {
@@ -5362,6 +5394,7 @@ var HelmView = class extends ItemView {
     setIcon(moreBtn, "more-horizontal");
     moreBtn.onclick = () => {
       const menu = new Menu();
+      menu.dom?.classList?.add("helm-menu");
       menu.addItem(
         (item) => item.setTitle("\u7F16\u8F91\u6A21\u5757").setIcon("settings").onClick(() => this.openModuleEditor(mod))
       );
@@ -5392,6 +5425,7 @@ var HelmView = class extends ItemView {
     setIcon(newBtn.createSpan({ cls: "cl-mdv-caret" }), "chevron-down");
     newBtn.onclick = () => {
       const menu = new Menu();
+      menu.dom?.classList?.add("helm-menu");
       menu.addItem(
         (item) => item.setTitle("\u65B0\u5EFA\u7B14\u8BB0").setIcon("file-plus").onClick(() => this.createModuleNote(mod))
       );
@@ -5954,9 +5988,14 @@ var HelmSettingTab = class extends PluginSettingTab {
     super(app, plugin);
     this.plugin = plugin;
   }
+  hide() {
+    this.syncTheme = null;
+    this.containerEl.removeClass("helm-preferences");
+  }
   display() {
     const { containerEl } = this;
     containerEl.empty();
+    containerEl.addClass("helm-preferences");
     new Setting(containerEl).setName("\u5E38\u89C4").setHeading();
     new Setting(containerEl).setName("\u79C1\u5BC6\u9875\u9762\u540D\u79F0").setDesc("\u663E\u793A\u5728\u5DE5\u4F5C\u53F0\u4FA7\u680F\u548C\u9875\u9762\u9876\u90E8\u3002\u5EFA\u8BAE\u4F7F\u7528\u4E2D\u6027\u4EE3\u53F7\u3002\u540D\u79F0\u4FDD\u5B58\u5728 Helm \u63D2\u4EF6\u8BBE\u7F6E\u4E2D\uFF0C\u8BBF\u95EE\u9501\u53EA\u9650\u4E8E\u754C\u9762\u3002").addText(
       (text) => text.setPlaceholder(DEFAULT_SECURE_MODULE_NAME).setValue(this.plugin.settings.secureJournalName || "").onChange(async (value) => {
@@ -5981,7 +6020,7 @@ var HelmSettingTab = class extends PluginSettingTab {
         });
       })
     );
-    new Setting(containerEl).setName("\u754C\u9762\u4E3B\u9898").setDesc("\u9009\u62E9 Helm \u5DE5\u4F5C\u53F0\u3001\u5361\u7247\u7B14\u8BB0\u4E0E\u753B\u5E03\u7684\u89C6\u89C9\u4E3B\u9898\u3002");
+    new Setting(containerEl).setName("界面主题").setDesc("与首页的「挂绳与外观」同步，应用到各模块、日记、画布和启用美化的 Markdown 笔记。");
     const themeGrid = containerEl.createDiv({ cls: "cl-theme-picker" });
     const renderThemeCards = () => {
       themeGrid.empty();
@@ -5989,10 +6028,11 @@ var HelmSettingTab = class extends PluginSettingTab {
       HELM_THEMES.forEach((item) => {
         const card = themeGrid.createEl("button", {
           cls: "cl-theme-card" + (item.id === activeId ? " is-active" : ""),
-          attr: { type: "button", "data-theme-id": item.id }
+          attr: { type: "button", "data-theme-id": item.id, "aria-pressed": String(item.id === activeId) }
         });
         const preview = card.createDiv({ cls: "cl-theme-preview" });
-        item.swatches.forEach((hex) => {
+        const dark = containerEl.ownerDocument.body.classList.contains("theme-dark");
+        (dark ? item.dark : item.swatches).forEach((hex) => {
           const dot = preview.createSpan({ cls: "cl-theme-swatch" });
           dot.style.background = hex;
         });
@@ -6001,11 +6041,7 @@ var HelmSettingTab = class extends PluginSettingTab {
         titleRow.createSpan({ cls: "cl-theme-name", text: item.name });
         if (item.id === activeId) titleRow.createSpan({ cls: "cl-theme-badge", text: "\u5F53\u524D" });
         meta.createDiv({ cls: "cl-theme-desc", text: item.desc });
-        card.onclick = async () => {
-          await this.plugin.setTheme(item.id);
-          renderThemeCards();
-          renderMascotPreview();
-        };
+        card.onclick = () => this.plugin.setTheme(item.id);
       });
     };
     renderThemeCards();
@@ -6038,6 +6074,11 @@ var HelmSettingTab = class extends PluginSettingTab {
       });
     };
     renderMascotPreview();
+    this.syncTheme = () => {
+      if (!containerEl.isConnected) return;
+      renderThemeCards();
+      renderMascotPreview();
+    };
     const mascotCfg = normalizeMascotSettings(this.plugin.settings && this.plugin.settings.mascot);
     new Setting(containerEl)
       .setName("启用 AI 伙伴 / 桌宠「舵豆」")
@@ -7300,7 +7341,10 @@ module.exports = class HelmPlugin extends Plugin {
     this.settings.secureJournalName = String(this.settings.secureJournalName || DEFAULT_SECURE_MODULE_NAME).trim().slice(0, 40) || DEFAULT_SECURE_MODULE_NAME;
     this.settings.secureJournalFolder = normalizeFolderPath(this.settings.secureJournalFolder);
     this.settings.secureJournalFolderVerifier = typeof this.settings.secureJournalFolderVerifier === "string" ? this.settings.secureJournalFolderVerifier : "";
-    this.settings.theme = normalizeHelmTheme(this.settings.theme);
+    this.settings.theme = this.currentTheme();
+    this.register(this.deskStore.subscribe(() => {
+      if (this.settings.theme !== this.currentTheme()) this.applyTheme();
+    }));
     this.settings.markdownStyle = normalizeMarkdownStyle(this.settings.markdownStyle);
     this.settings.markdownToc = saved.markdownToc !== false;
     this.settings.markdownToolbar = saved.markdownToolbar !== false;
@@ -7445,7 +7489,7 @@ module.exports = class HelmPlugin extends Plugin {
       callback: async () => {
         const nextId = nextHelmTheme(this.currentTheme());
         const nextMeta = getHelmTheme(nextId);
-        await this.setTheme(nextId);
+        if (!await this.setTheme(nextId)) return;
         new Notice("\u5DF2\u5207\u6362\u4E3A\u300C" + nextMeta.name + "\u300D\u4E3B\u9898");
       }
     });
@@ -7689,7 +7733,8 @@ module.exports = class HelmPlugin extends Plugin {
         if (this.mascot) this.mascot.pet();
       }
     });
-    this.addSettingTab(new HelmSettingTab(this.app, this));
+    this.helmSettingTab = new HelmSettingTab(this.app, this);
+    this.addSettingTab(this.helmSettingTab);
     await this.loadBundledPlugins();
     if (this.syncModulesFromVault()) await this.persistSettings();
     this._ttObserver = new MutationObserver((mutations) => {
@@ -7792,7 +7837,6 @@ module.exports = class HelmPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("css-change", () => {
         this.applyTheme();
-        this.refreshAll();
       })
     );
     this.registerEvent(
@@ -7893,6 +7937,9 @@ module.exports = class HelmPlugin extends Plugin {
     for (const mod of modules) {
       const folder = String(mod.folder || "");
       if (!folder) continue;
+      if (folder !== oldPath && !folder.startsWith(oldPath + "/")) continue;
+      mod.id = movedFolderKey(mod.id, oldPath, newPath);
+      if (mod.module) mod.module = movedFolderKey(mod.module, oldPath, newPath);
       if (folder === oldPath) {
         mod.folder = newPath;
         // 模块名就是文件夹名：在文件树里改名，导航上的名字跟着改（自己改过的不动）
@@ -7950,7 +7997,7 @@ module.exports = class HelmPlugin extends Plugin {
     return bodies;
   }
   currentTheme() {
-    return normalizeHelmTheme(this.settings && this.settings.theme);
+    return normalizeHelmTheme(this.deskStore?.state.theme ?? this.settings?.theme);
   }
   currentMarkdownStyle() {
     return normalizeMarkdownStyle(this.settings && this.settings.markdownStyle);
@@ -7977,8 +8024,10 @@ module.exports = class HelmPlugin extends Plugin {
       this.app.workspace.getLeavesOfType(VIEW_TYPE).forEach((leaf) => {
         if (leaf.view && leaf.view.containerEl) leaf.view.containerEl.dataset.helmTheme = themeId;
         if (leaf.view && leaf.view.appEl) leaf.view.appEl.dataset.helmTheme = themeId;
+        leaf.view?.syncThemeButton?.();
       });
     }
+    this.helmSettingTab?.syncTheme?.();
     if (this.mascot) this.mascot.syncTheme();
     return themeId;
   }
@@ -8000,10 +8049,17 @@ module.exports = class HelmPlugin extends Plugin {
     return list.length;
   }
   async setTheme(themeId) {
-    this.settings.theme = normalizeHelmTheme(themeId);
-    this.applyTheme();
-    await this.persistSettings();
-    this.refreshAll();
+    const theme = getHelmTheme(themeId);
+    try {
+      await this.deskStore.change((state) => {
+        if (state.theme === theme.name) return false;
+        state.theme = theme.name;
+      });
+      return true;
+    } catch (error) {
+      new Notice(error.deskMessage || "主题保存失败，已保留原来的配色。");
+      return false;
+    }
   }
   async setMarkdownToc(enabled) {
     this.settings.markdownToc = !!enabled;
@@ -8082,6 +8138,7 @@ module.exports = class HelmPlugin extends Plugin {
     this.settings.markdownStyle = normalizeMarkdownStyle(styleId);
     this.applyTheme();
     if (this.markdownChrome) this.markdownChrome.scheduleSync(10);
+    try { this.app.workspace.updateOptions?.(); } catch (e) {}
     await this.persistSettings();
   }
   // 处理更名前留在工作区里的旧标签页。
@@ -8455,7 +8512,7 @@ module.exports = class HelmPlugin extends Plugin {
     data.workspaceName = this.settings.workspaceName;
     data.sunPhotoFolder = this.settings.sunPhotoFolder || "";
     data.classicHome = !!this.settings.classicHome;
-    data.theme = this.currentTheme();
+    data.theme = normalizeHelmTheme(data.sunDesk?.theme ?? this.currentTheme());
     data.markdownStyle = this.currentMarkdownStyle();
     data.markdownToc = this.settings.markdownToc !== false;
     data.markdownToolbar = this.settings.markdownToolbar !== false;
