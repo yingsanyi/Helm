@@ -202,6 +202,54 @@ test("reranking updates the summary only, records compact deltas and retains pri
   assert.equal(writes.length, 3);
 });
 
+test("a Chinese brief augments an existing report without changing a byte of the ranking, raw history or user notes", async () => {
+  const { run, plugin, files, writes } = setup();
+  const { path } = await run();
+  const file = files.get(path);
+  file.text += "个人批注\n\n- [[手写笔记]]\n";
+  const before = file.text;
+  const marker = before.indexOf("<!-- helm-trend:v1 ");
+  const lead = "两种记录方式都保留了原始资料。";
+  const point = "先把图像在本地分类，再记录相同和不同之处。";
+  const brief = {
+    source: "github", lead,
+    items: [{ id: first.id, headline: "归纳观察记录", point }, { id: second.id, headline: "检查证据", point: "用已有记录复核。"}],
+    insights: [{ text: "两者都能整理资料，区别在于何时归类。", ids: [first.id, second.id] }]
+  };
+  const sync = () => archiveTrend(plugin, folder, "github", day, [first, second], at, brief);
+  await sync();
+  const updated = file.text;
+  assert(updated.startsWith(before.slice(0, marker)));
+  assert(updated.endsWith(before.slice(marker)));
+  assert(updated.includes(lead) && updated.includes(point));
+  assert(updated.indexOf("## 今日要点") < updated.indexOf("## 榜单"));
+  await sync();
+  assert.equal(file.text, updated);
+  assert.equal(writes.length, 2);
+  brief.lead = "这是另一条中文观察。";
+  await sync();
+  assert.equal(file.text.match(/## 今日要点/g).length, 1);
+  assert(file.text.includes(brief.lead));
+  const manual = file.text.replace(point, point + " 我的补充。");
+  file.text = manual;
+  brief.lead = "意外的覆盖请求";
+  await sync();
+  assert.equal(file.text, manual);
+});
+
+test("untrusted text from a summary can only link to validated public sources", async () => {
+  const { plugin, files } = setup();
+  const hostile = "不可信内容 ![[内嵌]] <script> [文字](obsidian://run) \n# 标题";
+  const brief = { source: "github", lead: hostile,
+    items: [{ id: first.id, headline: hostile, point: hostile }],
+    insights: [{ ids: [first.id, second.id, "missing"], text: hostile }]
+  };
+  const { path } = await archiveTrend(plugin, folder, "github", day, [first, second], at, brief);
+  const text = files.get(path).text;
+  assert.doesNotMatch(text, /!\[\[|<script>|obsidian:|\n# 标题/);
+  assert.match(text, /https:\/\/github\.com\/Org\/Sun/);
+});
+
 test("retains scientific punctuation, repository identifiers and the source rank without a duplicate statistics prefix", async () => {
   const { run, files } = setup();
   const row = {

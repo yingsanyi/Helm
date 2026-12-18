@@ -1031,9 +1031,8 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 .trendSource.ai .trendOrigin{color:var(--gold)}
 .trendSource .trendHeadline{
   display:-webkit-box;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis;
-  -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:1.02em;font-weight:520;line-height:1.42
+  -webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:.97em;font-weight:490;line-height:1.52
 }
-.trendSource.github .trendHeadline{-webkit-line-clamp:1}
 .trendSource:hover .trendHeadline{color:var(--forest);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .trendStories::after{content:"";height:1px;flex:none;background:var(--line);order:1}
 .trendSource.ai{order:2}
@@ -1053,19 +1052,19 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 #modal .trendSection h3{margin:0 0 3px;color:var(--forest);flex-wrap:wrap}
 #modal .trendSection:last-child h3{color:var(--gold)}
 .trendSection h3 small{margin-left:auto;font-weight:450}
-.trendSection ol{padding:0;margin:11px 0 0}
-.trendSection li{display:flex;gap:12px;padding:5px 0;font-size:.9rem;line-height:1.46;overflow-wrap:anywhere}
-.trendSection li b{flex:none;min-width:2ch;white-space:nowrap;font:italic 15px/1.38 Georgia,serif;color:var(--grey)}
-.trendSection li span{min-width:0}
-.trendSection a{color:inherit;text-decoration:none}
+.trendLead{margin:12px 0;font-size:1.04rem;font-weight:620;line-height:1.6;text-wrap:pretty}
+.trendInsight{padding-left:13px;border-left:2px solid var(--line);margin-top:14px;overflow-wrap:anywhere}
+.trendInsight p{margin:0;font-size:.91rem;line-height:1.76}
+.trendEvidence{margin-top:4px;font-size:.78rem;color:var(--grey);line-height:1.65}
+.trendSection a{color:var(--forest);text-decoration:none}
 .trendSection a:hover,.trendSection a:focus-visible{color:var(--forest);text-decoration:underline;text-underline-offset:3px}
 .trendSection .formEnd{margin-top:12px;font-size:.88rem}
 .trendHint,.trendWarning{font-size:.825rem;color:var(--grey);line-height:1.65;margin:9px 0 16px;white-space:pre-line;overflow-wrap:anywhere}
 .trendWarning{color:var(--gold)}
 .trendAuto{font-size:.92rem}
 .trendAuto input{appearance:auto;accent-color:var(--forest);width:16px;height:16px}
-.sortRow [data-third]{margin-right:auto;max-width:40%}
+.sortRow :is([data-third],[data-sixth]){margin-right:auto;max-width:40%}
 @container desk (max-width:400px){
-  .sortRow [data-third]{max-width:34%;font-size:.83rem}
+  .sortRow :is([data-third],[data-sixth]){max-width:34%;font-size:.83rem}
   .trendSection h3 small{width:100%;margin:0}
 }

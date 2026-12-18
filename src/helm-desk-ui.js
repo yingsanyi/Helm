@@ -1,4 +1,5 @@
 const { Art } = require("./helm-desk-art.js");
+const { activityCard } = require("./helm-activity-card.js");
 const { localDay, daysFrom, PHASES, readingWeek } = require("./helm-desk-model.js");
 const { makeTaskRef } = require("./helm-tasks.js");
 const { icon } = Art;
@@ -170,6 +171,7 @@ function cardParts(d, id, size) {
         btn("finance", icon("file") + "决策日记") + mini("finance", "打开手记", "", "textGreen")
       ];
     case 6:
+      if (state.sixthCard !== "recent") return activityCard(d, size);
       return [
         '<div class="recentTools">' + square("inkDetail", "", "heatmap", "书架足迹") +
           square("search", "", "search", "搜索笔记") + "</div>",
@@ -196,25 +198,26 @@ function trendCard(d) {
   const service = d.plugin.trends;
   const state = service?.state;
   const configured = !!state?.folder;
-  const sources = [["github", "GitHub Trending", "repository"], ["ai", "AI Trending", "spark"]];
-  const rows = sources.map(([key, name, symbol]) => {
+  const sources = [["github", "GitHub 项目", "GitHub Trending", "repository"], ["ai", "AI 论文", "AI Trending", "spark"]];
+  const rows = sources.map(([key, name, origin, symbol]) => {
     const snapshot = state?.[key];
     const top = snapshot?.preview?.[0];
-    const stat = top?.meta?.split(" · ")[1]?.replace("今日 ", "") || "";
-    const title = top?.title || (service?.busy ? "正在获取…" : configured ? "打开日报查看更新" :
+    const stat = top ? snapshot.count + (key === "github" ? " 项" : " 篇") : "";
+    const title = snapshot?.overview?.lead || (service?.busy ? service.stage || "正在获取…" : configured ?
+      (top ? "打开日报查看资料，刷新可生成中文要点" : "打开日报查看更新") :
       key === "github" ? "探索热门开源项目" : "追踪热门 AI 论文");
     const note = service?.errors?.[key] ? "未更新" : snapshot?.day && snapshot.day !== d.day ?
       snapshot.day.slice(5).replace("-", "/") : stat;
     return btn(!configured ? "trendSetup" : top ? "trendOpen" : "trendHub",
       '<span class="trendOrigin">' + icon(symbol) + escape(name) + small(note) + "</span>" +
       '<span class="trendHeadline">' + escape(title) + "</span>", key, "trendSource " + key,
-      (top ? "打开完整日报 · " : "") + name + " · " + title);
+      (top ? "打开完整日报 · " : "") + origin + " · " + title);
   });
   return [
     '<div class="recentTools">' + square("trendSwap", "", "swap", "切换到在读文献架") + "</div>",
     '<div class="trendStories">' + rows.join("") + "</div>",
     btn("trendSetup", icon("settings") + "归档设置") +
-      mini("trendHub", service?.busy ? "更新中…" : "全部日报 ↗", "", "textGreen")
+      mini("trendHub", service?.busy ? "更新中…" : "查看要点 ↗", "", "textGreen")
   ];
 }
 
@@ -222,8 +225,11 @@ function paper(d, card) {
   const [status, body, foot] = cardParts(d, card.id, card.size);
   const { id } = card;
   const trends = id === 3 && d.data.thirdCard !== "books";
-  const title = id === 3 && !trends ? "在读文献架" : labels[id];
-  return `<div class="paperTop">${span("TAG-0" + id)}${span(trends ? "TRENDS" : keys[id])}</div><div class="cardTitle">${icon(trends ? "trends" : symbols[id])}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+  const activity = id === 6 && d.data.sixthCard !== "recent";
+  const title = activity ? "笔记活动" : id === 3 && !trends ? "在读文献架" : labels[id];
+  const key = activity ? "ACTIVITY" : trends ? "TRENDS" : keys[id];
+  const symbol = activity ? "activityWave" : trends ? "trends" : symbols[id];
+  return `<div class="paperTop">${span("TAG-0" + id)}${span(key)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
 }
 function timeline(d, all = false) {
   let last = "";

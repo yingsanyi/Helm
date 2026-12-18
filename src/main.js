@@ -5746,6 +5746,28 @@ var HelmSettingTab = class extends PluginSettingTab {
         });
       })
     );
+    const store = this.plugin.deskStore;
+    new Setting(containerEl).setName("首页第六张挂卡")
+      .setDesc("选择笔记活动曲线或继续编辑。切换不会清空访问记录，也不会移动其他挂卡。")
+      .addDropdown((choice) => {
+        const selected = () => store.state.layout.some((item) => item.id === 6) ? store.state.sixthCard : "hidden";
+        choice.addOption("activity", "笔记活动").addOption("recent", "继续编辑").addOption("hidden", "隐藏");
+        choice.setValue(selected()).onChange(async (value) => {
+          try {
+            await store.change((state) => {
+              if (value === "hidden") {
+                state.layout = state.layout.filter((item) => item.id !== 6);
+                return;
+              }
+              state.sixthCard = value;
+              if (!state.layout.some((item) => item.id === 6)) state.layout.push({ id: 6, size: "M" });
+            });
+          } catch (_) {
+            choice.setValue(selected());
+            new Notice("挂卡设置未能保存，请稍后重试。");
+          }
+        });
+      });
     new Setting(containerEl).setName("界面主题").setDesc("与首页的「挂绳与外观」同步，应用到各模块、日记、画布和启用美化的 Markdown 笔记。");
     const themeGrid = containerEl.createDiv({ cls: "cl-theme-picker" });
     const renderThemeCards = () => {

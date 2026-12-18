@@ -129,7 +129,13 @@ function activityDetail(data, selection = "", limit = BATCH_SIZE) {
     const [path, key] = JSON.parse(selection);
     const row = data.rows.find((item) => item.path === path);
     const i = data.axis.findIndex((col) => col.key === key);
-    if (row && (!key || i !== -1)) {
+    if (path === null && i !== -1 && !data.axis[i].future) {
+      group = new Map();
+      for (const folder of data.rows) {
+        for (const [filePath, record] of folder.cells[i]) group.set(filePath, record);
+      }
+      title = "全部书架 · " + data.axis[i].label;
+    } else if (row && (!key || i !== -1)) {
       group = key ? row.cells[i] : row.notes;
       title = row.label + (key ? " · " + data.axis[i].label : "");
     } else selection = "";

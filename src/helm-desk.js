@@ -22,7 +22,7 @@ const { DeskDialogs } = require("./helm-desk-dialogs.js");
 const { showReports } = require("./helm-trend-ui.js");
 const { activityMap, activityPreview, activityDetail, bindActivityPreview, BATCH_SIZE } = require("./helm-desk-activity.js");
 const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
-const styles = require("../build/helm-desk.css");
+const styles = require("../build/helm-desk.css") + "\n" + require("../build/helm-activity-card.css");
 const albumAtlas = require("../build/album/prints.webp");
 
 const modes = ["灵感", "待办", "等待反馈", "理财", "收集箱"];
@@ -149,7 +149,10 @@ class SunDesk extends DeskDialogs {
     this.motion?.addEventListener?.("change", this.onMotion);
     this.clock = this.win.setInterval(() => {
       this.renderTimer();
-      if (this.inkRange === "today" && this.inkPeriod !== Math.floor(new Date().getHours() / 4)) this.paintActivity();
+      if (this.inkRange === "today" && this.inkPeriod !== Math.floor(new Date().getHours() / 4)) {
+        this.paintActivity();
+        this.board();
+      }
     }, 1000);
     this.$("surface").hidden = !!page;
     this.$("pageFrame").hidden = !page;
@@ -351,7 +354,7 @@ class SunDesk extends DeskDialogs {
     const now = Date.now();
     this.inkPeriod = Math.floor(new Date(now).getHours() / 4);
     if (map.hidden && !expand && !open) return;
-    const data = activityMap(this.view, this.data, this.inkRange, now);
+    const data = this.activity = activityMap(this.view, this.data, this.inkRange, now);
     if (!map.hidden) replaceContent(map, activityPreview(data));
     if (!expand && !open) return;
     const content = activityDetail(data, this.inkSelection, this.inkLimit);
@@ -742,8 +745,9 @@ class SunDesk extends DeskDialogs {
             this.inkRange = id;
             this.inkSelection = "";
             this.inkLimit = BATCH_SIZE;
-            const area = this.dialog.open ? this.$("modalContent") : this.$("inkMap");
+            const area = this.dialog.open ? this.$("modalContent") : el?.closest(".c6") || this.$("inkMap");
             this.paintActivity();
+            this.board();
             area.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
             return;
           }

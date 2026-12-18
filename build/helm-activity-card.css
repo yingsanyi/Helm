@@ -1,0 +1,178 @@
+/* A single steady ink line on the same paper as the other hanging cards. */
+#board .paper:has(.shelfTrace) {
+  --trace-ink: #34644f;
+  --trace-high: #aa5b27;
+  --trace-muted: color-mix(in srgb, var(--fg) 70%, var(--card));
+}
+.desk[data-theme="画廊白"] #board .paper:has(.shelfTrace) { --trace-ink: #425c63; --trace-high: #905936; }
+.desk[data-theme="复古斑驳"] #board .paper:has(.shelfTrace) { --trace-ink: #804021; --trace-high: #48613f; }
+.desk[data-theme="清晰绿"] #board .paper:has(.shelfTrace) { --trace-ink: #087957; --trace-high: #a25121; }
+
+#board .traceRange {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--trace-muted);
+  font-size: clamp(11px,.84em,13px);
+  white-space: nowrap;
+}
+#board .traceRange button { padding: 4px 6px; min-height: 24px; border-radius: 5px; }
+#board .traceRange button[aria-pressed="true"] {
+  color: var(--trace-ink);
+  font-weight: 620;
+  background: color-mix(in srgb, var(--trace-ink) 10%, transparent);
+}
+#board .traceRange button:hover { color: var(--trace-ink); }
+
+.shelfTrace {
+  --trace-gap: 26px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: shelf-trace / size;
+  font-variant-numeric: tabular-nums;
+  color: var(--trace-ink);
+  padding-bottom: var(--trace-gap);
+}
+.shelfTrace .traceSummary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+  font-size: clamp(11px,.9em,14px);
+  margin: clamp(0px,3cqh,8px) 0 clamp(10px,12cqh,22px);
+  color: var(--trace-muted);
+  white-space: nowrap;
+}
+.shelfTrace .traceTotal { display: flex; align-items: baseline; gap: 6px; }
+.shelfTrace .traceTotal b {
+  font: 500 clamp(26px,22cqh,38px)/1 Georgia, "Songti SC", serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--trace-ink);
+  letter-spacing: -.035em;
+}
+.shelfTrace .traceHigh { font-size: .94em; }
+.shelfTrace .traceHigh::before {
+  display: inline-block;
+  content: "";
+  height: 6px;
+  width: 6px;
+  margin: 0 5px 2px 0;
+  background: var(--trace-high);
+  border-radius: 50%;
+}
+.shelfTrace .tracePlot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--samples),minmax(0,1fr));
+}
+.shelfTrace .tracePlot svg {
+  position: absolute;
+  top: 0;
+  left: calc(50% / var(--samples));
+  width: calc(100% - 100% / var(--samples));
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.shelfTrace .traceGrid { opacity: .18; }
+.shelfTrace.is-empty .traceLine { opacity: .4; stroke-width: 1.25; }
+.shelfTrace .tracePoint,.shelfTrace .traceFuture {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--trace-ink);
+}
+.shelfTrace .traceTick {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  padding-top: 8px;
+  text-align: center;
+  font-size: clamp(11px,.83em,13px);
+  color: var(--trace-muted);
+}
+.shelfTrace .traceFuture .traceTick { opacity: .55; }
+.shelfTrace .traceNow .traceTick { color: var(--trace-ink); font-weight: 650; }
+.shelfTrace .traceNow::before {
+  position: absolute;
+  content: "";
+  inset: var(--point-y) auto 0 50%;
+  border-left: 1px dashed color-mix(in srgb,var(--trace-ink) 43%,transparent);
+}
+.shelfTrace .traceDot {
+  position: absolute;
+  top: var(--point-y);
+  left: 50%;
+  transform: translate(-50%,-50%);
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1.6px solid var(--trace-ink);
+  background: var(--card);
+}
+.shelfTrace .traceNow .traceDot,.shelfTrace .tracePeak .traceDot {
+  width: 10px;
+  height: 10px;
+  background: var(--trace-ink);
+  border: 1.5px solid var(--card);
+}
+.shelfTrace .tracePeak .traceDot { background: var(--trace-high); }
+.shelfTrace .traceNow .traceDot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--trace-ink) 16%, transparent); }
+.shelfTrace .traceValue {
+  position: absolute;
+  top: var(--point-y);
+  left: 50%;
+  transform: translate(-50%,calc(-100% - 8px));
+  display: none;
+  min-width: 20px;
+  color: var(--card);
+  background: var(--trace-ink);
+  border-radius: 5px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.shelfTrace .tracePoint:is(:hover,:focus-visible) .traceValue { display: block; }
+.shelfTrace .tracePoint .traceValue.below { transform: translate(-50%,8px); }
+.shelfTrace .tracePoint:focus-visible { outline: none; }
+.shelfTrace .tracePoint:focus-visible .traceDot { outline: 1px solid var(--trace-ink); outline-offset: 2px; }
+.shelfTrace .tracePoint:is(:hover,:focus-visible) .traceDot {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--trace-ink) 20%, transparent);
+}
+.shelfTrace .tracePoint:is(:hover,:focus-visible) .traceTick { color: var(--trace-ink); font-weight: 650; }
+.shelfTrace .traceEmpty {
+  position: absolute;
+  bottom: 32%;
+  margin: auto;
+  align-self: center;
+  font-size: .9em;
+  color: var(--trace-muted);
+  pointer-events: none;
+}
+.shelfTrace.is-empty:has(.tracePoint:is(:hover,:focus-visible)) .traceEmpty { visibility: hidden; }
+#board .traceActivity { color: var(--trace-muted); font-size: .94em; }
+#board .traceActivity + button { color: var(--trace-ink); }
+@container shelf-trace (max-height:100px) {
+  .shelfTrace .traceSummary { margin: 0 0 8px; }
+  .shelfTrace .traceTick { padding-top: 6px; }
+  .shelfTrace .traceEmpty { bottom: 31%; }
+}
+@container shelf-trace (max-width:198px) {
+  .shelfTrace .traceHigh { display: none; }
+}
+@container shelf-trace (max-width:288px) {
+  .shelfTrace.large-total .traceHigh { display: none; }
+  .shelfTrace.large-total .traceTotal b { font-size: 23px; }
+}

@@ -1,19 +1,22 @@
 const { localDay } = require("./helm-desk-model.js");
 const { fetchTrend } = require("./helm-trend-sources.js");
 const { archiveTrend, validTrendFolder } = require("./helm-trend-archive.js");
+const { overview } = require("./helm-trend-brief.js");
+const { summarizeTrends } = require("./helm-trend-digest.js");
 
 const SOURCES = ["github", "ai"];
 const NAMES = { github: "GitHub Trending", ai: "AI Trending" };
 const message = (text) => Object.assign(new Error(text), { deskMessage: text });
 
-function trendSnapshot(day, at, path, items) {
-  // Cache only the small homepage preview. The full archive belongs to the vault.
+function trendSnapshot(day, at, path, items, digest) {
+  // Keep reusable public summaries separate from the user's Markdown and notes.
   const preview = items.slice(0, 3).map(({ title, meta, id }) => ({
     id: String(id).slice(0, 210),
     title: String(title).slice(0, 280),
     meta: String(meta || "").slice(0, 120)
   }));
-  return { day, at, path, count: items.length, preview };
+  return { day, at, path, count: items.length, preview, digest, overview: overview(digest?.source ||
+    (items[0]?.id?.includes("/") ? "github" : "ai"), items, digest) };
 }
 
 class TrendService {
@@ -23,12 +26,13 @@ class TrendService {
     this.requestUrl = requestUrl;
     const dir = plugin.manifest.dir || (this.vault.configDir || ".obsidian") + "/plugins/" + plugin.manifest.id;
     this.config = dir + "/trending.json";
-    this.state = { version: 1, folder: "", auto: false };
+    this.state = { version: 1, folder: "", auto: false, summarize: false };
     this.raw = null;
     this.errors = {};
     this.listeners = new Set();
     this.retry = {};
     this.busy = false;
+    this.stage = "";
     this.closed = false;
   }
   subscribe(callback) {
@@ -80,7 +84,7 @@ class TrendService {
     return !!folder && validTrendFolder(this.plugin, folder) &&
       Array.isArray(this.vault.getAbstractFileByPath(folder)?.children);
   }
-  async configure(folder, auto, create) {
+  async configure(folder, auto, create, summarize = this.state.summarize === true) {
     if (this.busy) throw message("正在刷新日报，请稍后再试。");
     if (this.configError) throw message(this.configError);
     if (!validTrendFolder(this.plugin, folder)) throw message("请使用普通笔记目录，避开隐藏、私密或排除目录。");
@@ -95,7 +99,7 @@ class TrendService {
         }
       }
       if (!this.available(folder)) throw message("未找到这个文件夹，请重新选择或新建。");
-      const next = { ...this.state, folder, auto: !!auto };
+      const next = { ...this.state, folder, auto: !!auto, summarize: !!summarize };
       if (folder !== this.state.folder) {
         for (const source of SOURCES) delete next[source];
       }
@@ -122,6 +126,7 @@ class TrendService {
       (this.state[key]?.day !== day && (!this.retry[key] || this.retry[key] <= now)));
     if (!pending.length) return;
     this.busy = true;
+    this.stage = "获取榜单…";
     this.notify();
     const results = {};
     try {
@@ -133,9 +138,15 @@ class TrendService {
           if (batch.status === "rejected") throw batch.reason;
           if (!this.available(folder) || await this.readConfig() !== this.raw || this.closed) throw message("归档位置已变化，请重新加载设置。");
           const items = batch.value;
-          const result = await archiveTrend(this.plugin, folder, key, day, items, now);
+          const useModel = this.state.summarize === true;
+          this.stage = useModel ? (key === "github" ? "提炼项目要点…" : "解读论文…") : "生成中文概览…";
+          this.notify();
+          const digest = await summarizeTrends(useModel ? this.plugin : null, key, items, this.state[key]?.digest);
           if (this.closed) break;
-          const entry = trendSnapshot(day, now, result.path, items);
+          if (!this.available(folder) || await this.readConfig() !== this.raw) throw message("归档位置已变化，本次未写入。");
+          const result = await archiveTrend(this.plugin, folder, key, day, items, now, digest);
+          if (this.closed) break;
+          const entry = trendSnapshot(day, now, result.path, items, digest);
           await this.persist({ ...this.state, [key]: entry });
           results[key] = result;
           delete this.errors[key];
@@ -148,6 +159,7 @@ class TrendService {
       return results;
     } finally {
       this.busy = false;
+      this.stage = "";
       this.notify();
     }
   }

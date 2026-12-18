@@ -1,5 +1,6 @@
 const { isAiExcludedPath } = require("./privacy-boundary.js");
 const { openEditorsMatchSource } = require("./secure-file-guards.js");
+const { topicFor, overview } = require("./helm-trend-brief.js");
 
 const sources = { github: "GitHub Trending", ai: "AI Trending" };
 const queues = new WeakMap();
@@ -81,7 +82,7 @@ async function prepare(source, items) {
     const stats = typeof item.meta === "string" ? item.meta : "";
     const prefix = /^#([1-9]\d{0,4})(?:\s*·\s*|$)/.exec(stats);
     const rank = prefix ? Number(prefix[1]) : rows.length + 1;
-    rows.push({ rank, title, url, summary: plain(item.summary), meta: plain(stats.slice(prefix?.[0].length || 0)) });
+    rows.push({ rank, title, url, sourceId: item.id, summary: plain(item.summary), meta: plain(stats.slice(prefix?.[0].length || 0)) });
   }
   if (!rows.length) throw failure("未取得有效的榜单条目，未写入归档。");
   return Promise.all(rows.map(async (row) => {
@@ -130,8 +131,64 @@ function changes(rows, prior) {
   return { added, updated, details };
 }
 
-async function compose(text, marker, source, rows, clock) {
+function briefBody(source, rows, brief, eol) {
+  const byId = new Map(rows.map((row) => [row.sourceId, row]));
+  const points = new Map(brief.items.map((item) => [item.id, item]));
+  const { lead, insights } = overview(source, rows.map((row) => ({ ...row, id: row.sourceId })), brief);
+  const lines = ["## 今日要点", "", "**" + plain(lead) + "**"];
+  for (const entry of insights) {
+    const refs = entry.ids.map((id) => byId.get(id)).filter(Boolean);
+    if (!refs.length || !refs.every((ref) => ref.url)) continue;
+    const links = refs.map((row) => "[第 " + row.rank + (source === "ai" ? " 篇" : " 项") + "](" + row.url + ")");
+    lines.push("", plain(entry.text) + "　" + links.join(" · "));
+  }
+  const groups = new Map();
+  let covered = 0;
+  for (const row of rows) {
+    const point = points.get(row.sourceId);
+    if (!point?.headline || !point.point) continue;
+    const topic = topicFor(source, row.title, point.headline);
+    if (!groups.has(topic)) groups.set(topic, []);
+    const title = plain(point.headline);
+    groups.get(topic).push(
+      "**[" + String(row.rank).padStart(2, "0") + "　" + title + "](" + row.url + ")**" +
+      (source === "github" ? "　" + row.title : ""), "", plain(point.point), ""
+    );
+    covered++;
+  }
+  if (covered) {
+    lines.push("", "## 按主题阅读", "", "编号对应原榜排名，点击中文标题打开原文。", "");
+    for (const [topic, entries] of groups) lines.push("### " + topic, "", ...entries);
+  }
+  if (covered < rows.length) {
+    lines.push("", covered ? "已解读 " + covered + " 项，其他条目见下方原始资料。" :
+      "以上为本地统计，未生成逐条解读。完整资料保留在下方。");
+  }
+  return lines.join(eol).trim() + eol;
+}
+
+// Keep the Chinese reading guide independent of the ranking/history so that
+// an existing daily file can gain a digest even on an unchanged source day.
+async function withBrief(text, marker, source, rows, brief, eol) {
+  if (!brief || brief.source !== source || !Array.isArray(brief.items)) return text;
+  const end = text.indexOf(marker);
+  const prefix = text.slice(0, end);
+  const body = briefBody(source, rows, brief, eol);
+  const hash = await digest(body);
+  const old = /^<!-- helm-trend:brief ([a-f0-9]{64}) -->\r?\n([\s\S]*?)^<!-- \/helm-trend:brief -->\r?\n/m.exec(prefix);
+  if (old?.[1] === hash) return text;
+  const block = "<!-- helm-trend:brief " + hash + " -->" + eol + body + "<!-- /helm-trend:brief -->" + eol;
+  // A user-edited block is left byte-for-byte intact, including its comments.
+  if (old) {
+    if (await digest(old[2]) !== old[1]) return text;
+    return text.slice(0, old.index) + block + text.slice(old.index + old[0].length);
+  }
+  return prefix + block + eol + text.slice(end);
+}
+
+async function compose(original, marker, source, rows, clock, brief) {
   const eol = marker.endsWith("\r\n") ? "\r\n" : "\n";
+  const text = await withBrief(original, marker, source, rows, brief, eol);
   const start = text.indexOf(marker) + marker.length;
   const rest = text.slice(start);
   const { added, updated, details } = changes(rows, history(rest));
@@ -209,7 +266,7 @@ function checkEditors(workspace, path, source) {
   if (!openEditorsMatchSource(leaves, path, source)) throw conflict();
 }
 
-async function write(plugin, directory, source, day, rows, clock) {
+async function write(plugin, directory, source, day, rows, clock, brief) {
   const vault = plugin.app.vault;
   const owner = "<!-- helm-trend:v1 " + source + " " + day + " -->";
   const header = "---\nhelm_trending: true\nsource: " + source + "\ndate: " + day + "\n---\n";
@@ -239,7 +296,7 @@ async function write(plugin, directory, source, day, rows, clock) {
     const marker = owner + (original.includes(owner + "\r\n") ? "\r\n" : "\n");
     if (!original.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").startsWith(header) ||
         original.split(marker).length !== 2) continue;
-    const next = await compose(original, marker, source, rows, clock);
+    const next = await compose(original, marker, source, rows, clock, brief);
     const result = { path, added: next.added, updated: next.updated };
     check();
     if (!checkFile(plugin, path, file)) throw conflict();
@@ -253,14 +310,14 @@ async function write(plugin, directory, source, day, rows, clock) {
     return result;
   }
   if (!free) throw conflict();
-  const next = await compose(initial, owner + "\n", source, rows, clock);
+  const next = await compose(initial, owner + "\n", source, rows, clock, brief);
   check();
   if (blocked(plugin, free) || vault.getAbstractFileByPath(free)) throw conflict();
   await vault.create(free, next.text);
   return { path: free, added: next.added, updated: next.updated };
 }
 
-async function archiveTrend(plugin, folder, source, day, items, at) {
+async function archiveTrend(plugin, folder, source, day, items, at, brief) {
   if (typeof source !== "string" || !Object.hasOwn(sources, source) || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
       !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
       !Number.isFinite(at) || !Number.isFinite(new Date(at).getTime()) || !Array.isArray(items)) {
@@ -272,7 +329,7 @@ async function archiveTrend(plugin, folder, source, day, items, at) {
   const vault = plugin.app.vault;
   const job = (queues.get(vault) || Promise.resolve()).then(async () => {
     const rows = await prepare(source, items);
-    return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8));
+    return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8), brief);
   });
   queues.set(vault, job.catch(() => {}));
   return job;

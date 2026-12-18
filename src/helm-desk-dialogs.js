@@ -414,13 +414,19 @@ class DeskDialogs extends DeskProjects {
   }
   layout() {
     const list = this.layoutDraft;
-    const cardName = (id) => id === 3 && this.thirdDraft === "books" ? "在读文献架" : labels[id];
+    const cardName = (id) => id === 6 && this.sixthDraft !== "recent" ? "笔记活动" :
+      id === 3 && this.thirdDraft === "books" ? "在读文献架" : labels[id];
+    const cardPicker = (id) => {
+      if (id === 3) return '<select aria-label="切换趋势日报或在读文献" data-third><option value="trends">趋势日报</option><option value="books"' +
+        (this.thirdDraft === "books" ? " selected" : "") + '>在读文献架</option></select>';
+      if (id === 6) return '<select aria-label="切换笔记活动或继续编辑" data-sixth><option value="activity">笔记活动</option><option value="recent"' +
+        (this.sixthDraft === "recent" ? " selected" : "") + '>继续编辑</option></select>';
+      return span(labels[id]);
+    };
     const html = list
       .map(
         ({ id, size }, i) =>
-          `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${id === 3 ?
-            '<select aria-label="切换趋势日报或在读文献" data-third><option value="trends">趋势日报</option><option value="books"' +
-            (this.thirdDraft === "books" ? " selected" : "") + '>在读文献架</option></select>' : span(labels[id])}${
+          `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${cardPicker(id)}${
             i
               ? `<select aria-label="${cardName(id)}尺寸" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size === v ? " selected" : ""}>${["小", "中", "大"][n]}</option>`).join("")}</select>` +
                 btn("up", "↑", i, "mini", "上移") +
@@ -445,6 +451,7 @@ class DeskDialogs extends DeskProjects {
     );
     el.onchange = (e) => {
       if (e.target.matches("[data-third]")) this.thirdDraft = e.target.value;
+      if (e.target.matches("[data-sixth]")) this.sixthDraft = e.target.value;
       if (e.target.matches("[data-size]")) list[+e.target.dataset.size].size = e.target.value;
     };
     let dragged;
@@ -472,15 +479,18 @@ class DeskDialogs extends DeskProjects {
       case "layout":
         this.layoutDraft = this.data.layout.map((c) => ({ ...c }));
         this.thirdDraft = this.data.thirdCard;
+        this.sixthDraft = this.data.sixthCard;
         return this.layout();
       case "defaultLayout":
         this.layoutDraft = defaultLayout();
         this.thirdDraft = "trends";
+        this.sixthDraft = "activity";
         return this.layout();
       case "saveLayout":
         await this.commit((s) => {
           s.layout = this.layoutDraft.map((c) => ({ ...c }));
           s.thirdCard = this.thirdDraft;
+          s.sixthCard = this.sixthDraft;
         });
         return this.close();
       case "up":

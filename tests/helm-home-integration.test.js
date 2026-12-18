@@ -13,7 +13,9 @@ function loadDesk() {
   try {
     Module._load = function (request) {
       if (request === "obsidian") return { Modal: class {}, Notice: class {} };
-      if (request === "../build/helm-desk.css") return fs.readFileSync(require.resolve("../build/helm-desk.css"), "utf8");
+      if (request === "../build/helm-desk.css" || request === "../build/helm-activity-card.css") {
+        return fs.readFileSync(require.resolve(request), "utf8");
+      }
       if (request === "../build/album/prints.webp") return "data:image/webp;base64," + fs.readFileSync(require.resolve(request)).toString("base64");
       if (request === "./helm-desk-wind.js") return {
         createDeskWind: () => ({
@@ -345,7 +347,7 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   const { desk, note } = workspace(t);
   await settle();
   assert.deepEqual([...desk.cards.values()].map((card) => card["aria-label"]),
-    ["今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "理财微瞰 & 决策", "继续编辑"]);
+    ["今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "理财微瞰 & 决策", "笔记活动"]);
   assert.match(desk.cards.get(3).deskHTML, /GitHub Trending/);
   assert.match(desk.cards.get(3).deskHTML, /AI Trending/);
   assert.match(desk.$("timeline").link, /data-action="schedule"/);
@@ -356,11 +358,13 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.doesNotMatch(desk.cards.get(4).deskHTML, /secret/);
   assert.match(desk.cards.get(5).deskHTML, /解锁/);
   assert.doesNotMatch(desk.cards.get(5).deskHTML, /¥|%|复盘日期/);
-  assert.match(desk.cards.get(6).deskHTML, /Research/);
-  assert.doesNotMatch(desk.cards.get(6).deskHTML, /Journal|Pending/);
+  assert.match(desk.cards.get(6).deskHTML, /tracePlot/);
+  assert.equal(desk.activity.notes.size, 1);
+  assert.doesNotMatch(desk.cards.get(6).deskHTML, /Research|Journal|Pending/);
   note.meta.frontmatter = { helm_private: true };
   desk.refresh();
   await settle();
+  assert.equal(desk.activity.notes.size, 0);
   assert.doesNotMatch(desk.cards.get(6).deskHTML, /Research/);
   assert.doesNotMatch(desk.cards.get(4).deskHTML, /test&lt;/);
   for (const [width, columns] of [[836, 3], [835, 2], [595, 2], [594, 1]]) {
@@ -373,6 +377,36 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.equal(desk.root.classList.contains("showTimeline"), true);
   desk.$("scrim").onclick();
   assert.equal(desk.root.classList.contains("showTimeline"), false);
+});
+
+test("the sixth hanging card follows heatmap range changes and restores the unmodified recent notes", async (t) => {
+  const { desk, plugin, note } = workspace(t);
+  await settle();
+  const initial = structuredClone(plugin.deskStore.state.recent);
+  const order = structuredClone(desk.data.layout);
+  const sixth = () => desk.cards.get(6);
+  await desk.action("inkRange", "today");
+  assert.equal(desk.activity.range, "today");
+  assert.match(sixth().deskHTML, /--samples:6/);
+  await desk.action("inkRange", "week");
+  assert.match(sixth().deskHTML, /--samples:7/);
+  desk.layoutDraft = order;
+  desk.thirdDraft = "trends";
+  desk.sixthDraft = "recent";
+  await desk.action("saveLayout");
+  assert.equal(new DeskStore(plugin).state.sixthCard, "recent");
+  assert.equal(sixth()["aria-label"], "继续编辑");
+  assert.match(sixth().deskHTML, /Research/);
+  assert.doesNotMatch(sixth().deskHTML, /Journal|Pending/);
+  note.meta.frontmatter = { helm_private: true };
+  desk.refresh();
+  assert.doesNotMatch(sixth().deskHTML, /Research/);
+  desk.sixthDraft = "activity";
+  await desk.action("saveLayout");
+  assert.match(sixth().deskHTML, /tracePlot/);
+  assert.deepEqual(plugin.deskStore.state.recent, initial);
+  assert.deepEqual(plugin.deskStore.state.layout, order);
+  assert.equal(desk.cards.size, 6);
 });
 
 test("the third card swaps content without resetting books, other settings or the user's layout", async (t) => {

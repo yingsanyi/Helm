@@ -1,19 +1,37 @@
 const { SOURCES, NAMES } = require("./helm-trends.js");
+const { hasTrendModel } = require("./helm-trend-digest.js");
 const { validTrendFolder } = require("./helm-trend-archive.js");
 const { folderOptions } = require("./helm-vault-tree.js");
 const { visibleNote } = require("./helm-desk-model.js");
 const { btn, mini, icon, escape, time, empty } = require("./helm-desk-ui.js");
 
-function previewLink(source, item) {
-  const label = escape(item.title);
-  const id = item.id;
+function previewLink(source, id, title) {
+  const label = escape(title);
   if (typeof id !== "string") return label;
   let url;
   if (source === "ai" && /^\d{4}\.\d{4,5}(?:v\d+)?$/.test(id)) url = "https://huggingface.co/papers/" + id;
   if (source === "github" && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(id) && !/\/\.+$/.test(id)) {
     url = "https://github.com/" + id;
   }
-  return url ? `<a target="_blank" rel="noopener noreferrer" href="${url}">${label}</a>` : label;
+  return url ? `<a target="_blank" rel="noopener noreferrer" href="${url}" title="打开原文 · ${escape(id)}">${label}</a>` : label;
+}
+
+function renderTakeaways(source, snapshot) {
+  if (!snapshot) return "";
+  const { digest, overview } = snapshot;
+  if (!overview?.lead) return empty("这份旧日报还没有中文导读。点「立即更新」获取最新要点。");
+  const highlights = (overview.insights || []).map((insight) => {
+    const links = insight.ids.map((id) => {
+      const title = digest?.items?.find((item) => item.id === id)?.headline;
+      return previewLink(source, id, title || id);
+    });
+    return '<div class="trendInsight"><p>' + escape(insight.text) + '</p><div class="trendEvidence">' +
+      links.join('<span aria-hidden="true"> · </span>') + "</div></div>";
+  }).join("");
+  const covered = digest?.items?.length || 0;
+  const partial = covered === snapshot.count ? "" : empty(covered ?
+    "已生成 " + covered + " 条中文解读，剩余条目保留原文。" : "当前展示本地统计。开启画布模型并刷新可获取详细解读。");
+  return '<p class="trendLead">' + escape(overview.lead) + "</p>" + highlights + partial;
 }
 
 function openReport(desk, source) {
@@ -46,21 +64,20 @@ function showReports(desk) {
   const { state, busy, errors = {} } = service;
   const title = '<div class="trendHead"><span>' + escape(state.folder || "尚未选择归档位置") + "</span>" +
     mini("trendSetup", "归档设置") +
-    (state.folder ? busy ? '<small role="status">正在更新…</small>' : mini("trendRefresh", "立即更新", "", "solid") : "") + "</div>";
+    (state.folder ? busy ? '<small role="status">' + escape(service.stage || "正在更新…") + '</small>' :
+      mini("trendRefresh", "立即更新", "", "solid") : "") + "</div>";
   const sections = SOURCES.map((source) => {
     const snapshot = state[source];
-    const origin = source === "github" ? "GitHub 今日热门项目" : "Hugging Face Daily Papers";
-    const updated = snapshot ? escape(snapshot.day) + " " + time(snapshot.at) + " · " + snapshot.count + " 项" : "";
-    const stories = snapshot?.preview?.map((item, i) =>
-      '<li><b>0' + (i + 1) + "</b><span>" + previewLink(source, item) + "</span></li>"
-    ).join("") || "";
+    const title = source === "github" ? "GitHub 项目" : "AI 论文";
+    const unit = source === "github" ? " 项" : " 篇";
+    const updated = snapshot ? escape(snapshot.day) + " " + time(snapshot.at) + " · " + snapshot.count + unit : "";
     const info = errors[source] ? '<p class="trendWarning">' + escape(errors[source]) + "</p>" : "";
     return '<section class="trendSection"><h3>' + icon(source === "github" ? "repository" : "spark") +
-      NAMES[source] + "<small>" + updated + "</small></h3>" +
-      '<small>' + origin + "</small>" + info +
-      (stories ? '<ol>' + stories + '</ol><div class="formEnd">' +
+      title + "<small>" + updated + "</small></h3>" + info +
+      (snapshot ? renderTakeaways(source, snapshot) + '<div class="formEnd">' +
         mini("trendHistory", "历史日报", source) +
-        mini("trendOpen", "打开完整日报 ↗", source, "textGreen") + "</div>" : "") + "</section>";
+        mini("trendOpen", "打开完整日报 ↗", source, "textGreen") + "</div>" :
+        empty(source === "github" ? "更新后可查看 GitHub 热门项目的用途和取舍。" : "更新后可查看热门论文的研究方法和主要发现。")) + "</section>";
   });
   const body = '<div class="trendHub">' + title + sections.join("") +
     (service.configError ? empty(service.configError) : "") + "</div>";
@@ -69,7 +86,7 @@ function showReports(desk) {
     const top = current.scrollTop;
     current.innerHTML = body;
     current.scrollTop = top;
-  } else desk.modal("趋势日报", body, true);
+  } else desk.modal("趋势日报 · 中文导读", body, true);
 }
 
 function updateReports(desk) {
@@ -100,9 +117,13 @@ function setupReports(desk) {
     '</select></label><label class="field" data-new-folder>新文件夹路径<input name="trendPath" value="' + escape(suggestion) + '" autocomplete="off"></label>' +
     '<p class="trendHint" data-example></p><label class="trendAuto"><input type="checkbox" name="auto"' +
     (folder && !auto ? "" : " checked") + '>每天自动更新</label>' +
-    '<p class="trendHint">Obsidian 运行时，按本地日期获取 GitHub 今日榜和 Hugging Face 热门论文。仅请求公开榜单，无需模型密钥。换目录不会移动以前的文件。</p>',
+    '<p class="trendHint">在 Obsidian 运行时按本地日期归档。更换目录不会移动旧文件。</p>' +
+    '<label class="trendAuto"><input type="checkbox" name="summarize"' +
+    (service.state.summarize === true ? " checked" : "") + '>用画布模型生成全部中文要点</label>' +
+    '<p class="trendHint">' + (hasTrendModel(desk.plugin) ? "" : "当前画布模型不可用。") +
+    "只发送公开榜单的编号、标题和摘要，不发送私人笔记或批注。模型调用可能产生费用，未变化的摘要会复用。关闭或调用失败时保留已生成的解读，并提供本地统计。</p>",
     async (v) => {
-      await service.configure(v.folder || v.trendPath, !!v.auto, !v.folder);
+      await service.configure(v.folder || v.trendPath, !!v.auto, !v.folder, !!v.summarize);
       if (desk.active && el.isConnected) {
         showReports(desk);
         updateReports(desk);
