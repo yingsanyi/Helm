@@ -79,9 +79,11 @@ function qmIcon(parent, name) {
   parent.innerHTML = QM_ICONS[name];
 }
 var ICON_ID = "helm-mark";
-var ICON_MARK = /* @__PURE__ */ (() => {
-  return '<g transform="scale(4.1667)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="17" rx="5" stroke-dasharray="3 2.6"/><path d="M6 15.5C8.2 10.5 11 10.2 11.8 12.4C12.6 14.6 15.4 14.8 17.6 10.2"/><circle cx="18.6" cy="6.6" r="1.5" fill="currentColor" stroke="none"/></g>';
-})();
+// 向阳的窗。主视图与卡片共用，按 Obsidian 的 100 × 100 图标坐标缩放。
+var ICON_MARK =
+  '<g transform="scale(4.1667)" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M3.5 21V10.5a8.5 8.5 0 0 1 17 0V21M2 21h20M3.5 13.3c6 0 10.6 2.8 14 7.7M11.5 15.1q3-2.9 9-3"/>' +
+  '<circle cx="10" cy="8.65" r="2.3" fill="currentColor" stroke="none"/></g>';
 var DEFAULT_SETTINGS2 = {
   folderPath: "00-Inbox/\u901F\u8BB0",
   quickTags: [],
