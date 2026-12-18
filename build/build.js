@@ -91,6 +91,7 @@ const sources = [
   "src/helm-calendar-card.js",
   "build/helm-calendar-card.css",
   "src/helm-module-counts.js",
+  "src/helm-module-landscape.js",
   "build/helm-module-counts.css",
   "src/helm-trends.js",
   "src/helm-trend-brief.js",

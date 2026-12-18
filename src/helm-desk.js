@@ -23,6 +23,7 @@ const { showReports } = require("./helm-trend-ui.js");
 const { activityMap, activityDetail, BATCH_SIZE } = require("./helm-desk-activity.js");
 const { calendarPreview } = require("./helm-calendar-card.js");
 const { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require("./helm-module-counts.js");
+const { renderLandscape } = require("./helm-module-landscape.js");
 const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 const styles = [
   require("../build/helm-desk.css"),
@@ -89,6 +90,9 @@ class SunDesk extends DeskDialogs {
       if (event.target === this.dialog) this.close();
     });
     this.wind = createDeskWind(this.shadow);
+    this.landscapeResize = new this.win.ResizeObserver((entries) => {
+      for (const { target } of entries) if (target.isConnected) renderLandscape(target);
+    });
     this.$("capture").value = this.draft.capture;
     this.$("mood").value = this.draft.mood;
     this.modeLabel();
@@ -217,6 +221,7 @@ class SunDesk extends DeskDialogs {
     this.unsubscribeSchedule?.();
     this.unsubscribeTrends?.();
     this.resize?.disconnect();
+    this.landscapeResize?.disconnect();
     this.visibility?.disconnect();
     this.motion?.removeEventListener?.("change", this.onMotion);
     this.wind?.destroy();
@@ -515,8 +520,18 @@ class SunDesk extends DeskDialogs {
     }
     return rows.join("");
   }
+  paintLandscape() {
+    const canvas = this.page ? null : this.root.querySelector(".modulePaper .moduleWash, #shelfCounts:not([hidden]) .moduleWash");
+    if (this.landscapeEl !== canvas) {
+      this.landscapeResize.disconnect();
+      this.landscapeEl = canvas;
+      if (canvas) this.landscapeResize.observe(canvas);
+    }
+    if (canvas) renderLandscape(canvas);
+  }
   board() {
-    if (this.page || this.$("shell").hidden || this.offscreen) return;
+    if (this.page) return this.paintLandscape();
+    if (this.$("shell").hidden || this.offscreen) return;
     const board = this.$("board");
     const columns = (this.columns = columnCount(this.$("surface").clientWidth));
     const rows = packRows(this.data.layout, columns);
@@ -552,6 +567,7 @@ class SunDesk extends DeskDialogs {
       for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
       el.deskHTML = html;
     }
+    this.paintLandscape();
     this.renderTimer();
   }
   renderTimer() {

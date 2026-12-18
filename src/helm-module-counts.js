@@ -1,5 +1,6 @@
 const { visibleNote } = require("./helm-desk-model.js");
 const { folderNode, treeFolders } = require("./helm-vault-tree.js");
+const { summitY } = require("./helm-module-landscape.js");
 
 const BATCH_SIZE = 50;
 const number = new Intl.NumberFormat("zh-CN");
@@ -36,17 +37,15 @@ function moduleCounts(view) {
   return { rows, notes };
 }
 
-function bars(data, selection, limit) {
-  // This renderer can itself be called from helm-desk-ui's paper renderer.
+function bars(data, selection) {
   const { escape } = require("./helm-desk-ui.js");
   const max = data.rows[0]?.notes.size || 0;
-  const content = data.rows.slice(0, limit).map(({ label, path, notes }) => {
+  const content = data.rows.map(({ label, path, notes }) => {
     const key = JSON.stringify([path]);
     const value = number.format(notes.size);
     const width = max ? (100 * notes.size / max).toFixed(3) : "0";
     const hint = escape((path || "收集箱 · 仓库根目录") + " · " + value + " 篇");
-    const pressed = selection == null ? "" : ' aria-pressed="' + (key === selection) + '"';
-    return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${escape(key)}" title="${hint}" aria-label="${hint}"${pressed}>
+    return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${escape(key)}" title="${hint}" aria-label="${hint}" aria-pressed="${key === selection}">
       <span class="moduleName">${escape(label)}</span>
       <span class="moduleTrack" aria-hidden="true"><i style="width:${width}%"></i></span>
       <span class="moduleAmount">${value}</span></button>`;
@@ -54,21 +53,40 @@ function bars(data, selection, limit) {
   return '<div class="moduleBars">' + (content || '<p class="moduleBlank">书架暂无笔记</p>') + "</div>";
 }
 
+function landscape(data, limit) {
+  const { escape } = require("./helm-desk-ui.js");
+  const rows = data.rows.slice(0, limit);
+  const counts = rows.map((row) => row.notes.size);
+  const peaks = rows.map(({ path, label }, index) => {
+    const value = number.format(counts[index]);
+    const key = escape(JSON.stringify([path]));
+    const hint = escape((path || "收集箱 · 仓库根目录") + " · " + value + " 篇");
+    const top = summitY(counts[index], counts[0]);
+    return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${key}" title="${hint}" aria-label="${hint}" style="--summit:${top}%">
+      <span class="moduleAxis"><span class="moduleAmount" style="--digits:${value.length}">${value}</span></span>
+      <span class="moduleName">${escape(label)}</span></button>`;
+  });
+  return `<div class="moduleRange"><div class="moduleBars" style="--summits:${rows.length || 1}">
+    <canvas class="moduleWash" data-counts="${counts.join(",")}" aria-hidden="true"></canvas>
+    ${peaks.join("") || '<p class="moduleBlank">书架暂无笔记</p>'}</div></div>`;
+}
+
 function modulePreview(data) {
   const { btn, icon } = require("./helm-desk-ui.js");
   const head = btn("moduleDetail", '<span>模块分布</span>' + icon("expandMap") +
     '<small>共 ' + number.format(data.notes.size) + " 篇</small>", "", "moduleHead", "查看全部模块和笔记");
-  const more = data.rows.length > 4 ? btn("moduleDetail", "查看全部 " + data.rows.length + " 项 ↗", "", "moduleExpand") : "";
-  return head + bars(data, null, 4) + more;
+  const more = data.rows.length > 3 ? btn("moduleDetail", "查看全部 " + data.rows.length + " 项 ↗", "", "moduleExpand") : "";
+  return head + landscape(data, 3) + more;
 }
 
 function moduleCard(data, size) {
   const { btn } = require("./helm-desk-ui.js");
-  const footer = '<span>含子目录</span>' + btn("moduleDetail", "全部模块 ↗", "", "textGreen");
+  const count = size === "S" ? 3 : size === "L" ? 5 : 4;
+  const caption = data?.rows.length > count ? "前 " + count + " / " + data.rows.length + " 个模块" : "含子目录";
+  const footer = "<span>" + caption + "</span>" + btn("moduleDetail", "全部模块 ↗", "", "textGreen");
   if (!data) return ["", '<p class="emptyMsg">正在读取书架…</p>', footer];
   const status = btn("moduleDetail", "共 " + number.format(data.notes.size) + " 篇", "", "counter", "查看全部笔记");
-  const count = size === "S" ? 3 : size === "L" ? 5 : 4;
-  return [status, '<div class="modulePaper">' + bars(data, null, count) + "</div>", footer];
+  return [status, '<div class="modulePaper">' + landscape(data, count) + "</div>", footer];
 }
 
 function moduleDetail(data, selection = "", limit = BATCH_SIZE) {
@@ -80,7 +98,7 @@ function moduleDetail(data, selection = "", limit = BATCH_SIZE) {
   const list = items.slice(0, limit).map(({ path, title }) => btn("open",
     icon("file") + "<span>" + escape(title) + "<small>" + escape(path) + "</small></span>",
     path, "moduleNote", path)).join("");
-  return '<div class="moduleDetailView">' + bars(data, selection, data.rows.length) +
+  return '<div class="moduleDetailView">' + bars(data, selection) +
     '<div class="moduleSummary"><strong>' + escape(title) + " · " + number.format(items.length) + " 篇</strong>" +
     (selection ? btn("moduleReset", "查看全部", "", "moduleReset") : "") + "</div>" +
     '<div class="moduleNoteList">' + (list || '<p class="moduleBlank">暂无可见笔记</p>') +

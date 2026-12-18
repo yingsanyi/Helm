@@ -63663,7 +63663,7 @@ var require_helm_desk_art = __commonJS({
         expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
         trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
         activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',
-        distribution: '<path d="M4 3v18M8 6h9M8 12h13M8 18h6" stroke-linecap="round"/>',
+        distribution: '<path d="M2 19 10 5l8 14H2Zm11.5-8 2.5-4 6 12h-4M7 10l3 2 2.5-2" stroke-linejoin="round"/>',
         repository: '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 8v8M18 8c0 7-12 1-12 8"/>',
         swap: '<path d="M3 8h17l-4-4M21 16H4l4 4"/>',
         heatmap: '<g fill="currentColor" stroke="none"><rect x="2" y="2" width="5.5" height="5.5" rx="1.4" opacity=".4"/><rect x="9" y="2" width="5.5" height="5.5" rx="1.4"/><rect x="16" y="2" width="5.5" height="5.5" rx="1.4" opacity=".5"/><rect x="2" y="9" width="5.5" height="5.5" rx="1.4" opacity=".7"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.4" opacity=".45"/><rect x="16" y="9" width="5.5" height="5.5" rx="1.4"/><rect x="2" y="16" width="5.5" height="5.5" rx="1.4"/><rect x="9" y="16" width="5.5" height="5.5" rx="1.4" opacity=".75"/><rect x="16" y="16" width="5.5" height="5.5" rx="1.4" opacity=".3"/></g>',
@@ -68857,11 +68857,220 @@ var require_helm_vault_tree = __commonJS({
   }
 });
 
+// src/helm-module-landscape.js
+var require_helm_module_landscape = __commonJS({
+  "src/helm-module-landscape.js"(exports2, module2) {
+    var WATER = 82;
+    function summitY(count, max2) {
+      return max2 ? WATER - 60 * count / max2 : WATER;
+    }
+    function ridge(points, roughness, random2) {
+      const line = [points[0]];
+      function ledge(a, b, amount) {
+        if (b[0] - a[0] <= 1.1) {
+          line.push(b);
+          return;
+        }
+        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (random2() - 0.5) * amount];
+        ledge(a, mid, amount * 0.68);
+        ledge(mid, b, amount * 0.68);
+      }
+      for (let i = 1; i < points.length; i++) ledge(points[i - 1], points[i], roughness);
+      return line;
+    }
+    function paintRange(ctx, width, height, counts, palette) {
+      let seed = 793;
+      const random2 = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+      const { ink, stone, jade, sun, paper } = palette;
+      const water = height * WATER / 100;
+      const step = width / (counts.length || 1);
+      const brush = (x, y, w, h, color, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, 0, 0, 2 * Math.PI);
+        ctx.fill();
+      };
+      function wash(points, bottom, fill, opacity = 1) {
+        ctx.fillStyle = fill;
+        ctx.globalAlpha = opacity;
+        ctx.beginPath();
+        ctx.moveTo(points[0][0], bottom);
+        for (const [x, y] of points) ctx.lineTo(x, y);
+        ctx.lineTo(points.at(-1)[0], bottom);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const sunX = counts.length > 1 ? width - step : width * 0.79;
+      const sunY = height * 0.28;
+      const radius = Math.min(13, height * 0.077, step * 0.21);
+      const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, radius * 3.4);
+      glow.addColorStop(0, sun + "50");
+      glow.addColorStop(1, sun + "00");
+      brush(sunX, sunY, radius * 3.4, radius * 3.4, glow, 1);
+      brush(sunX, sunY, radius, radius, sun, 0.83);
+      for (let i = 0; i < 10; i++) {
+        brush(sunX + (random2() - 0.7) * 40, sunY + radius * (0.2 + random2()), 8 + 24 * random2(), 0.25 + random2(), paper, 0.5);
+      }
+      for (let i = 0; i < 3; i++) {
+        const bank = Array.from({ length: 19 }, (_3, k) => [
+          width * k / 18,
+          height * (0.43 + 0.105 * i + 0.13 * random2() + 0.05 * Math.sin(k + i))
+        ]);
+        wash(ridge(bank, height * 0.066, random2), water, i === 0 ? stone : jade, 0.09 + 0.045 * i);
+      }
+      counts.forEach((count, i) => {
+        if (!count) return;
+        const x = (i + 0.5) * step;
+        const y = height * summitY(count, counts[0]) / 100;
+        const h = water - y;
+        const spread = Math.min(step, height * 1.25, width * 0.62);
+        const slope = i % 2 ? 1 : -1;
+        const outline = [[x, y]];
+        for (const sign of [-1, 1]) {
+          const edges = [
+            [[0.06, 0.08], [0.14, 0.13], [0.23, 0.32], [0.35, 0.39], [0.46, 0.62], [0.6, 0.67], [0.76, 0.83], [1, 1]],
+            [[0.1, 0.06], [0.15, 0.17], [0.22, 0.14], [0.27, 0.25], [0.39, 0.48], [0.57, 0.56], [0.72, 0.8], [1, 1]],
+            [[0.07, 0.13], [0.14, 0.29], [0.21, 0.32], [0.25, 0.5], [0.39, 0.62], [0.54, 0.73], [0.7, 0.78], [1, 1]],
+            [[0.12, 0.05], [0.18, 0.22], [0.24, 0.23], [0.34, 0.37], [0.51, 0.42], [0.63, 0.68], [0.79, 0.72], [1, 1]]
+          ];
+          const edge = edges[(i + (sign === slope ? 1 : 0)) % edges.length];
+          for (const [t, rise] of edge) {
+            const dx = t * (1 - (1 - t) * random2() * 0.18);
+            const dy = rise + (random2() - 0.5) * Math.min(0.08, rise, 1 - rise);
+            const point = [x + sign * dx * spread, y + dy * h];
+            if (sign < 0) outline.unshift(point);
+            else outline.push(point);
+          }
+        }
+        const profile = ridge(outline, Math.min(h * 0.085, 8), random2).map(([u, v]) => [u, Math.max(y, Math.min(water, v))]);
+        const tone = [stone, jade, ink, jade, stone][i % 5];
+        const gradient = ctx.createLinearGradient(0, y, 0, water);
+        gradient.addColorStop(0, tone + "ed");
+        gradient.addColorStop(0.47, tone + "b8");
+        gradient.addColorStop(1, tone + "20");
+        wash(profile, water, gradient);
+        ctx.save();
+        ctx.clip();
+        for (let j = 0; j < 74; j++) {
+          const [u, v] = profile[Math.floor(random2() * profile.length)];
+          const length = (water - v) * (0.14 + random2() * 0.88);
+          const drift = (random2() - 0.5) * spread * 0.18 + (u - x) * 0.29;
+          const weight = 0.25 + random2() ** 3 * 5;
+          ctx.globalAlpha = 0.03 + 0.14 * random2();
+          ctx.fillStyle = u < x === (slope === 1) ? ink : paper;
+          ctx.beginPath();
+          ctx.moveTo(u, v);
+          ctx.quadraticCurveTo(u + drift - weight, v + length * 0.67, u + drift * 1.4, v + length);
+          ctx.lineTo(u + weight, v + length * 0.18);
+          ctx.fill();
+        }
+        for (let n = 0; n < 260; n++) {
+          const u = (random2() - 0.5) * 1.45;
+          brush(x + u * spread, y + random2() * h, 0.15 + random2() * 0.7, random2() * 1.3, random2() > 0.45 ? ink : paper, 0.2);
+        }
+        ctx.restore();
+      });
+      const fog = ctx.createLinearGradient(0, water * 0.7, 0, water);
+      fog.addColorStop(0, paper + "00");
+      fog.addColorStop(1, paper + "ba");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, water * 0.66, width, water * 0.34);
+      for (let i = 0; i < 52; i++) {
+        brush(random2() * width, water - random2() * height * 0.23, random2() * width * 0.26, random2() * 1.3, paper, 0.25);
+      }
+      function shoreHeight(x) {
+        const localPeak = counts[Math.min(counts.length - 1, Math.floor(x / step))] || 0;
+        return counts.length ? 0.17 + 0.83 * Math.min(1, localPeak / ((counts[0] || 1) * 0.45)) : 0.7;
+      }
+      for (let i = 0; i < 4; i++) {
+        const side = i % 2;
+        const length = width * (0.42 + random2() * 0.25);
+        const bank = Array.from({ length: 10 }, (_3, k) => {
+          const x = side ? width - length * k / 9 : length * k / 9;
+          return [x, water - height * (0.06 + 0.14 * random2()) * (1 - k / 9) * (1 - i * 0.14) * shoreHeight(x)];
+        });
+        if (side) bank.reverse();
+        const coast = ridge(bank, 3, random2);
+        wash(coast, water, i < 2 ? jade : ink, 0.38 + i * 0.12);
+        if (i < 2) continue;
+        for (const [x, y] of coast) {
+          const h = random2() ** 3 * Math.min(10, (water - y) * 1.3);
+          if (h < 1) continue;
+          brush(x, y - h * 0.38, 0.37, h * 0.67, ink, 0.86);
+          for (let k = 1; k <= 4; k++) {
+            const w = h * (0.07 + 0.032 * k);
+            brush(x + (random2() - 0.5) * w, y - h * (1 - k / 5), w, h * 0.12, ink, 0.76);
+          }
+        }
+      }
+      for (let i = 0; i < 66; i++) {
+        const t = random2();
+        brush(random2() * width, water + t * height * 0.115, 0.5 + random2() * 11, 0.22 + random2() * 0.34, jade, 0.31 * (1 - t));
+      }
+      const hull = width * (counts.length % 2 === 0 ? 0.5 : 0.61);
+      const sail = Math.min(12, height / 11);
+      const base = water + height * 0.058;
+      ctx.save();
+      ctx.translate(hull, base);
+      ctx.scale(sail / 10, sail / 10);
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(-11, -2.6);
+      ctx.quadraticCurveTo(0, -1, 10, -3);
+      ctx.quadraticCurveTo(5, 3, -8, 0);
+      ctx.fill();
+      ctx.fillRect(-0.5, -15, 0.65, 14);
+      ctx.beginPath();
+      ctx.moveTo(-1, -12);
+      ctx.quadraticCurveTo(-2, -7, -7, -3);
+      ctx.lineTo(-1, -4);
+      ctx.fill();
+      ctx.fillStyle = sun;
+      ctx.beginPath();
+      ctx.moveTo(0.5, -14);
+      ctx.quadraticCurveTo(5, -12, 6, -4);
+      ctx.lineTo(0.5, -3);
+      ctx.fill();
+      brush(-2, 2, 11, 0.4, ink, 0.42);
+      brush(1, 4, 6, 0.27, ink, 0.35);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+    function renderLandscape(canvas) {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return;
+      const win = canvas.ownerDocument.defaultView;
+      const dpr = Math.min(3, Math.max(2, win.devicePixelRatio || 1));
+      const css = win.getComputedStyle(canvas);
+      const palette = {};
+      for (const key of ["ink", "stone", "jade", "sun", "paper"]) {
+        palette[key] = css.getPropertyValue("--range-" + key).trim();
+      }
+      const stamp = [width, height, dpr, canvas.dataset.counts, ...Object.values(palette)].join("|");
+      if (canvas.rangeStamp === stamp) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.scale(canvas.width / width, canvas.height / height);
+      const counts = canvas.dataset.counts ? canvas.dataset.counts.split(",").map(Number) : [];
+      paintRange(ctx, width, height, counts, palette);
+      canvas.rangeStamp = stamp;
+    }
+    module2.exports = { summitY, renderLandscape };
+  }
+});
+
 // src/helm-module-counts.js
 var require_helm_module_counts = __commonJS({
   "src/helm-module-counts.js"(exports2, module2) {
     var { visibleNote } = require_helm_desk_model();
     var { folderNode, treeFolders: treeFolders2 } = require_helm_vault_tree();
+    var { summitY } = require_helm_module_landscape();
     var BATCH_SIZE = 50;
     var number = new Intl.NumberFormat("zh-CN");
     var names = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
@@ -68893,35 +69102,52 @@ var require_helm_module_counts = __commonJS({
       const rows = [...groups.values()].sort((a, b) => b.notes.size - a.notes.size);
       return { rows, notes };
     }
-    function bars(data, selection, limit) {
+    function bars(data, selection) {
       const { escape } = require_helm_desk_ui();
       const max2 = data.rows[0]?.notes.size || 0;
-      const content = data.rows.slice(0, limit).map(({ label, path, notes }) => {
+      const content = data.rows.map(({ label, path, notes }) => {
         const key = JSON.stringify([path]);
         const value = number.format(notes.size);
         const width = max2 ? (100 * notes.size / max2).toFixed(3) : "0";
         const hint = escape((path || "\u6536\u96C6\u7BB1 \xB7 \u4ED3\u5E93\u6839\u76EE\u5F55") + " \xB7 " + value + " \u7BC7");
-        const pressed = selection == null ? "" : ' aria-pressed="' + (key === selection) + '"';
-        return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${escape(key)}" title="${hint}" aria-label="${hint}"${pressed}>
+        return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${escape(key)}" title="${hint}" aria-label="${hint}" aria-pressed="${key === selection}">
       <span class="moduleName">${escape(label)}</span>
       <span class="moduleTrack" aria-hidden="true"><i style="width:${width}%"></i></span>
       <span class="moduleAmount">${value}</span></button>`;
       }).join("");
       return '<div class="moduleBars">' + (content || '<p class="moduleBlank">\u4E66\u67B6\u6682\u65E0\u7B14\u8BB0</p>') + "</div>";
     }
+    function landscape(data, limit) {
+      const { escape } = require_helm_desk_ui();
+      const rows = data.rows.slice(0, limit);
+      const counts = rows.map((row) => row.notes.size);
+      const peaks = rows.map(({ path, label }, index) => {
+        const value = number.format(counts[index]);
+        const key = escape(JSON.stringify([path]));
+        const hint = escape((path || "\u6536\u96C6\u7BB1 \xB7 \u4ED3\u5E93\u6839\u76EE\u5F55") + " \xB7 " + value + " \u7BC7");
+        const top = summitY(counts[index], counts[0]);
+        return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${key}" title="${hint}" aria-label="${hint}" style="--summit:${top}%">
+      <span class="moduleAxis"><span class="moduleAmount" style="--digits:${value.length}">${value}</span></span>
+      <span class="moduleName">${escape(label)}</span></button>`;
+      });
+      return `<div class="moduleRange"><div class="moduleBars" style="--summits:${rows.length || 1}">
+    <canvas class="moduleWash" data-counts="${counts.join(",")}" aria-hidden="true"></canvas>
+    ${peaks.join("") || '<p class="moduleBlank">\u4E66\u67B6\u6682\u65E0\u7B14\u8BB0</p>'}</div></div>`;
+    }
     function modulePreview(data) {
       const { btn, icon } = require_helm_desk_ui();
       const head = btn("moduleDetail", "<span>\u6A21\u5757\u5206\u5E03</span>" + icon("expandMap") + "<small>\u5171 " + number.format(data.notes.size) + " \u7BC7</small>", "", "moduleHead", "\u67E5\u770B\u5168\u90E8\u6A21\u5757\u548C\u7B14\u8BB0");
-      const more = data.rows.length > 4 ? btn("moduleDetail", "\u67E5\u770B\u5168\u90E8 " + data.rows.length + " \u9879 \u2197", "", "moduleExpand") : "";
-      return head + bars(data, null, 4) + more;
+      const more = data.rows.length > 3 ? btn("moduleDetail", "\u67E5\u770B\u5168\u90E8 " + data.rows.length + " \u9879 \u2197", "", "moduleExpand") : "";
+      return head + landscape(data, 3) + more;
     }
     function moduleCard(data, size2) {
       const { btn } = require_helm_desk_ui();
-      const footer = "<span>\u542B\u5B50\u76EE\u5F55</span>" + btn("moduleDetail", "\u5168\u90E8\u6A21\u5757 \u2197", "", "textGreen");
+      const count = size2 === "S" ? 3 : size2 === "L" ? 5 : 4;
+      const caption = data?.rows.length > count ? "\u524D " + count + " / " + data.rows.length + " \u4E2A\u6A21\u5757" : "\u542B\u5B50\u76EE\u5F55";
+      const footer = "<span>" + caption + "</span>" + btn("moduleDetail", "\u5168\u90E8\u6A21\u5757 \u2197", "", "textGreen");
       if (!data) return ["", '<p class="emptyMsg">\u6B63\u5728\u8BFB\u53D6\u4E66\u67B6\u2026</p>', footer];
       const status = btn("moduleDetail", "\u5171 " + number.format(data.notes.size) + " \u7BC7", "", "counter", "\u67E5\u770B\u5168\u90E8\u7B14\u8BB0");
-      const count = size2 === "S" ? 3 : size2 === "L" ? 5 : 4;
-      return [status, '<div class="modulePaper">' + bars(data, null, count) + "</div>", footer];
+      return [status, '<div class="modulePaper">' + landscape(data, count) + "</div>", footer];
     }
     function moduleDetail(data, selection = "", limit = BATCH_SIZE) {
       const { btn, escape, icon } = require_helm_desk_ui();
@@ -68936,7 +69162,7 @@ var require_helm_module_counts = __commonJS({
         "moduleNote",
         path
       )).join("");
-      return '<div class="moduleDetailView">' + bars(data, selection, data.rows.length) + '<div class="moduleSummary"><strong>' + escape(title) + " \xB7 " + number.format(items.length) + " \u7BC7</strong>" + (selection ? btn("moduleReset", "\u67E5\u770B\u5168\u90E8", "", "moduleReset") : "") + '</div><div class="moduleNoteList">' + (list || '<p class="moduleBlank">\u6682\u65E0\u53EF\u89C1\u7B14\u8BB0</p>') + (items.length > limit ? btn("moduleMore", "\u663E\u793A\u66F4\u591A\u7B14\u8BB0", "", "moduleMore") : "") + '</div><p class="moduleHint">\u6309\u9876\u5C42\u6587\u4EF6\u5939\u7EDF\u8BA1\u53EF\u89C1\u7684 Markdown \u7B14\u8BB0\uFF0C\u542B\u5B50\u76EE\u5F55\u3002\u6839\u76EE\u5F55\u7B14\u8BB0\u5F52\u5165\u6536\u96C6\u7BB1\u3002</p></div>';
+      return '<div class="moduleDetailView">' + bars(data, selection) + '<div class="moduleSummary"><strong>' + escape(title) + " \xB7 " + number.format(items.length) + " \u7BC7</strong>" + (selection ? btn("moduleReset", "\u67E5\u770B\u5168\u90E8", "", "moduleReset") : "") + '</div><div class="moduleNoteList">' + (list || '<p class="moduleBlank">\u6682\u65E0\u53EF\u89C1\u7B14\u8BB0</p>') + (items.length > limit ? btn("moduleMore", "\u663E\u793A\u66F4\u591A\u7B14\u8BB0", "", "moduleMore") : "") + '</div><p class="moduleHint">\u6309\u9876\u5C42\u6587\u4EF6\u5939\u7EDF\u8BA1\u53EF\u89C1\u7684 Markdown \u7B14\u8BB0\uFF0C\u542B\u5B50\u76EE\u5F55\u3002\u6839\u76EE\u5F55\u7B14\u8BB0\u5F52\u5165\u6536\u96C6\u7BB1\u3002</p></div>';
     }
     module2.exports = { moduleCounts, modulePreview, moduleCard, moduleDetail, BATCH_SIZE };
   }
@@ -72552,7 +72778,7 @@ var require_helm_calendar_card2 = __commonJS({
 // build/helm-module-counts.css
 var require_helm_module_counts2 = __commonJS({
   "build/helm-module-counts.css"(exports2, module2) {
-    module2.exports = '/* One shelf, one scale. The longest bar is the largest module. */\n:where(#shelfCounts, .modulePaper, .moduleDetailView) {\n  --bar-ink: var(--forest);\n  --bar-muted: color-mix(in srgb, var(--fg) 68%, var(--surface));\n  --bar-line: color-mix(in srgb, var(--bar-ink) 16%, transparent);\n  --bar-wash: color-mix(in srgb, var(--bar-ink) 9%, transparent);\n  --bar-height: 6px;\n  --bar-gap: 8px;\n  min-width: 0;\n  color: var(--fg);\n  font-variant-numeric: tabular-nums;\n}\n.desk[data-theme="\u753B\u5ECA\u767D"] :is(#shelfCounts, .modulePaper, .moduleDetailView) {\n  --bar-ink: #425c63;\n}\n#timeline.detailed #shelfCounts { display: none; }\n#shelfCounts {\n  flex: none;\n  margin-top: 10px;\n  border-top: 1px solid var(--bar-line);\n  padding: 12px 0 7px;\n  font-size: clamp(12px, .9cqw, 14px);\n}\n.moduleHead {\n  width: 100%;\n  min-height: 26px;\n  margin-bottom: 7px;\n  gap: 4px;\n  justify-content: flex-start;\n  white-space: nowrap;\n}\n.moduleHead span { font-size: 14px; font-weight: 620; letter-spacing: .025em; }\n.moduleHead .ico { width: 12px; height: 12px; color: var(--bar-muted); }\n.moduleHead small { margin-left: auto; font-size: 12px; color: var(--bar-muted); }\n.moduleBars {\n  display: grid;\n  grid-template-columns: minmax(0, 36%) minmax(0, 1fr) auto;\n  column-gap: var(--bar-gap);\n  min-width: 0;\n}\n.moduleBar {\n  display: grid;\n  grid-column: 1 / -1;\n  grid-template-columns: subgrid;\n  align-items: center;\n  column-gap: var(--bar-gap);\n  min-width: 0;\n  min-height: 29px;\n  border-radius: 5px;\n  text-align: left;\n}\n@supports not (grid-template-columns: subgrid) {\n  .moduleBar { grid-template-columns: minmax(0, 36%) minmax(0, 1fr) 3.5em; }\n}\n.moduleName {\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  overflow: hidden;\n}\n.moduleAmount { color: var(--bar-ink); font-weight: 600; text-align: right; }\n.moduleTrack, .moduleTrack i {\n  display: block;\n  height: var(--bar-height);\n  border-radius: 10px;\n}\n.moduleTrack { background: var(--bar-wash); }\n.moduleTrack i {\n  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-ink) 72%, var(--surface)), var(--bar-ink));\n}\n.moduleBar:is(:hover, :focus-visible, [aria-pressed="true"]) {\n  color: var(--bar-ink);\n  background: var(--bar-wash);\n}\n.moduleBar[aria-pressed="true"] .moduleName { font-weight: 620; }\n.moduleBar:focus-visible { outline: 1px solid var(--bar-ink); outline-offset: -1px; }\n.moduleExpand {\n  display: block;\n  margin-left: auto;\n  color: var(--bar-muted);\n  font-size: 12px;\n  padding-block: 5px 2px;\n}\n.moduleExpand:hover, .moduleHead:hover { color: var(--bar-ink); }\n.modulePaper {\n  --bar-height: 8px;\n  --bar-gap: 11px;\n  font-size: .96em;\n  width: 100%;\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n}\n.modulePaper .moduleBars { flex: 1; height: 100%; max-height: 201px; }\n.modulePaper .moduleBar { min-height: 0; }\n.size-S .modulePaper { --bar-height: 6px; }\n.size-L .modulePaper .moduleBars { grid-template-columns: minmax(0, 27%) minmax(0, 1fr) auto; }\n#modalContent:has(> .moduleDetailView), .moduleDetailView {\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n}\n.moduleDetailView { --bar-height: 8px; --bar-gap: 14px; font-size: 14px; }\n.moduleDetailView .moduleBars { max-height: min(32cqh, 275px); overflow: auto; }\n.moduleDetailView .moduleBar { min-height: 37px; padding-inline: 6px; }\n.moduleSummary {\n  display: flex;\n  flex: none;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  border-block: 1px solid var(--bar-line);\n  padding-block: 13px;\n  margin-top: 15px;\n}\n.moduleSummary strong { font-weight: 600; overflow-wrap: anywhere; }\n.moduleReset, .moduleMore { color: var(--bar-ink); font-size: 13px; }\n.moduleNoteList { max-height: min(32cqh, 325px); overflow: auto; }\n.moduleNote {\n  display: flex;\n  width: 100%;\n  gap: 11px;\n  justify-content: flex-start;\n  text-align: left;\n  padding: 10px 5px;\n  border-radius: 4px;\n}\n.moduleNote:hover { background: var(--bar-wash); }\n.moduleNote .ico { color: var(--bar-ink); }\n.moduleNote span, .moduleNote small {\n  display: block;\n  text-overflow: ellipsis;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.moduleNote small, .moduleBlank, .moduleHint { color: var(--bar-muted); font-size: 12px; }\n.moduleMore { display: block; padding: 12px; margin: auto; }\n.moduleBlank { grid-column: 1 / -1; align-self: center; padding: 12px 0; text-align: center; }\n.moduleHint { flex: none; margin-top: 11px; line-height: 1.65; }\n@container desk (max-height: 660px) {\n  #shelfCounts { margin-top: 6px; padding-block: 7px 3px; }\n  #shelfCounts .moduleBar { min-height: 24px; }\n  .moduleHead { margin-bottom: 2px; }\n}\n@container desk (max-height: 540px) {\n  #shelfCounts :is(.moduleBars, .moduleExpand) { display: none; }\n}\n@container desk (max-width: 450px) {\n  .moduleDetailView { --bar-gap: 8px; font-size: 13px; }\n}\n:host-context(.theme-dark) #shell #timeline #shelfCounts {\n  --bar-ink: var(--helm-accent, #a6cbb1);\n  --bar-muted: var(--helm-muted, #c4bfae);\n  --bar-wash: color-mix(in srgb, var(--bar-ink) 14%, transparent);\n  color: var(--helm-ink, #eee8d5);\n}\n';
+    module2.exports = '/* One shelf, one scale. The longest bar is the largest module. */\n:where(#shelfCounts, .modulePaper, .moduleDetailView) {\n  --bar-ink: var(--forest);\n  --bar-muted: color-mix(in srgb, var(--fg) 68%, var(--surface));\n  --bar-line: color-mix(in srgb, var(--bar-ink) 16%, transparent);\n  --bar-wash: color-mix(in srgb, var(--bar-ink) 9%, transparent);\n  --bar-height: 6px;\n  --bar-gap: 8px;\n  min-width: 0;\n  color: var(--fg);\n  font-variant-numeric: tabular-nums;\n}\n.desk[data-theme="\u753B\u5ECA\u767D"] :is(#shelfCounts, .modulePaper, .moduleDetailView) {\n  --bar-ink: #425c63;\n}\n#timeline.detailed #shelfCounts { display: none; }\n#shelfCounts {\n  flex: none;\n  margin-top: 10px;\n  border-top: 1px solid var(--bar-line);\n  padding: 12px 0 7px;\n  font-size: clamp(12px, .9cqw, 14px);\n}\n.moduleHead {\n  width: 100%;\n  min-height: 26px;\n  margin-bottom: 7px;\n  gap: 4px;\n  justify-content: flex-start;\n  white-space: nowrap;\n}\n.moduleHead span { font-size: 14px; font-weight: 620; letter-spacing: .025em; }\n.moduleHead .ico { width: 12px; height: 12px; color: var(--bar-muted); }\n.moduleHead small { margin-left: auto; font-size: 12px; color: var(--bar-muted); }\n.moduleBars {\n  display: grid;\n  grid-template-columns: minmax(0, 36%) minmax(0, 1fr) auto;\n  column-gap: var(--bar-gap);\n  min-width: 0;\n}\n.moduleBar {\n  display: grid;\n  grid-column: 1 / -1;\n  grid-template-columns: subgrid;\n  align-items: center;\n  column-gap: var(--bar-gap);\n  min-width: 0;\n  min-height: 29px;\n  border-radius: 5px;\n  text-align: left;\n}\n@supports not (grid-template-columns: subgrid) {\n  .moduleBar { grid-template-columns: minmax(0, 36%) minmax(0, 1fr) 3.5em; }\n}\n.moduleName {\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  overflow: hidden;\n}\n.moduleAmount { color: var(--bar-ink); font-weight: 600; text-align: right; }\n.moduleTrack, .moduleTrack i {\n  display: block;\n  height: var(--bar-height);\n  border-radius: 10px;\n}\n.moduleTrack { background: linear-gradient(var(--bar-line) 0 0) center / 100% 1px no-repeat; }\n.moduleTrack i {\n  border-radius: 3px 1px 1px 3px;\n  background: linear-gradient(95deg, var(--bar-ink), color-mix(in srgb, var(--bar-ink) 54%, var(--surface)));\n  clip-path: polygon(0 18%,3% 2%,38% 4%,94% 12%,99% 20%,93% 36%,100% 53%,96% 66%,98% 75%,86% 81%,44% 89%,5% 100%,0 83%);\n}\n.moduleBar[aria-pressed="true"] .moduleTrack i{background:var(--gold)}\n.moduleBar:is(:hover, :focus-visible, [aria-pressed="true"]) {\n  color: var(--bar-ink);\n  background: var(--bar-wash);\n}\n.moduleBar[aria-pressed="true"] .moduleName { font-weight: 620; }\n.moduleBar:focus-visible { outline: 1px solid var(--bar-ink); outline-offset: -1px; }\n.moduleExpand {\n  display: block;\n  margin-left: auto;\n  color: var(--bar-muted);\n  font-size: 12px;\n  padding-block: 5px 2px;\n}\n.moduleExpand:hover, .moduleHead:hover { color: var(--bar-ink); }\n/* The landscape is drawn once per size, theme and set of counts. Text and\n   interaction remain native so the same chart works by touch and keyboard. */\n.modulePaper {\n  display: flex;\n  flex: 1;\n  margin-inline: calc(-.58 * var(--inset));\n  min-height: 0;\n  color: var(--ink);\n}\n.moduleRange {\n  --range-ink: #164a40;\n  --range-stone: #406d68;\n  --range-jade: #478674;\n  --range-sun: #d37939;\n  --range-paper: #fffdf6;\n  --range-type: #243c34;\n  --range-label: 23px;\n  display: flex;\n  flex: 1;\n  padding-bottom: var(--range-label);\n  min-height: 0;\n  min-width: 0;\n  container: ink-range / size;\n}\n.desk[data-theme="\u753B\u5ECA\u767D"] .moduleRange {\n  --range-ink: #243b4c;\n  --range-stone: #566f84;\n  --range-jade: #658598;\n  --range-sun: #ca6844;\n  --range-paper: #ffffff;\n  --range-type: #293f52;\n}\n.desk[data-theme="\u590D\u53E4\u6591\u9A73"] .moduleRange {\n  --range-ink: #56351f;\n  --range-stone: #795745;\n  --range-jade: #a37843;\n  --range-sun: #bc4921;\n  --range-paper: #f7e8c7;\n  --range-type: #47291b;\n}\n.desk[data-theme="\u6E05\u6670\u7EFF"] .moduleRange {\n  --range-ink: #0f5741;\n  --range-stone: #3a7975;\n  --range-jade: #5b9d70;\n  --range-sun: #da8934;\n  --range-paper: #fcfffd;\n  --range-type: #154632;\n}\n.moduleRange .moduleBars {\n  width: 100%;\n  min-height: 0;\n  position: relative;\n  grid-template-columns: repeat(var(--summits), minmax(0, 1fr));\n  grid-template-rows: minmax(0,1fr);\n  gap: 0;\n}\n.moduleWash {\n  pointer-events: none;\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);\n}\n.moduleRange .moduleBar {\n  display: block;\n  position: relative;\n  grid-column: auto;\n  height: calc(100% + var(--range-label));\n  margin-bottom: calc(-1 * var(--range-label));\n  min-height: 0;\n  background: transparent;\n  color: var(--range-type);\n  border-radius: 2px;\n}\n.moduleRange .moduleName {\n  display: block;\n  position: absolute;\n  inset: auto 1px 0;\n  line-height: var(--range-label);\n  text-align: center;\n  white-space: nowrap;\n  font-size: clamp(11px,4.7cqw,14px);\n  font-weight: 500;\n}\n.moduleAxis {\n  position: absolute;\n  inset: 0 0 var(--range-label);\n  pointer-events: none;\n}\n.moduleRange .moduleAmount {\n  position: absolute;\n  bottom: calc(100% - var(--summit) + 6px);\n  left: 50%;\n  transform: translateX(-50%);\n  color: var(--range-type);\n  font: 500 min(clamp(14px,13cqh,22px), 158cqw / var(--summits) / var(--digits)) / 1 Georgia, "Songti SC", serif;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  -webkit-text-stroke: 2.5px var(--range-paper);\n  paint-order: stroke fill;\n  text-shadow: 0 1px 2px var(--range-paper);\n}\n.moduleRange .moduleAmount::after {\n  content: "";\n  position: absolute;\n  top: calc(100% + 6px);\n  left: 50%;\n  transform: translate(-50%,-50%);\n  width: 5px;\n  height: 5px;\n  border-radius: 50%;\n  background: var(--range-sun);\n  box-shadow: 0 0 0 1.4px var(--range-paper);\n}\n.moduleRange .moduleBar:is(:hover,:focus-visible) .moduleAmount::after {\n  width: 8px;\n  height: 8px;\n  background: var(--range-ink);\n}\n.moduleRange .moduleBar:is(:hover,:focus-visible) .moduleName {\n  text-decoration: underline;\n  text-underline-offset: 3px;\n  text-decoration-color: var(--range-sun);\n}\n.moduleRange .moduleBar:is(:hover,:focus-visible) .moduleAxis::before {\n  content: "";\n  position: absolute;\n  inset: calc(var(--summit) + 5px) auto 0 50%;\n  border-left: 1px dashed color-mix(in srgb, var(--range-type) 52%, transparent);\n}\n.moduleRange .moduleBlank { position: relative; align-self: start; color: var(--range-type); }\n.modulePaper:has(.moduleWash) .moduleBar:focus-visible { outline-color: var(--range-ink); }\n#shelfCounts .moduleRange { height: 153px; --range-label: 21px; }\n@container ink-range (max-height:110px) {\n  .moduleRange .moduleAmount { font-size: min(13px, 158cqw / var(--summits) / var(--digits)); }\n  .moduleRange .moduleAmount::after { width: 4px; height: 4px; }\n}\n@container ink-range (max-width:220px) {\n  .moduleRange .moduleName { font-size: 11px; }\n}\n:host-context(.theme-dark) #shelfCounts .moduleRange {\n  --range-ink: #d4e4d0;\n  --range-stone: #a2c2bb;\n  --range-jade: #89b79d;\n  --range-paper: #24332b;\n  --range-type: var(--helm-ink);\n}\n#modalContent:has(> .moduleDetailView), .moduleDetailView {\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n}\n.moduleDetailView { --bar-height: 8px; --bar-gap: 14px; font-size: 14px; }\n.moduleDetailView .moduleBars { max-height: min(32cqh, 275px); overflow: auto; }\n.moduleDetailView .moduleBar { min-height: 37px; padding-inline: 6px; }\n.moduleSummary {\n  display: flex;\n  flex: none;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  border-block: 1px solid var(--bar-line);\n  padding-block: 13px;\n  margin-top: 15px;\n}\n.moduleSummary strong { font-weight: 600; overflow-wrap: anywhere; }\n.moduleReset, .moduleMore { color: var(--bar-ink); font-size: 13px; }\n.moduleNoteList { max-height: min(32cqh, 325px); overflow: auto; }\n.moduleNote {\n  display: flex;\n  width: 100%;\n  gap: 11px;\n  justify-content: flex-start;\n  text-align: left;\n  padding: 10px 5px;\n  border-radius: 4px;\n}\n.moduleNote:hover { background: var(--bar-wash); }\n.moduleNote .ico { color: var(--bar-ink); }\n.moduleNote span, .moduleNote small {\n  display: block;\n  text-overflow: ellipsis;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.moduleNote small, .moduleBlank, .moduleHint { color: var(--bar-muted); font-size: 12px; }\n.moduleMore { display: block; padding: 12px; margin: auto; }\n.moduleBlank { grid-column: 1 / -1; align-self: center; padding: 12px 0; text-align: center; }\n.moduleHint { flex: none; margin-top: 11px; line-height: 1.65; }\n@container desk (max-height: 660px) {\n  #shelfCounts { margin-top: 6px; padding-block: 7px 3px; }\n  #shelfCounts .moduleBar { min-height: 24px; }\n  .moduleHead { margin-bottom: 2px; }\n}\n@container desk (max-height: 540px) {\n  #shelfCounts :is(.moduleRange, .moduleExpand) { display: none; }\n}\n@container desk (max-width: 450px) {\n  .moduleDetailView { --bar-gap: 8px; font-size: 13px; }\n}\n:host-context(.theme-dark) #shell #timeline #shelfCounts {\n  --bar-ink: var(--helm-accent, #a6cbb1);\n  --bar-muted: var(--helm-muted, #c4bfae);\n  --bar-wash: color-mix(in srgb, var(--bar-ink) 14%, transparent);\n  color: var(--helm-ink, #eee8d5);\n}\n';
   }
 });
 
@@ -72584,6 +72810,7 @@ var require_helm_desk2 = __commonJS({
     var { activityMap, activityDetail, BATCH_SIZE } = require_helm_desk_activity();
     var { calendarPreview } = require_helm_calendar_card();
     var { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require_helm_module_counts();
+    var { renderLandscape } = require_helm_module_landscape();
     var { folderKey, folderNode, treeFolders: treeFolders2, treeFiles: treeFiles2, treeFile: treeFile2, folderOptions, suggestedFolder } = require_helm_vault_tree();
     var styles = [
       require_helm_desk(),
@@ -72647,6 +72874,9 @@ var require_helm_desk2 = __commonJS({
           if (event.target === this.dialog) this.close();
         });
         this.wind = createDeskWind(this.shadow);
+        this.landscapeResize = new this.win.ResizeObserver((entries) => {
+          for (const { target } of entries) if (target.isConnected) renderLandscape(target);
+        });
         this.$("capture").value = this.draft.capture;
         this.$("mood").value = this.draft.mood;
         this.modeLabel();
@@ -72772,6 +73002,7 @@ var require_helm_desk2 = __commonJS({
         this.unsubscribeSchedule?.();
         this.unsubscribeTrends?.();
         this.resize?.disconnect();
+        this.landscapeResize?.disconnect();
         this.visibility?.disconnect();
         this.motion?.removeEventListener?.("change", this.onMotion);
         this.wind?.destroy();
@@ -73043,8 +73274,18 @@ var require_helm_desk2 = __commonJS({
         }
         return rows.join("");
       }
+      paintLandscape() {
+        const canvas = this.page ? null : this.root.querySelector(".modulePaper .moduleWash, #shelfCounts:not([hidden]) .moduleWash");
+        if (this.landscapeEl !== canvas) {
+          this.landscapeResize.disconnect();
+          this.landscapeEl = canvas;
+          if (canvas) this.landscapeResize.observe(canvas);
+        }
+        if (canvas) renderLandscape(canvas);
+      }
       board() {
-        if (this.page || this.$("shell").hidden || this.offscreen) return;
+        if (this.page) return this.paintLandscape();
+        if (this.$("shell").hidden || this.offscreen) return;
         const board = this.$("board");
         const columns = this.columns = columnCount(this.$("surface").clientWidth);
         const rows = packRows(this.data.layout, columns);
@@ -73075,6 +73316,7 @@ var require_helm_desk2 = __commonJS({
           for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
           el.deskHTML = html;
         }
+        this.paintLandscape();
         this.renderTimer();
       }
       renderTimer() {

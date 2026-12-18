@@ -63,10 +63,13 @@
   height: var(--bar-height);
   border-radius: 10px;
 }
-.moduleTrack { background: var(--bar-wash); }
+.moduleTrack { background: linear-gradient(var(--bar-line) 0 0) center / 100% 1px no-repeat; }
 .moduleTrack i {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-ink) 72%, var(--surface)), var(--bar-ink));
+  border-radius: 3px 1px 1px 3px;
+  background: linear-gradient(95deg, var(--bar-ink), color-mix(in srgb, var(--bar-ink) 54%, var(--surface)));
+  clip-path: polygon(0 18%,3% 2%,38% 4%,94% 12%,99% 20%,93% 36%,100% 53%,96% 66%,98% 75%,86% 81%,44% 89%,5% 100%,0 83%);
 }
+.moduleBar[aria-pressed="true"] .moduleTrack i{background:var(--gold)}
 .moduleBar:is(:hover, :focus-visible, [aria-pressed="true"]) {
   color: var(--bar-ink);
   background: var(--bar-wash);
@@ -81,20 +84,154 @@
   padding-block: 5px 2px;
 }
 .moduleExpand:hover, .moduleHead:hover { color: var(--bar-ink); }
+/* The landscape is drawn once per size, theme and set of counts. Text and
+   interaction remain native so the same chart works by touch and keyboard. */
 .modulePaper {
-  --bar-height: 8px;
-  --bar-gap: 11px;
-  font-size: .96em;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
   display: flex;
-  align-items: center;
+  flex: 1;
+  margin-inline: calc(-.58 * var(--inset));
+  min-height: 0;
+  color: var(--ink);
 }
-.modulePaper .moduleBars { flex: 1; height: 100%; max-height: 201px; }
-.modulePaper .moduleBar { min-height: 0; }
-.size-S .modulePaper { --bar-height: 6px; }
-.size-L .modulePaper .moduleBars { grid-template-columns: minmax(0, 27%) minmax(0, 1fr) auto; }
+.moduleRange {
+  --range-ink: #164a40;
+  --range-stone: #406d68;
+  --range-jade: #478674;
+  --range-sun: #d37939;
+  --range-paper: #fffdf6;
+  --range-type: #243c34;
+  --range-label: 23px;
+  display: flex;
+  flex: 1;
+  padding-bottom: var(--range-label);
+  min-height: 0;
+  min-width: 0;
+  container: ink-range / size;
+}
+.desk[data-theme="画廊白"] .moduleRange {
+  --range-ink: #243b4c;
+  --range-stone: #566f84;
+  --range-jade: #658598;
+  --range-sun: #ca6844;
+  --range-paper: #ffffff;
+  --range-type: #293f52;
+}
+.desk[data-theme="复古斑驳"] .moduleRange {
+  --range-ink: #56351f;
+  --range-stone: #795745;
+  --range-jade: #a37843;
+  --range-sun: #bc4921;
+  --range-paper: #f7e8c7;
+  --range-type: #47291b;
+}
+.desk[data-theme="清晰绿"] .moduleRange {
+  --range-ink: #0f5741;
+  --range-stone: #3a7975;
+  --range-jade: #5b9d70;
+  --range-sun: #da8934;
+  --range-paper: #fcfffd;
+  --range-type: #154632;
+}
+.moduleRange .moduleBars {
+  width: 100%;
+  min-height: 0;
+  position: relative;
+  grid-template-columns: repeat(var(--summits), minmax(0, 1fr));
+  grid-template-rows: minmax(0,1fr);
+  gap: 0;
+}
+.moduleWash {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+}
+.moduleRange .moduleBar {
+  display: block;
+  position: relative;
+  grid-column: auto;
+  height: calc(100% + var(--range-label));
+  margin-bottom: calc(-1 * var(--range-label));
+  min-height: 0;
+  background: transparent;
+  color: var(--range-type);
+  border-radius: 2px;
+}
+.moduleRange .moduleName {
+  display: block;
+  position: absolute;
+  inset: auto 1px 0;
+  line-height: var(--range-label);
+  text-align: center;
+  white-space: nowrap;
+  font-size: clamp(11px,4.7cqw,14px);
+  font-weight: 500;
+}
+.moduleAxis {
+  position: absolute;
+  inset: 0 0 var(--range-label);
+  pointer-events: none;
+}
+.moduleRange .moduleAmount {
+  position: absolute;
+  bottom: calc(100% - var(--summit) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--range-type);
+  font: 500 min(clamp(14px,13cqh,22px), 158cqw / var(--summits) / var(--digits)) / 1 Georgia, "Songti SC", serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-text-stroke: 2.5px var(--range-paper);
+  paint-order: stroke fill;
+  text-shadow: 0 1px 2px var(--range-paper);
+}
+.moduleRange .moduleAmount::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translate(-50%,-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--range-sun);
+  box-shadow: 0 0 0 1.4px var(--range-paper);
+}
+.moduleRange .moduleBar:is(:hover,:focus-visible) .moduleAmount::after {
+  width: 8px;
+  height: 8px;
+  background: var(--range-ink);
+}
+.moduleRange .moduleBar:is(:hover,:focus-visible) .moduleName {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--range-sun);
+}
+.moduleRange .moduleBar:is(:hover,:focus-visible) .moduleAxis::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--summit) + 5px) auto 0 50%;
+  border-left: 1px dashed color-mix(in srgb, var(--range-type) 52%, transparent);
+}
+.moduleRange .moduleBlank { position: relative; align-self: start; color: var(--range-type); }
+.modulePaper:has(.moduleWash) .moduleBar:focus-visible { outline-color: var(--range-ink); }
+#shelfCounts .moduleRange { height: 153px; --range-label: 21px; }
+@container ink-range (max-height:110px) {
+  .moduleRange .moduleAmount { font-size: min(13px, 158cqw / var(--summits) / var(--digits)); }
+  .moduleRange .moduleAmount::after { width: 4px; height: 4px; }
+}
+@container ink-range (max-width:220px) {
+  .moduleRange .moduleName { font-size: 11px; }
+}
+:host-context(.theme-dark) #shelfCounts .moduleRange {
+  --range-ink: #d4e4d0;
+  --range-stone: #a2c2bb;
+  --range-jade: #89b79d;
+  --range-paper: #24332b;
+  --range-type: var(--helm-ink);
+}
 #modalContent:has(> .moduleDetailView), .moduleDetailView {
   display: flex;
   flex-direction: column;
@@ -143,7 +280,7 @@
   .moduleHead { margin-bottom: 2px; }
 }
 @container desk (max-height: 540px) {
-  #shelfCounts :is(.moduleBars, .moduleExpand) { display: none; }
+  #shelfCounts :is(.moduleRange, .moduleExpand) { display: none; }
 }
 @container desk (max-width: 450px) {
   .moduleDetailView { --bar-gap: 8px; font-size: 13px; }

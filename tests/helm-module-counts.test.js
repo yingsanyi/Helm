@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { BATCH_SIZE, moduleCounts, modulePreview, moduleCard, moduleDetail } = require("../src/helm-module-counts.js");
+const { summitY, renderLandscape } = require("../src/helm-module-landscape.js");
 
 function shelf() {
   const root = { path: "", children: [] };
@@ -60,11 +61,13 @@ test("top-level shelf counts include old and nested notes, group root notes sepa
   ]);
   const preview = modulePreview(data);
   assert.match(preview, /共 5 篇/);
-  assert.match(preview, /width:100\.000%/);
-  assert.match(preview, /width:33\.333%/);
-  assert.match(preview, /width:0\.000%/);
+  assert.match(preview, /data-counts="3,1,1"/);
+  assert.match(preview, /查看全部 4 项/);
   assert.doesNotMatch(preview, /周报|未归档|\.md/);
   const work = moduleDetail(data, JSON.stringify(["Work"]));
+  assert.match(work, /width:100\.000%/);
+  assert.match(work, /width:33\.333%/);
+  assert.match(work, /width:0\.000%/);
   assert.match(work, /工作 · 3 篇/);
   assert.match(work, /Work\/项目\/旧资料\/归档\.md/);
   assert.equal((work.match(/data-action="open"/g) || []).length, 3);
@@ -101,11 +104,14 @@ test("compact chart and paper limits do not truncate the detail view or allow in
   for (let i = 0; i < 5; i++) add("B" + i + "/笔记.md");
   const data = moduleCounts(view);
   const barCount = (html) => (html.match(/class="moduleBar"/g) || []).length;
-  assert.equal(barCount(modulePreview(data)), 4);
+  assert.equal(barCount(modulePreview(data)), 3);
   for (const [size, expected] of [["S", 3], ["M", 4], ["L", 5]]) {
     const parts = moduleCard(data, size);
     assert.equal(parts.length, 3);
     assert.equal(barCount(parts[1]), expected);
+    assert.match(parts[1], /A&quot;&amp;&lt;x&gt;/);
+    assert.doesNotMatch(parts[1], /<x>|\.md|moduleTrack/);
+    assert.match(parts[1], /<canvas class="moduleWash"[^>]+aria-hidden="true"/);
     assert.match(parts[2], /data-action="moduleDetail"/);
   }
   const all = moduleDetail(data);
@@ -120,4 +126,57 @@ test("compact chart and paper limits do not truncate the detail view or allow in
   const missing = moduleDetail(data, JSON.stringify(["Removed"]));
   assert.match(missing, /目录已变更/);
   assert.doesNotMatch(missing, /class="moduleNote"/);
+});
+
+test("mountain tops use a common zero and linear heights including empty and tied groups", () => {
+  const base = summitY(0, 0);
+  assert.equal(summitY(0, 42), base);
+  assert.equal(summitY(1, 1), summitY(140, 140));
+  assert.equal(base - summitY(7, 14), (base - summitY(14, 14)) / 2);
+  const { add, folder, view } = shelf();
+  folder("无记录");
+  const blank = moduleCard(moduleCounts(view), "M")[1];
+  assert.match(blank, /data-counts="0"/);
+  assert.doesNotMatch(blank, /Infinity|NaN/);
+  add("A/first.md");
+  add("A/second.md");
+  add("B/third.md");
+  add("C/fourth.md");
+  const html = moduleCard(moduleCounts(view), "M")[1];
+  assert.match(html, /data-counts="2,1,1,0"/);
+  assert.deepEqual([...html.matchAll(/--summit:([\d.]+)%/g)].map((hit) => +hit[1]),
+    [2, 1, 1, 0].map((count) => summitY(count, 2)));
+  assert.match(html, /aria-label="无记录 · 0 篇"/);
+  assert.match(html, /aria-label="A · 2 篇"/);
+  assert.equal((html.match(/data-action="moduleDetail"/g) || []).length, 4);
+});
+
+test("the canvas paints only when needed and is repeatable across resize and palette changes", () => {
+  let paints = 0;
+  const noop = () => {};
+  const ctx = new Proxy({
+    createLinearGradient() { return { addColorStop: noop }; },
+    createRadialGradient() { return { addColorStop: noop }; }
+  }, { get: (target, key) => target[key] ?? noop });
+  let ink = "#123a32";
+  const win = { devicePixelRatio: 2, getComputedStyle: () => ({ getPropertyValue: () => ink }) };
+  const canvas = {
+    clientWidth: 0, clientHeight: 160, ownerDocument: { defaultView: win },
+    dataset: { counts: "9,7,1,0" }, getContext: () => { paints++; return ctx; }
+  };
+  renderLandscape(canvas);
+  assert.equal(paints, 0);
+  canvas.clientWidth = 260;
+  renderLandscape(canvas);
+  renderLandscape(canvas);
+  assert.equal(paints, 1);
+  assert.equal(canvas.width, 520);
+  ink = "#803c20";
+  renderLandscape(canvas);
+  canvas.clientHeight = 170;
+  renderLandscape(canvas);
+  canvas.dataset.counts = "0";
+  renderLandscape(canvas);
+  assert.equal(paints, 4);
+  assert.equal(canvas.height, 340);
 });
