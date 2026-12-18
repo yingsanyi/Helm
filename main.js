@@ -63634,7 +63634,8 @@ var require_helm_desk_art = __commonJS({
     <div class="energy"><span>\u4ECA\u65E5\u7CBE\u529B</span><div id="energy"></div></div>
     <div id="logInput"><input id="mood" aria-label="\u8BB0\u5F55\u4ECA\u65E5\u72B6\u6001" placeholder="\u8BB0\u4E00\u53E5\u4ECA\u65E5\u72B6\u6001\u2026" maxlength="360" autocomplete="off"><button data-action="mood" aria-label="\u8BB0\u5F55"><i data-icon="return"></i></button></div>
     <div id="events"></div>
-    <section id="inkMap" aria-label="\u4E66\u67B6\u8DB3\u8FF9" hidden></section>
+    <section id="deskCalendar" aria-label="\u6708\u5386" hidden></section>
+    <section id="shelfCounts" aria-label="\u6A21\u5757\u5206\u5E03" hidden></section>
     <button class="archive" data-action="history"><i data-icon="history"></i>\u5168\u90E8\u8BB0\u5F55</button>
     <slot name="activity"></slot>
     <button class="activitySwitch" data-action="activityRail" aria-pressed="false"><i data-icon="cal"></i><span>\u8FD1\u671F\u52A8\u6001\u4E0E\u4ECA\u65E5\u65F6\u95F4\u8F74</span></button>
@@ -63662,6 +63663,7 @@ var require_helm_desk_art = __commonJS({
         expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
         trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
         activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',
+        distribution: '<path d="M4 3v18M8 6h9M8 12h13M8 18h6" stroke-linecap="round"/>',
         repository: '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 8v8M18 8c0 7-12 1-12 8"/>',
         swap: '<path d="M3 8h17l-4-4M21 16H4l4 4"/>',
         heatmap: '<g fill="currentColor" stroke="none"><rect x="2" y="2" width="5.5" height="5.5" rx="1.4" opacity=".4"/><rect x="9" y="2" width="5.5" height="5.5" rx="1.4"/><rect x="16" y="2" width="5.5" height="5.5" rx="1.4" opacity=".5"/><rect x="2" y="9" width="5.5" height="5.5" rx="1.4" opacity=".7"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.4" opacity=".45"/><rect x="16" y="9" width="5.5" height="5.5" rx="1.4"/><rect x="2" y="16" width="5.5" height="5.5" rx="1.4"/><rect x="9" y="16" width="5.5" height="5.5" rx="1.4" opacity=".75"/><rect x="16" y="16" width="5.5" height="5.5" rx="1.4" opacity=".3"/></g>',
@@ -67576,7 +67578,8 @@ var require_helm_timeline = __commonJS({
           store: normalizeScheduleStore(null),
           loaded: false,
           loading: null,
-          tail: Promise.resolve()
+          tail: Promise.resolve(),
+          listeners: /* @__PURE__ */ new Set()
         };
         if (plugin) schedules.set(plugin, this.schedule);
         this.selectedDayKey = formatDayKey(/* @__PURE__ */ new Date());
@@ -67615,6 +67618,10 @@ var require_helm_timeline = __commonJS({
       }
       set scheduleStore(value) {
         this.schedule.store = value;
+      }
+      onScheduleSaved(listener) {
+        this.schedule.listeners.add(listener);
+        return () => this.schedule.listeners.delete(listener);
       }
       async ensureScheduleLoaded() {
         if (this.schedule.loaded) return true;
@@ -67661,12 +67668,18 @@ var require_helm_timeline = __commonJS({
               }
             }
             this.schedule.saved = next;
-            return true;
           } catch (_3) {
             if (this.scheduleStore === next) this.scheduleStore = this.schedule.saved;
             if (this.bodyEl?.isConnected) new Notice2("\u6392\u671F\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002");
             return false;
           }
+          for (const listener of this.schedule.listeners) {
+            try {
+              listener(next);
+            } catch (_3) {
+            }
+          }
+          return true;
         });
         return this.schedule.tail;
       }
@@ -68427,6 +68440,56 @@ var require_helm_activity_card = __commonJS({
   }
 });
 
+// src/helm-calendar-card.js
+var require_helm_calendar_card = __commonJS({
+  "src/helm-calendar-card.js"(exports2, module2) {
+    var { buildCalendarMonth } = require_helm_journal_data();
+    var weekdays = ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"];
+    var monthPattern = /^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/;
+    function monthView(d) {
+      const current = String(d.day || "").slice(0, 7);
+      const key = monthPattern.test(d.calendarMonth) ? String(d.calendarMonth) : current;
+      if (!monthPattern.test(key)) return null;
+      const [year, month] = key.split("-").map(Number);
+      const { cells } = buildCalendarMonth(year, month, null, d.day);
+      while (!cells[cells.length - 7].isCurrentMonth) cells.length -= 7;
+      let total = 0;
+      const dates = cells.map((cell, i) => {
+        const count = d.calendarDays?.get(cell.dateKey);
+        const plans = Number.isSafeInteger(count) && count > 0 ? count : 0;
+        if (cell.isCurrentMonth) total += plans;
+        const label = cell.dateKey + " \u5468" + weekdays[i % 7] + (cell.isToday ? "\uFF0C\u4ECA\u5929" : "") + (plans ? "\uFF0C" + plans + " \u9879\u6392\u671F" : "\uFF0C\u67E5\u770B\u6392\u671F");
+        const cls = "calDay" + (cell.isCurrentMonth ? "" : " outside") + (plans ? " hasPlan" : "");
+        return `<button type="button" class="${cls}" data-action="calDay" data-id="${cell.dateKey}" title="${label}" aria-label="${label}"${cell.isToday ? ' aria-current="date"' : ""}><span>${cell.day}</span></button>`;
+      });
+      const heading = `${year}\u5E74${month}\u6708`;
+      const week = weekdays.map((name) => `<span class="calWeekday" aria-hidden="true">${name}</span>`);
+      return {
+        heading,
+        total,
+        body: `<div class="monthGrid" role="group" aria-label="${heading}\u6392\u671F" style="--weeks:${cells.length / 7}">` + week.join("") + dates.join("") + "</div>"
+      };
+    }
+    function arrow(next) {
+      const label = next ? "\u4E0B\u4E2A\u6708" : "\u4E0A\u4E2A\u6708";
+      return `<button type="button" class="calArrow" data-action="${next ? "calNext" : "calPrev"}" title="${label}" aria-label="${label}"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${next ? "M6 3.5 10.5 8 6 12.5" : "M10 3.5 5.5 8 10 12.5"}"/></svg></button>`;
+    }
+    function calendarCard(d) {
+      const month = monthView(d);
+      if (!month) return ["", "", ""];
+      const status = '<div class="calHead">' + arrow(false) + `<span aria-live="polite">${month.heading}</span>` + arrow(true) + "</div>";
+      const foot = `<span class="calCount">\u672C\u6708 ${month.total} \u9879\u6392\u671F</span><button type="button" class="textGreen" data-action="calToday">\u56DE\u5230\u4ECA\u5929</button>`;
+      return [status, month.body, foot];
+    }
+    function calendarPreview(d) {
+      const month = monthView(d);
+      if (!month) return "";
+      return `<div class="calHead"><span aria-live="polite">${month.heading}</span>` + arrow(false) + '<button type="button" class="calNow" data-action="calToday" title="\u56DE\u5230\u4ECA\u5929" aria-label="\u56DE\u5230\u4ECA\u5929">\u4ECA</button>' + arrow(true) + "</div>" + month.body;
+    }
+    module2.exports = { calendarCard, calendarPreview };
+  }
+});
+
 // src/helm-desk-model.js
 var require_helm_desk_model = __commonJS({
   "src/helm-desk-model.js"(exports2, module2) {
@@ -68437,6 +68500,7 @@ var require_helm_desk_model = __commonJS({
     var ROPES = ["\u68C9\u7EF3", "\u7EC7\u5E26", "\u6EDA\u73E0\u94FE", "\u76AE\u7EF3"];
     var PHASES = ["\u6784\u601D", "\u5B9E\u9A8C", "\u64B0\u5199", "\u5BA1\u7A3F", "\u5B8C\u6210"];
     var SESSION = 25 * 60 * 1e3;
+    var SIXTH_CARDS2 = { modules: "\u6A21\u5757\u5206\u5E03", calendar: "\u6708\u5386", recent: "\u7EE7\u7EED\u7F16\u8F91", curve: "\u7B14\u8BB0\u6D3B\u52A8\u66F2\u7EBF" };
     var pad = (value) => String(value).padStart(2, "0");
     function localDay(now = Date.now(), delta = 0) {
       const d = new Date(now);
@@ -68518,7 +68582,7 @@ var require_helm_desk_model = __commonJS({
         gust: !!v.gust,
         layout: normalizeLayout(v.layout),
         thirdCard: v.thirdCard === "books" ? "books" : "trends",
-        sixthCard: v.sixthCard === "recent" ? "recent" : "activity",
+        sixthCard: Object.hasOwn(SIXTH_CARDS2, v.sixthCard) ? v.sixthCard : "modules",
         recent: list("recent").filter((r) => Number.isFinite(r.at)).slice(0, 32),
         projects: list("projects").filter((p) => Number.isInteger(p.phase) && !!PHASES[p.phase]),
         books: list("books").slice(0, 3),
@@ -68678,6 +68742,7 @@ var require_helm_desk_model = __commonJS({
     }
     module2.exports = {
       THEMES,
+      SIXTH_CARDS: SIXTH_CARDS2,
       ROPES,
       PHASES,
       SESSION,
@@ -68706,12 +68771,185 @@ var require_helm_desk_model = __commonJS({
   }
 });
 
+// src/helm-vault-tree.js
+var require_helm_vault_tree = __commonJS({
+  "src/helm-vault-tree.js"(exports2, module2) {
+    var { excluded, visibleNote } = require_helm_desk_model();
+    var { isAiExcludedPath } = require_privacy_boundary();
+    var names = new Intl.Collator(void 0, { numeric: true, sensitivity: "base" });
+    var sortByName = (a, b) => names.compare(a.name, b.name);
+    var isFolder = (node) => Array.isArray(node?.children);
+    var folderKey = (path) => "dir:" + path;
+    var folderName = (path) => path.split("/").pop();
+    function movedFolderKey2(key, from, to) {
+      if (typeof key !== "string" || !from || !to) return key;
+      const prefix = folderKey(from);
+      return key === prefix || key.startsWith(prefix + "/") ? folderKey(to) + key.slice(prefix.length) : key;
+    }
+    function folderNode(view, path) {
+      const vault = view.app.vault;
+      if (path === "") return vault.getRoot?.() || null;
+      if (typeof path !== "string" || !path || path.includes("\\") || excluded(view.plugin, path)) return null;
+      let prefix = "";
+      for (const part of path.split("/")) {
+        if (!part || part.startsWith(".")) return null;
+        prefix = prefix ? prefix + "/" + part : part;
+        if (view.isModuleFolderIgnored?.(prefix)) return null;
+      }
+      const node = vault.getAbstractFileByPath(path);
+      return isFolder(node) && node.path === path ? node : null;
+    }
+    function visibleFile(view, file) {
+      if (!file?.path || isFolder(file) || excluded(view.plugin, file.path)) return false;
+      if (file.extension === "md") return visibleNote(view.plugin, file);
+      return file.extension !== "helm" && !isAiExcludedPath(file.path);
+    }
+    function treeFiles2(view, path) {
+      const folder = folderNode(view, path);
+      return (folder?.children || []).filter((file) => visibleFile(view, file)).sort(sortByName);
+    }
+    function treeFile2(view, path) {
+      const file = view.app.vault.getAbstractFileByPath(path);
+      if (!visibleFile(view, file)) return null;
+      return folderNode(view, path.split("/").slice(0, -1).join("/")) ? file : null;
+    }
+    function treeFolders2(view, path) {
+      const folder = folderNode(view, path);
+      return (folder?.children || []).filter((child) => isFolder(child) && !excluded(view.plugin, child.path) && !view.isModuleFolderIgnored?.(child.path)).sort(sortByName);
+    }
+    function folderOptions(view) {
+      const aliases = /* @__PURE__ */ new Map();
+      for (const mod of view.getModules()) {
+        const path = view.moduleTargetFolder(mod);
+        if (mod.name && mod.name !== folderName(path)) aliases.set(path, mod.name);
+      }
+      const options = [{ path: "", label: "\u6536\u96C6\u7BB1 \xB7 \u4ED3\u5E93\u6839\u76EE\u5F55" }];
+      function visit(folder) {
+        for (const child of treeFolders2(view, folder)) {
+          const path = child.path;
+          const alias = aliases.get(path);
+          options.push({ path, alias, label: alias ? alias + " \xB7 " + path : path });
+          visit(path);
+        }
+      }
+      visit("");
+      return options;
+    }
+    function suggestedFolder(options, domain) {
+      if (domain === "\u6536\u96C6\u7BB1") return "";
+      if (!domain) return void 0;
+      if (domain.startsWith("dir:")) {
+        const path = domain.slice(4);
+        return options.find((item) => item.path === path)?.path;
+      }
+      const aliases = { "\u5DE5\u4F5C": ["work"], "\u79D1\u7814": ["research", "mypapers"], "\u65E5\u5E38": ["daily"] };
+      for (const match of [
+        (item) => item.alias === domain,
+        (item) => item.path === domain,
+        (item) => folderName(item.path) === domain,
+        (item) => Object.hasOwn(aliases, domain) && aliases[domain].includes(folderName(item.path).toLowerCase())
+      ]) {
+        const hits = options.filter(match);
+        if (hits.length) return hits.length === 1 ? hits[0].path : void 0;
+      }
+    }
+    module2.exports = { folderKey, movedFolderKey: movedFolderKey2, folderNode, treeFolders: treeFolders2, treeFiles: treeFiles2, treeFile: treeFile2, folderOptions, suggestedFolder };
+  }
+});
+
+// src/helm-module-counts.js
+var require_helm_module_counts = __commonJS({
+  "src/helm-module-counts.js"(exports2, module2) {
+    var { visibleNote } = require_helm_desk_model();
+    var { folderNode, treeFolders: treeFolders2 } = require_helm_vault_tree();
+    var BATCH_SIZE = 50;
+    var number = new Intl.NumberFormat("zh-CN");
+    var names = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+    function moduleCounts(view) {
+      const groups = /* @__PURE__ */ new Map();
+      const notes = /* @__PURE__ */ new Map();
+      const allowed = /* @__PURE__ */ new Map();
+      for (const folder of treeFolders2(view, "")) {
+        const label = view.moduleForFolder?.(folder.path)?.name || folder.name;
+        groups.set(folder.path, { path: folder.path, label, notes: /* @__PURE__ */ new Map() });
+      }
+      for (const file of view.vaultFiles()) {
+        if (!file || notes.has(file.path) || !visibleNote(view.plugin, file)) continue;
+        const path = file.path;
+        const slash = path.lastIndexOf("/");
+        if (slash !== -1) {
+          const parent = path.slice(0, slash);
+          if (!allowed.has(parent)) allowed.set(parent, !!folderNode(view, parent));
+          if (!allowed.get(parent)) continue;
+        } else if (!groups.has("")) {
+          groups.set("", { path: "", label: "\u6536\u96C6\u7BB1", notes: /* @__PURE__ */ new Map() });
+        }
+        const group2 = groups.get(slash === -1 ? "" : path.slice(0, path.indexOf("/")));
+        if (!group2) continue;
+        const note = { path, title: file.basename || file.name };
+        group2.notes.set(path, note);
+        notes.set(path, note);
+      }
+      const rows = [...groups.values()].sort((a, b) => b.notes.size - a.notes.size);
+      return { rows, notes };
+    }
+    function bars(data, selection, limit) {
+      const { escape } = require_helm_desk_ui();
+      const max2 = data.rows[0]?.notes.size || 0;
+      const content = data.rows.slice(0, limit).map(({ label, path, notes }) => {
+        const key = JSON.stringify([path]);
+        const value = number.format(notes.size);
+        const width = max2 ? (100 * notes.size / max2).toFixed(3) : "0";
+        const hint = escape((path || "\u6536\u96C6\u7BB1 \xB7 \u4ED3\u5E93\u6839\u76EE\u5F55") + " \xB7 " + value + " \u7BC7");
+        const pressed = selection == null ? "" : ' aria-pressed="' + (key === selection) + '"';
+        return `<button type="button" class="moduleBar" data-action="moduleDetail" data-id="${escape(key)}" title="${hint}" aria-label="${hint}"${pressed}>
+      <span class="moduleName">${escape(label)}</span>
+      <span class="moduleTrack" aria-hidden="true"><i style="width:${width}%"></i></span>
+      <span class="moduleAmount">${value}</span></button>`;
+      }).join("");
+      return '<div class="moduleBars">' + (content || '<p class="moduleBlank">\u4E66\u67B6\u6682\u65E0\u7B14\u8BB0</p>') + "</div>";
+    }
+    function modulePreview(data) {
+      const { btn, icon } = require_helm_desk_ui();
+      const head = btn("moduleDetail", "<span>\u6A21\u5757\u5206\u5E03</span>" + icon("expandMap") + "<small>\u5171 " + number.format(data.notes.size) + " \u7BC7</small>", "", "moduleHead", "\u67E5\u770B\u5168\u90E8\u6A21\u5757\u548C\u7B14\u8BB0");
+      const more = data.rows.length > 4 ? btn("moduleDetail", "\u67E5\u770B\u5168\u90E8 " + data.rows.length + " \u9879 \u2197", "", "moduleExpand") : "";
+      return head + bars(data, null, 4) + more;
+    }
+    function moduleCard(data, size2) {
+      const { btn } = require_helm_desk_ui();
+      const footer = "<span>\u542B\u5B50\u76EE\u5F55</span>" + btn("moduleDetail", "\u5168\u90E8\u6A21\u5757 \u2197", "", "textGreen");
+      if (!data) return ["", '<p class="emptyMsg">\u6B63\u5728\u8BFB\u53D6\u4E66\u67B6\u2026</p>', footer];
+      const status = btn("moduleDetail", "\u5171 " + number.format(data.notes.size) + " \u7BC7", "", "counter", "\u67E5\u770B\u5168\u90E8\u7B14\u8BB0");
+      const count = size2 === "S" ? 3 : size2 === "L" ? 5 : 4;
+      return [status, '<div class="modulePaper">' + bars(data, null, count) + "</div>", footer];
+    }
+    function moduleDetail(data, selection = "", limit = BATCH_SIZE) {
+      const { btn, escape, icon } = require_helm_desk_ui();
+      const row = selection && data.rows.find((item) => JSON.stringify([item.path]) === selection);
+      const title = selection ? row?.label || "\u76EE\u5F55\u5DF2\u53D8\u66F4" : "\u5168\u90E8\u7B14\u8BB0";
+      const notes = selection ? row?.notes : data.notes;
+      const items = notes ? [...notes.values()].sort((a, b) => names.compare(a.title, b.title) || names.compare(a.path, b.path)) : [];
+      const list = items.slice(0, limit).map(({ path, title: title2 }) => btn(
+        "open",
+        icon("file") + "<span>" + escape(title2) + "<small>" + escape(path) + "</small></span>",
+        path,
+        "moduleNote",
+        path
+      )).join("");
+      return '<div class="moduleDetailView">' + bars(data, selection, data.rows.length) + '<div class="moduleSummary"><strong>' + escape(title) + " \xB7 " + number.format(items.length) + " \u7BC7</strong>" + (selection ? btn("moduleReset", "\u67E5\u770B\u5168\u90E8", "", "moduleReset") : "") + '</div><div class="moduleNoteList">' + (list || '<p class="moduleBlank">\u6682\u65E0\u53EF\u89C1\u7B14\u8BB0</p>') + (items.length > limit ? btn("moduleMore", "\u663E\u793A\u66F4\u591A\u7B14\u8BB0", "", "moduleMore") : "") + '</div><p class="moduleHint">\u6309\u9876\u5C42\u6587\u4EF6\u5939\u7EDF\u8BA1\u53EF\u89C1\u7684 Markdown \u7B14\u8BB0\uFF0C\u542B\u5B50\u76EE\u5F55\u3002\u6839\u76EE\u5F55\u7B14\u8BB0\u5F52\u5165\u6536\u96C6\u7BB1\u3002</p></div>';
+    }
+    module2.exports = { moduleCounts, modulePreview, moduleCard, moduleDetail, BATCH_SIZE };
+  }
+});
+
 // src/helm-desk-ui.js
 var require_helm_desk_ui = __commonJS({
   "src/helm-desk-ui.js"(exports2, module2) {
     var { Art } = require_helm_desk_art();
     var { activityCard } = require_helm_activity_card();
-    var { localDay, daysFrom, PHASES, readingWeek } = require_helm_desk_model();
+    var { calendarCard } = require_helm_calendar_card();
+    var { moduleCard } = require_helm_module_counts();
+    var { localDay, daysFrom, PHASES, readingWeek, SIXTH_CARDS: SIXTH_CARDS2 } = require_helm_desk_model();
     var { makeTaskRef } = require_helm_tasks();
     var { icon } = Art;
     var labels = ["", "\u4ECA\u65E5\u7126\u70B9", "\u79D1\u7814\u8FDB\u5EA6\u7BA1\u7EBF", "\u8D8B\u52BF\u65E5\u62A5", "\u7075\u611F\u62FE\u5149", "\u7406\u8D22\u5FAE\u77B0 & \u51B3\u7B56", "\u7EE7\u7EED\u7F16\u8F91"];
@@ -68849,7 +69087,9 @@ var require_helm_desk_ui = __commonJS({
             btn("finance", icon("file") + "\u51B3\u7B56\u65E5\u8BB0") + mini("finance", "\u6253\u5F00\u624B\u8BB0", "", "textGreen")
           ];
         case 6:
-          if (state.sixthCard !== "recent") return activityCard(d, size2);
+          if (state.sixthCard === "calendar") return calendarCard(d, size2);
+          if (state.sixthCard === "modules") return moduleCard(d.moduleData, size2);
+          if (state.sixthCard === "curve") return activityCard(d, size2);
           return [
             '<div class="recentTools">' + square("inkDetail", "", "heatmap", "\u4E66\u67B6\u8DB3\u8FF9") + square("search", "", "search", "\u641C\u7D22\u7B14\u8BB0") + "</div>",
             state.recent.slice(0, size2 === "S" ? 2 : 4).map(
@@ -68894,10 +69134,10 @@ var require_helm_desk_ui = __commonJS({
       const [status, body, foot] = cardParts(d, card.id, card.size);
       const { id } = card;
       const trends = id === 3 && d.data.thirdCard !== "books";
-      const activity = id === 6 && d.data.sixthCard !== "recent";
-      const title = activity ? "\u7B14\u8BB0\u6D3B\u52A8" : id === 3 && !trends ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id];
-      const key = activity ? "ACTIVITY" : trends ? "TRENDS" : keys2[id];
-      const symbol = activity ? "activityWave" : trends ? "trends" : symbols[id];
+      const sixth = id === 6 ? d.data.sixthCard : "";
+      const title = SIXTH_CARDS2[sixth] || (id === 3 && !trends ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id]);
+      const key = { modules: "MODULES", calendar: "CALENDAR", curve: "ACTIVITY" }[sixth] || (trends ? "TRENDS" : keys2[id]);
+      const symbol = { modules: "distribution", calendar: "cal", curve: "activityWave" }[sixth] || (trends ? "trends" : symbols[id]);
       return `<div class="paperTop">${span("TAG-0" + id)}${span(key)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
     }
     function timeline(d, all = false) {
@@ -68999,14 +69239,15 @@ var require_helm_desk_schedule = __commonJS({
       ).join("");
       return '<form><p class="help">' + escape(day) + "</p>" + field("title", "\u4E8B\u9879", block.title, "text", 'required maxlength="120"') + field("startTime", "\u5F00\u59CB\u65F6\u95F4", block.startTime, "time") + field("endTime", "\u7ED3\u675F\u65F6\u95F4\uFF08\u53EF\u9009\uFF09", block.endTime, "time", "") + '<label class="field">\u7C7B\u522B<select name="category">' + options + '</select></label><div class="formEnd">' + button("back", "\u53D6\u6D88", "", "mutedBtn") + '<button class="solid" type="submit">\u4FDD\u5B58\u6392\u671F</button></div></form>';
     }
-    async function openSchedule(desk) {
+    async function openSchedule(desk, selectedDay = desk.day) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(selectedDay) || !Number.isFinite(Date.parse(selectedDay)) || new Date(selectedDay).toISOString().slice(0, 10) !== selectedDay) return;
       const timeline = desk.view.timeline;
       if (!timeline || await timeline.ensureScheduleLoaded() === false) {
         desk.toast("\u6392\u671F\u8BFB\u53D6\u5931\u8D25\uFF0C\u539F\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002");
         return;
       }
       if (desk.disposed) return;
-      let day = desk.day;
+      let day = selectedDay;
       let saving = false;
       function availableTasks(blocks) {
         if (day !== desk.day || !desk.tasks?.length) return [];
@@ -70301,92 +70542,6 @@ var require_helm_trends = __commonJS({
   }
 });
 
-// src/helm-vault-tree.js
-var require_helm_vault_tree = __commonJS({
-  "src/helm-vault-tree.js"(exports2, module2) {
-    var { excluded, visibleNote } = require_helm_desk_model();
-    var { isAiExcludedPath } = require_privacy_boundary();
-    var names = new Intl.Collator(void 0, { numeric: true, sensitivity: "base" });
-    var sortByName = (a, b) => names.compare(a.name, b.name);
-    var isFolder = (node) => Array.isArray(node?.children);
-    var folderKey = (path) => "dir:" + path;
-    var folderName = (path) => path.split("/").pop();
-    function movedFolderKey2(key, from, to) {
-      if (typeof key !== "string" || !from || !to) return key;
-      const prefix = folderKey(from);
-      return key === prefix || key.startsWith(prefix + "/") ? folderKey(to) + key.slice(prefix.length) : key;
-    }
-    function folderNode(view, path) {
-      const vault = view.app.vault;
-      if (path === "") return vault.getRoot?.() || null;
-      if (typeof path !== "string" || !path || path.includes("\\") || excluded(view.plugin, path)) return null;
-      let prefix = "";
-      for (const part of path.split("/")) {
-        if (!part || part.startsWith(".")) return null;
-        prefix = prefix ? prefix + "/" + part : part;
-        if (view.isModuleFolderIgnored?.(prefix)) return null;
-      }
-      const node = vault.getAbstractFileByPath(path);
-      return isFolder(node) && node.path === path ? node : null;
-    }
-    function visibleFile(view, file) {
-      if (!file?.path || isFolder(file) || excluded(view.plugin, file.path)) return false;
-      if (file.extension === "md") return visibleNote(view.plugin, file);
-      return file.extension !== "helm" && !isAiExcludedPath(file.path);
-    }
-    function treeFiles2(view, path) {
-      const folder = folderNode(view, path);
-      return (folder?.children || []).filter((file) => visibleFile(view, file)).sort(sortByName);
-    }
-    function treeFile2(view, path) {
-      const file = view.app.vault.getAbstractFileByPath(path);
-      if (!visibleFile(view, file)) return null;
-      return folderNode(view, path.split("/").slice(0, -1).join("/")) ? file : null;
-    }
-    function treeFolders2(view, path) {
-      const folder = folderNode(view, path);
-      return (folder?.children || []).filter((child) => isFolder(child) && !excluded(view.plugin, child.path) && !view.isModuleFolderIgnored?.(child.path)).sort(sortByName);
-    }
-    function folderOptions(view) {
-      const aliases = /* @__PURE__ */ new Map();
-      for (const mod of view.getModules()) {
-        const path = view.moduleTargetFolder(mod);
-        if (mod.name && mod.name !== folderName(path)) aliases.set(path, mod.name);
-      }
-      const options = [{ path: "", label: "\u6536\u96C6\u7BB1 \xB7 \u4ED3\u5E93\u6839\u76EE\u5F55" }];
-      function visit(folder) {
-        for (const child of treeFolders2(view, folder)) {
-          const path = child.path;
-          const alias = aliases.get(path);
-          options.push({ path, alias, label: alias ? alias + " \xB7 " + path : path });
-          visit(path);
-        }
-      }
-      visit("");
-      return options;
-    }
-    function suggestedFolder(options, domain) {
-      if (domain === "\u6536\u96C6\u7BB1") return "";
-      if (!domain) return void 0;
-      if (domain.startsWith("dir:")) {
-        const path = domain.slice(4);
-        return options.find((item) => item.path === path)?.path;
-      }
-      const aliases = { "\u5DE5\u4F5C": ["work"], "\u79D1\u7814": ["research", "mypapers"], "\u65E5\u5E38": ["daily"] };
-      for (const match of [
-        (item) => item.alias === domain,
-        (item) => item.path === domain,
-        (item) => folderName(item.path) === domain,
-        (item) => Object.hasOwn(aliases, domain) && aliases[domain].includes(folderName(item.path).toLowerCase())
-      ]) {
-        const hits = options.filter(match);
-        if (hits.length) return hits.length === 1 ? hits[0].path : void 0;
-      }
-    }
-    module2.exports = { folderKey, movedFolderKey: movedFolderKey2, folderNode, treeFolders: treeFolders2, treeFiles: treeFiles2, treeFile: treeFile2, folderOptions, suggestedFolder };
-  }
-});
-
 // src/helm-trend-ui.js
 var require_helm_trend_ui = __commonJS({
   "src/helm-trend-ui.js"(exports2, module2) {
@@ -70519,6 +70674,7 @@ var require_helm_desk_dialogs = __commonJS({
     var { DeskProjects } = require_helm_desk_projects();
     var {
       THEMES,
+      SIXTH_CARDS: SIXTH_CARDS2,
       ROPES,
       defaultLayout,
       localDay,
@@ -70851,10 +71007,12 @@ var require_helm_desk_dialogs = __commonJS({
       }
       layout() {
         const list = this.layoutDraft;
-        const cardName = (id) => id === 6 && this.sixthDraft !== "recent" ? "\u7B14\u8BB0\u6D3B\u52A8" : id === 3 && this.thirdDraft === "books" ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id];
+        const cardName = (id) => id === 6 ? SIXTH_CARDS2[this.sixthDraft] : id === 3 && this.thirdDraft === "books" ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id];
         const cardPicker = (id) => {
           if (id === 3) return '<select aria-label="\u5207\u6362\u8D8B\u52BF\u65E5\u62A5\u6216\u5728\u8BFB\u6587\u732E" data-third><option value="trends">\u8D8B\u52BF\u65E5\u62A5</option><option value="books"' + (this.thirdDraft === "books" ? " selected" : "") + ">\u5728\u8BFB\u6587\u732E\u67B6</option></select>";
-          if (id === 6) return '<select aria-label="\u5207\u6362\u7B14\u8BB0\u6D3B\u52A8\u6216\u7EE7\u7EED\u7F16\u8F91" data-sixth><option value="activity">\u7B14\u8BB0\u6D3B\u52A8</option><option value="recent"' + (this.sixthDraft === "recent" ? " selected" : "") + ">\u7EE7\u7EED\u7F16\u8F91</option></select>";
+          if (id === 6) return '<select aria-label="\u7B2C\u516D\u5F20\u6302\u5361\u5185\u5BB9" data-sixth>' + Object.entries(SIXTH_CARDS2).map(
+            ([key, title]) => `<option value="${key}"${this.sixthDraft === key ? " selected" : ""}>${title}</option>`
+          ).join("") + "</select>";
           return span(labels[id]);
         };
         const html = list.map(
@@ -70901,7 +71059,7 @@ var require_helm_desk_dialogs = __commonJS({
           case "defaultLayout":
             this.layoutDraft = defaultLayout();
             this.thirdDraft = "trends";
-            this.sixthDraft = "activity";
+            this.sixthDraft = "modules";
             return this.layout();
           case "saveLayout":
             await this.commit((s) => {
@@ -70971,6 +71129,7 @@ var require_helm_desk_dialogs = __commonJS({
                 ["newModule", "plus", "\u65B0\u5EFA\u6587\u4EF6\u5939"],
                 ["schedule", "cal", "\u65F6\u95F4\u6392\u671F"],
                 ["atlas", "canvas", "\u6700\u8FD1\u753B\u5E03"],
+                ["moduleDetail", "distribution", "\u6A21\u5757\u5206\u5E03"],
                 ["inkDetail", "heatmap", "\u4E66\u67B6\u8DB3\u8FF9"]
               ])
             );
@@ -71403,6 +71562,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   text-shadow:0 1px 3px rgb(var(--veil)/.8);
 }
 .desk-slogan strong{font-weight:600}
+#surface::after{content:"";display:block;height:var(--pet-gutter,0px)}
 :host-context(.theme-dark) .desk-slogan{color:#fff4db;text-shadow:0 1px 3px #231b11}
 #board{
   --rH:clamp(39px,5.25cqh,59px);--gap:clamp(17px,2.6cqw,42px);
@@ -72382,6 +72542,20 @@ var require_helm_activity_card2 = __commonJS({
   }
 });
 
+// build/helm-calendar-card.css
+var require_helm_calendar_card2 = __commonJS({
+  "build/helm-calendar-card.css"(exports2, module2) {
+    module2.exports = '/* Both the hanging calendar and the timeline reuse the same date grid. */\n#deskCalendar,.paper:has(.monthGrid) {\n  --cal-ink: var(--fg);\n  --cal-muted: color-mix(in srgb,var(--cal-ink) 64%,var(--card));\n  --cal-faint: color-mix(in srgb,var(--cal-ink) 47%,var(--card));\n  --cal-accent: #345c4b;\n  --cal-dot: #ad6637;\n}\n.desk[data-theme="\u753B\u5ECA\u767D"] :is(#deskCalendar,.paper:has(.monthGrid)) {\n  --cal-accent: #425c59;\n  --cal-dot: #8e6035;\n}\n.desk[data-theme="\u590D\u53E4\u6591\u9A73"] :is(#deskCalendar,.paper:has(.monthGrid)) {\n  --cal-accent: #804021;\n  --cal-dot: #39634e;\n}\n.desk[data-theme="\u6E05\u6670\u7EFF"] :is(#deskCalendar,.paper:has(.monthGrid)) {\n  --cal-accent: #076749;\n  --cal-dot: #a65623;\n}\n.calHead,.monthGrid {\n  font-variant-numeric: tabular-nums;\n  color: var(--cal-ink);\n}\n.calHead {\n  display: flex;\n  align-items: center;\n  gap: 3px;\n  font-size: clamp(12px,.96em,15px);\n  font-weight: 570;\n  white-space: nowrap;\n}\n.calHead button {\n  width: 24px;\n  height: 25px;\n  border-radius: 6px;\n  color: var(--cal-accent);\n}\n.calArrow svg { width: 14px; height: 14px; }\n.calHead button:hover,.calDay:is(:hover,:focus-visible) span {\n  background: color-mix(in srgb,var(--cal-accent) 11%,transparent);\n  color: var(--cal-accent);\n}\n.monthGrid {\n  flex: 1;\n  display: grid;\n  min-width: 0;\n  min-height: 0;\n  container: month-grid / size;\n  grid-template-columns: repeat(7,minmax(0,1fr));\n  grid-template-rows: minmax(0,.85fr) repeat(var(--weeks),minmax(0,1fr));\n  text-align: center;\n}\n.calWeekday {\n  display: grid;\n  place-items: center;\n  padding-bottom: 2px;\n  font-size: clamp(10px,7.5cqh,12px);\n  color: var(--cal-muted);\n}\n.calDay {\n  min-width: 0;\n  min-height: 0;\n  font-size: clamp(11px,min(6.4cqw,9.5cqh),16px);\n  line-height: 1;\n  font-weight: 480;\n  border-radius: 5px;\n  color: inherit;\n}\n.calDay span {\n  position: relative;\n  display: grid;\n  place-items: center;\n  width: min(92%,calc(95cqh / (var(--weeks) + .85)),30px);\n  aspect-ratio: 1;\n  border-radius: 50%;\n  pointer-events: none;\n}\n.calDay:nth-child(7n),.calDay:nth-child(7n + 6) { color: var(--cal-muted); }\n.calDay.outside { color: var(--cal-faint); }\n.calDay[aria-current="date"] span {\n  background: var(--cal-accent);\n  color: white;\n  font-weight: 650;\n}\n.calDay[aria-current="date"]:hover span { box-shadow: 0 0 0 2px var(--cal-muted); }\n.calDay.hasPlan span::after,.calCount::before {\n  content: "";\n  width: 4px;\n  height: 4px;\n  border-radius: 50%;\n  background: var(--cal-dot);\n}\n.calDay.hasPlan span::after {\n  position: absolute;\n  top: 2%;\n  right: 0;\n  box-shadow: 0 0 0 1px var(--card);\n}\n.calCount {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--cal-muted);\n}\n#board .paper:has(.monthGrid) .cardTitle { gap: 6px; }\n#board .size-S .paper:has(.monthGrid) .cardTitle { margin-block: 8px 5px; height: 24px; }\n#board .size-S .paper:has(.monthGrid) footer { min-height: 34px; }\n#board .size-S .paper:has(.monthGrid) .paperBody { padding-bottom: 6px; }\n#deskCalendar {\n  flex: none;\n  border-top: 1px solid var(--line);\n  padding-block: 12px 8px;\n  margin-top: 10px;\n}\n#deskCalendar .calHead {\n  margin-bottom: 6px;\n  font-size: 14px;\n  font-weight: 620;\n}\n#deskCalendar .calHead span { margin-right: auto; }\n#deskCalendar .calNow { font-size: 12px; }\n#deskCalendar .monthGrid { height: calc((var(--weeks) + .85) * clamp(24px,2.7cqh,27px)); }\n#deskCalendar .calDay { font-size: clamp(12px,min(6.4cqw,10cqh),14px); }\n#timeline.detailed #deskCalendar { display: none; }\n@container desk (max-height:680px) {\n  #deskCalendar { padding-block: 5px; margin-top: 4px; }\n  #deskCalendar .calHead { margin-bottom: 2px; }\n  #deskCalendar .monthGrid { height: calc((var(--weeks) + .85) * clamp(20px,3.5cqh,24px)); }\n}\n@container desk (max-height:505px) {\n  #deskCalendar { max-height: 28cqh; overflow-y: auto; }\n}\n:host-context(.theme-dark) #shell #timeline #deskCalendar {\n  --cal-ink: var(--helm-ink,#eee8d5);\n  --cal-muted: var(--helm-muted,#c4bfae);\n  --cal-faint: color-mix(in srgb,var(--cal-ink) 49%,var(--helm-surface));\n  --cal-dot: var(--helm-gold,#e5b994);\n  --cal-accent: var(--helm-accent,#a6cbb1);\n  --card: var(--helm-surface,#242822);\n}\n:host-context(.theme-dark) #deskCalendar .calDay[aria-current="date"] span {\n  color: var(--helm-on-accent,#1c2721);\n}\n';
+  }
+});
+
+// build/helm-module-counts.css
+var require_helm_module_counts2 = __commonJS({
+  "build/helm-module-counts.css"(exports2, module2) {
+    module2.exports = '/* One shelf, one scale. The longest bar is the largest module. */\n:where(#shelfCounts, .modulePaper, .moduleDetailView) {\n  --bar-ink: var(--forest);\n  --bar-muted: color-mix(in srgb, var(--fg) 68%, var(--surface));\n  --bar-line: color-mix(in srgb, var(--bar-ink) 16%, transparent);\n  --bar-wash: color-mix(in srgb, var(--bar-ink) 9%, transparent);\n  --bar-height: 6px;\n  --bar-gap: 8px;\n  min-width: 0;\n  color: var(--fg);\n  font-variant-numeric: tabular-nums;\n}\n.desk[data-theme="\u753B\u5ECA\u767D"] :is(#shelfCounts, .modulePaper, .moduleDetailView) {\n  --bar-ink: #425c63;\n}\n#timeline.detailed #shelfCounts { display: none; }\n#shelfCounts {\n  flex: none;\n  margin-top: 10px;\n  border-top: 1px solid var(--bar-line);\n  padding: 12px 0 7px;\n  font-size: clamp(12px, .9cqw, 14px);\n}\n.moduleHead {\n  width: 100%;\n  min-height: 26px;\n  margin-bottom: 7px;\n  gap: 4px;\n  justify-content: flex-start;\n  white-space: nowrap;\n}\n.moduleHead span { font-size: 14px; font-weight: 620; letter-spacing: .025em; }\n.moduleHead .ico { width: 12px; height: 12px; color: var(--bar-muted); }\n.moduleHead small { margin-left: auto; font-size: 12px; color: var(--bar-muted); }\n.moduleBars {\n  display: grid;\n  grid-template-columns: minmax(0, 36%) minmax(0, 1fr) auto;\n  column-gap: var(--bar-gap);\n  min-width: 0;\n}\n.moduleBar {\n  display: grid;\n  grid-column: 1 / -1;\n  grid-template-columns: subgrid;\n  align-items: center;\n  column-gap: var(--bar-gap);\n  min-width: 0;\n  min-height: 29px;\n  border-radius: 5px;\n  text-align: left;\n}\n@supports not (grid-template-columns: subgrid) {\n  .moduleBar { grid-template-columns: minmax(0, 36%) minmax(0, 1fr) 3.5em; }\n}\n.moduleName {\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  overflow: hidden;\n}\n.moduleAmount { color: var(--bar-ink); font-weight: 600; text-align: right; }\n.moduleTrack, .moduleTrack i {\n  display: block;\n  height: var(--bar-height);\n  border-radius: 10px;\n}\n.moduleTrack { background: var(--bar-wash); }\n.moduleTrack i {\n  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-ink) 72%, var(--surface)), var(--bar-ink));\n}\n.moduleBar:is(:hover, :focus-visible, [aria-pressed="true"]) {\n  color: var(--bar-ink);\n  background: var(--bar-wash);\n}\n.moduleBar[aria-pressed="true"] .moduleName { font-weight: 620; }\n.moduleBar:focus-visible { outline: 1px solid var(--bar-ink); outline-offset: -1px; }\n.moduleExpand {\n  display: block;\n  margin-left: auto;\n  color: var(--bar-muted);\n  font-size: 12px;\n  padding-block: 5px 2px;\n}\n.moduleExpand:hover, .moduleHead:hover { color: var(--bar-ink); }\n.modulePaper {\n  --bar-height: 8px;\n  --bar-gap: 11px;\n  font-size: .96em;\n  width: 100%;\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n}\n.modulePaper .moduleBars { flex: 1; height: 100%; max-height: 201px; }\n.modulePaper .moduleBar { min-height: 0; }\n.size-S .modulePaper { --bar-height: 6px; }\n.size-L .modulePaper .moduleBars { grid-template-columns: minmax(0, 27%) minmax(0, 1fr) auto; }\n#modalContent:has(> .moduleDetailView), .moduleDetailView {\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n}\n.moduleDetailView { --bar-height: 8px; --bar-gap: 14px; font-size: 14px; }\n.moduleDetailView .moduleBars { max-height: min(32cqh, 275px); overflow: auto; }\n.moduleDetailView .moduleBar { min-height: 37px; padding-inline: 6px; }\n.moduleSummary {\n  display: flex;\n  flex: none;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  border-block: 1px solid var(--bar-line);\n  padding-block: 13px;\n  margin-top: 15px;\n}\n.moduleSummary strong { font-weight: 600; overflow-wrap: anywhere; }\n.moduleReset, .moduleMore { color: var(--bar-ink); font-size: 13px; }\n.moduleNoteList { max-height: min(32cqh, 325px); overflow: auto; }\n.moduleNote {\n  display: flex;\n  width: 100%;\n  gap: 11px;\n  justify-content: flex-start;\n  text-align: left;\n  padding: 10px 5px;\n  border-radius: 4px;\n}\n.moduleNote:hover { background: var(--bar-wash); }\n.moduleNote .ico { color: var(--bar-ink); }\n.moduleNote span, .moduleNote small {\n  display: block;\n  text-overflow: ellipsis;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.moduleNote small, .moduleBlank, .moduleHint { color: var(--bar-muted); font-size: 12px; }\n.moduleMore { display: block; padding: 12px; margin: auto; }\n.moduleBlank { grid-column: 1 / -1; align-self: center; padding: 12px 0; text-align: center; }\n.moduleHint { flex: none; margin-top: 11px; line-height: 1.65; }\n@container desk (max-height: 660px) {\n  #shelfCounts { margin-top: 6px; padding-block: 7px 3px; }\n  #shelfCounts .moduleBar { min-height: 24px; }\n  .moduleHead { margin-bottom: 2px; }\n}\n@container desk (max-height: 540px) {\n  #shelfCounts :is(.moduleBars, .moduleExpand) { display: none; }\n}\n@container desk (max-width: 450px) {\n  .moduleDetailView { --bar-gap: 8px; font-size: 13px; }\n}\n:host-context(.theme-dark) #shell #timeline #shelfCounts {\n  --bar-ink: var(--helm-accent, #a6cbb1);\n  --bar-muted: var(--helm-muted, #c4bfae);\n  --bar-wash: color-mix(in srgb, var(--bar-ink) 14%, transparent);\n  color: var(--helm-ink, #eee8d5);\n}\n';
+  }
+});
+
 // src/helm-desk.js
 var require_helm_desk2 = __commonJS({
   "src/helm-desk.js"(exports2, module2) {
@@ -72407,9 +72581,16 @@ var require_helm_desk2 = __commonJS({
     var { icon, btn, mini, span, small, escape, timeline, paper } = require_helm_desk_ui();
     var { DeskDialogs } = require_helm_desk_dialogs();
     var { showReports } = require_helm_trend_ui();
-    var { activityMap, activityPreview, activityDetail, bindActivityPreview, BATCH_SIZE } = require_helm_desk_activity();
+    var { activityMap, activityDetail, BATCH_SIZE } = require_helm_desk_activity();
+    var { calendarPreview } = require_helm_calendar_card();
+    var { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require_helm_module_counts();
     var { folderKey, folderNode, treeFolders: treeFolders2, treeFiles: treeFiles2, treeFile: treeFile2, folderOptions, suggestedFolder } = require_helm_vault_tree();
-    var styles = require_helm_desk() + "\n" + require_helm_activity_card2();
+    var styles = [
+      require_helm_desk(),
+      require_helm_activity_card2(),
+      require_helm_calendar_card2(),
+      require_helm_module_counts2()
+    ].join("\n");
     var albumAtlas = require_prints();
     var modes = ["\u7075\u611F", "\u5F85\u529E", "\u7B49\u5F85\u53CD\u9988", "\u7406\u8D22", "\u6536\u96C6\u7BB1"];
     var commands = { t: "\u5F85\u529E", w: "\u7B49\u5F85\u53CD\u9988", r: "\u79D1\u7814", f: "\u7406\u8D22", i: "\u6536\u96C6\u7BB1", s: "\u7075\u611F" };
@@ -72435,6 +72616,10 @@ var require_helm_desk2 = __commonJS({
         this.inkRange = "week";
         this.inkSelection = "";
         this.inkLimit = BATCH_SIZE;
+        this.moduleSelection = "";
+        this.moduleLimit = MODULE_BATCH;
+        this.calendarMonth = this.day.slice(0, 7);
+        this.calendarDays = /* @__PURE__ */ new Map();
         this.expanded = view._navExpanded || (view._navExpanded = /* @__PURE__ */ new Set());
         this.epoch = 0;
         this.data = viewData(this.plugin, this.store.state);
@@ -72465,7 +72650,6 @@ var require_helm_desk2 = __commonJS({
         this.$("capture").value = this.draft.capture;
         this.$("mood").value = this.draft.mood;
         this.modeLabel();
-        bindActivityPreview(this.$("inkMap"));
         this.$("timeline").querySelector(".archive").insertAdjacentHTML("beforebegin", mini("schedule", "\u4ECA\u65E5\u6392\u671F", "", "mini scheduleLink"));
         this.$("scrim").onclick = () => this.hidePanels();
         this.root.addEventListener("click", (e) => {
@@ -72495,6 +72679,19 @@ var require_helm_desk2 = __commonJS({
           void this.run(() => this.importNotes(files, this.importFolder));
         };
         this.unsubscribe = this.store.subscribe(() => this.refresh());
+        const schedule = this.view.timeline;
+        if (schedule?.ensureScheduleLoaded) {
+          const update = (saved) => {
+            if (!this.active) return;
+            this.calendarDays = new Map(Object.entries(saved.days).map(([day, blocks]) => [day, blocks.length]));
+            this.paintCalendar();
+            if (this.data.sixthCard === "calendar") this.board();
+          };
+          this.unsubscribeSchedule = schedule.onScheduleSaved?.(update);
+          void this.run(async () => {
+            if (await schedule.ensureScheduleLoaded()) update(schedule.scheduleStore);
+          });
+        }
         this.unsubscribeTrends = this.plugin.trends?.subscribe?.(() => {
           if (!this.active) return;
           this.board();
@@ -72572,6 +72769,7 @@ var require_helm_desk2 = __commonJS({
         this.disposed = true;
         this.epoch++;
         this.unsubscribe?.();
+        this.unsubscribeSchedule?.();
         this.unsubscribeTrends?.();
         this.resize?.disconnect();
         this.visibility?.disconnect();
@@ -72642,6 +72840,7 @@ var require_helm_desk2 = __commonJS({
       refresh() {
         if (!this.active) return;
         if (this.day !== localDay()) {
+          if (this.calendarMonth === this.day.slice(0, 7)) this.calendarMonth = localDay().slice(0, 7);
           this.choice = "";
           this.focus = null;
           this.tasks = [];
@@ -72717,20 +72916,69 @@ var require_helm_desk2 = __commonJS({
           ).join("")
         );
         replaceContent(this.$("events"), timeline(this));
-        this.paintActivity();
+        this.paintCalendar();
+        this.paintStats();
         this.nav();
         this.board();
       }
+      calendarOnCard() {
+        return !this.page && this.data.sixthCard === "calendar" && this.data.layout.some((item) => item.id === 6);
+      }
+      paintCalendar() {
+        const calendar = this.$("deskCalendar");
+        calendar.hidden = this.calendarOnCard() || !!this.page && this.page !== "classic";
+        if (!calendar.hidden) replaceContent(calendar, calendarPreview(this));
+      }
+      changeMonth(action) {
+        if (action === "calToday") this.calendarMonth = this.day.slice(0, 7);
+        else {
+          const [year, month] = this.calendarMonth.split("-").map(Number);
+          const next = new Date(year, month - 1 + (action === "calNext" ? 1 : -1), 1, 12);
+          if (next.getFullYear() < 1e3 || next.getFullYear() > 9999) return;
+          this.calendarMonth = localDay(next).slice(0, 7);
+        }
+        this.paintCalendar();
+        if (this.calendarOnCard()) this.board();
+        const container = this.calendarOnCard() ? this.cards.get(6) : this.$("deskCalendar");
+        container?.querySelector(`[data-action="${action}"]`)?.focus({ preventScroll: true });
+      }
+      paintStats() {
+        this.paintModules();
+        this.paintActivity();
+      }
+      paintModules(expand = false) {
+        const shelf = this.$("shelfCounts");
+        shelf.hidden = !this.calendarOnCard();
+        const panel = this.$("modalContent");
+        const open = this.dialog.open && panel.querySelector(".moduleDetailView");
+        const card = !this.page && this.data.sixthCard === "modules" && this.data.layout.some((item) => item.id === 6);
+        if (shelf.hidden && !card && !expand && !open) return;
+        this.moduleData = moduleCounts(this.view);
+        if (!shelf.hidden) replaceContent(shelf, modulePreview(this.moduleData));
+        if (!expand && !open) return;
+        const content = moduleDetail(this.moduleData, this.moduleSelection, this.moduleLimit);
+        if (!open) {
+          this.modal("\u6A21\u5757\u5206\u5E03", content, true).deskHTML = content;
+          return;
+        }
+        if (panel.deskHTML === content) return;
+        const barTop = panel.querySelector(".moduleBars").scrollTop;
+        const listTop = panel.querySelector(".moduleNoteList").scrollTop;
+        const focus = this.shadow.activeElement;
+        replaceContent(panel, content);
+        panel.querySelector(".moduleBars").scrollTop = barTop;
+        if (!expand || this.moduleLimit > MODULE_BATCH) panel.querySelector(".moduleNoteList").scrollTop = listTop;
+        if (focus?.dataset.action === "moduleDetail") {
+          [...panel.querySelectorAll(".moduleBar")].find((button) => button.dataset.id === focus.dataset.id)?.focus({ preventScroll: true });
+        }
+      }
       paintActivity(expand = false) {
-        const map2 = this.$("inkMap");
-        map2.hidden = !!this.page && this.page !== "classic";
         const panel = this.$("modalContent");
         const open = this.dialog.open && panel.querySelector(".inkDetailView");
         const now = Date.now();
         this.inkPeriod = Math.floor(new Date(now).getHours() / 4);
-        if (map2.hidden && !expand && !open) return;
+        if ((this.page || this.data.sixthCard !== "curve") && !expand && !open) return;
         const data = this.activity = activityMap(this.view, this.data, this.inkRange, now);
-        if (!map2.hidden) replaceContent(map2, activityPreview(data));
         if (!expand && !open) return;
         const content = activityDetail(data, this.inkSelection, this.inkLimit);
         if (!open) {
@@ -72850,9 +73098,11 @@ var require_helm_desk2 = __commonJS({
       }
       syncMascotClearance() {
         const timeline2 = this.$("timeline");
+        const surface = this.$("surface");
         const dock = this.plugin.mascot?.dockEl;
         if (!dock || dock.ownerDocument !== timeline2.ownerDocument) {
           timeline2.style.setProperty("--pet-clearance", "0px");
+          surface.style.setProperty("--pet-gutter", "0px");
           return;
         }
         const pet = dock.getBoundingClientRect();
@@ -72861,6 +73111,10 @@ var require_helm_desk2 = __commonJS({
         const near = pet.width && rail.width && pet.left >= center && pet.left < rail.right && pet.top < rail.bottom - 42 && pet.bottom > rail.bottom - 138;
         const shift = near ? Math.max(0, center + 48 - pet.left) : 0;
         timeline2.style.setProperty("--pet-clearance", shift + "px");
+        const wall = surface.getBoundingClientRect();
+        const atFoot = pet.width && pet.left < wall.right && pet.right > wall.left && pet.bottom >= wall.bottom - 90 && pet.top < wall.bottom;
+        const gutter = atFoot ? Math.max(0, wall.bottom - pet.top - 38) : 0;
+        surface.style.setProperty("--pet-gutter", gutter + "px");
       }
       togglePanel(nav) {
         const id = nav ? "Nav" : "Timeline";
@@ -73061,6 +73315,20 @@ var require_helm_desk2 = __commonJS({
                 return this.togglePanel(true);
               case "schedule":
                 return openSchedule(this);
+              case "calPrev":
+              case "calNext":
+              case "calToday":
+                return this.changeMonth(name);
+              case "calDay":
+                return openSchedule(this, id);
+              case "moduleDetail":
+              case "moduleReset":
+                this.moduleSelection = name === "moduleReset" ? "" : id;
+                this.moduleLimit = MODULE_BATCH;
+                return this.paintModules(true);
+              case "moduleMore":
+                this.moduleLimit += MODULE_BATCH;
+                return this.paintModules(true);
               case "photo":
                 return this.photos();
               case "finance":
@@ -73102,10 +73370,10 @@ var require_helm_desk2 = __commonJS({
                 this.inkRange = id;
                 this.inkSelection = "";
                 this.inkLimit = BATCH_SIZE;
-                const area = this.dialog.open ? this.$("modalContent") : el?.closest(".c6") || this.$("inkMap");
+                const area = this.dialog.open ? this.$("modalContent") : this.cards.get(6);
                 this.paintActivity();
                 this.board();
-                area.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
+                area?.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
                 return;
               }
               case "inkReset":
@@ -73232,7 +73500,7 @@ var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } =
 var { SunDesk } = require_helm_desk2();
 var { TrendService } = require_helm_trends();
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require_helm_vault_tree();
-var { DeskStore, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require_helm_desk_model();
+var { DeskStore, SIXTH_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require_helm_desk_model();
 var { stripEncryptedBlocks: sanitizeDeskText } = require_privacy_boundary();
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require_helm_timeline();
 var {
@@ -76464,7 +76732,7 @@ var HelmView = class extends ItemView {
       this.sunDesk.refresh();
     } else {
       if (this._treeDirty) this.refreshNav();
-      if (this.sunDesk.dialog.open) this.sunDesk.paintActivity();
+      if (this.sunDesk.dialog.open) this.sunDesk.paintStats();
     }
     if (this.activityHost) void this.timeline.refreshContent();
     if (!this.sunDesk.page) return;
@@ -78846,9 +79114,10 @@ var HelmSettingTab = class extends PluginSettingTab {
       })
     );
     const store = this.plugin.deskStore;
-    new Setting(containerEl).setName("\u9996\u9875\u7B2C\u516D\u5F20\u6302\u5361").setDesc("\u9009\u62E9\u7B14\u8BB0\u6D3B\u52A8\u66F2\u7EBF\u6216\u7EE7\u7EED\u7F16\u8F91\u3002\u5207\u6362\u4E0D\u4F1A\u6E05\u7A7A\u8BBF\u95EE\u8BB0\u5F55\uFF0C\u4E5F\u4E0D\u4F1A\u79FB\u52A8\u5176\u4ED6\u6302\u5361\u3002").addDropdown((choice) => {
+    new Setting(containerEl).setName("\u9996\u9875\u7B2C\u516D\u5F20\u6302\u5361").setDesc("\u9ED8\u8BA4\u663E\u793A\u6A21\u5757\u7B14\u8BB0\u6570\u91CF\uFF0C\u53F3\u4FA7\u663E\u793A\u6708\u5386\u3002\u9009\u62E9\u6708\u5386\u53EF\u4EA4\u6362\u4F4D\u7F6E\uFF0C\u4E5F\u53EF\u5207\u56DE\u7EE7\u7EED\u7F16\u8F91\u6216\u7B14\u8BB0\u6D3B\u52A8\u66F2\u7EBF\u3002").addDropdown((choice) => {
       const selected = () => store.state.layout.some((item) => item.id === 6) ? store.state.sixthCard : "hidden";
-      choice.addOption("activity", "\u7B14\u8BB0\u6D3B\u52A8").addOption("recent", "\u7EE7\u7EED\u7F16\u8F91").addOption("hidden", "\u9690\u85CF");
+      for (const [key, label] of Object.entries(SIXTH_CARDS)) choice.addOption(key, label);
+      choice.addOption("hidden", "\u9690\u85CF");
       choice.setValue(selected()).onChange(async (value) => {
         try {
           await store.change((state) => {

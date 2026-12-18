@@ -45,14 +45,16 @@ function formBody(day, block) {
     '<button class="solid" type="submit">保存排期</button></div></form>';
 }
 
-async function openSchedule(desk) {
+async function openSchedule(desk, selectedDay = desk.day) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(selectedDay) ||
+      !Number.isFinite(Date.parse(selectedDay)) || new Date(selectedDay).toISOString().slice(0, 10) !== selectedDay) return;
   const timeline = desk.view.timeline;
   if (!timeline || await timeline.ensureScheduleLoaded() === false) {
     desk.toast("排期读取失败，原记录已保留。");
     return;
   }
   if (desk.disposed) return;
-  let day = desk.day;
+  let day = selectedDay;
   let saving = false;
 
   function availableTasks(blocks) {

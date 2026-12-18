@@ -1,6 +1,8 @@
 const { Art } = require("./helm-desk-art.js");
 const { activityCard } = require("./helm-activity-card.js");
-const { localDay, daysFrom, PHASES, readingWeek } = require("./helm-desk-model.js");
+const { calendarCard } = require("./helm-calendar-card.js");
+const { moduleCard } = require("./helm-module-counts.js");
+const { localDay, daysFrom, PHASES, readingWeek, SIXTH_CARDS } = require("./helm-desk-model.js");
 const { makeTaskRef } = require("./helm-tasks.js");
 const { icon } = Art;
 const labels = ["", "今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "理财微瞰 & 决策", "继续编辑"];
@@ -171,7 +173,9 @@ function cardParts(d, id, size) {
         btn("finance", icon("file") + "决策日记") + mini("finance", "打开手记", "", "textGreen")
       ];
     case 6:
-      if (state.sixthCard !== "recent") return activityCard(d, size);
+      if (state.sixthCard === "calendar") return calendarCard(d, size);
+      if (state.sixthCard === "modules") return moduleCard(d.moduleData, size);
+      if (state.sixthCard === "curve") return activityCard(d, size);
       return [
         '<div class="recentTools">' + square("inkDetail", "", "heatmap", "书架足迹") +
           square("search", "", "search", "搜索笔记") + "</div>",
@@ -225,10 +229,10 @@ function paper(d, card) {
   const [status, body, foot] = cardParts(d, card.id, card.size);
   const { id } = card;
   const trends = id === 3 && d.data.thirdCard !== "books";
-  const activity = id === 6 && d.data.sixthCard !== "recent";
-  const title = activity ? "笔记活动" : id === 3 && !trends ? "在读文献架" : labels[id];
-  const key = activity ? "ACTIVITY" : trends ? "TRENDS" : keys[id];
-  const symbol = activity ? "activityWave" : trends ? "trends" : symbols[id];
+  const sixth = id === 6 ? d.data.sixthCard : "";
+  const title = SIXTH_CARDS[sixth] || (id === 3 && !trends ? "在读文献架" : labels[id]);
+  const key = { modules: "MODULES", calendar: "CALENDAR", curve: "ACTIVITY" }[sixth] || (trends ? "TRENDS" : keys[id]);
+  const symbol = { modules: "distribution", calendar: "cal", curve: "activityWave" }[sixth] || (trends ? "trends" : symbols[id]);
   return `<div class="paperTop">${span("TAG-0" + id)}${span(key)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
 }
 function timeline(d, all = false) {

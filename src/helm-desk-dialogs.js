@@ -1,6 +1,7 @@
 const { DeskProjects } = require("./helm-desk-projects.js");
 const {
   THEMES,
+  SIXTH_CARDS,
   ROPES,
   defaultLayout,
   localDay,
@@ -414,13 +415,15 @@ class DeskDialogs extends DeskProjects {
   }
   layout() {
     const list = this.layoutDraft;
-    const cardName = (id) => id === 6 && this.sixthDraft !== "recent" ? "笔记活动" :
+    const cardName = (id) => id === 6 ? SIXTH_CARDS[this.sixthDraft] :
       id === 3 && this.thirdDraft === "books" ? "在读文献架" : labels[id];
     const cardPicker = (id) => {
       if (id === 3) return '<select aria-label="切换趋势日报或在读文献" data-third><option value="trends">趋势日报</option><option value="books"' +
         (this.thirdDraft === "books" ? " selected" : "") + '>在读文献架</option></select>';
-      if (id === 6) return '<select aria-label="切换笔记活动或继续编辑" data-sixth><option value="activity">笔记活动</option><option value="recent"' +
-        (this.sixthDraft === "recent" ? " selected" : "") + '>继续编辑</option></select>';
+      if (id === 6) return '<select aria-label="第六张挂卡内容" data-sixth>' +
+        Object.entries(SIXTH_CARDS).map(([key, title]) =>
+          `<option value="${key}"${this.sixthDraft === key ? " selected" : ""}>${title}</option>`
+        ).join("") + "</select>";
       return span(labels[id]);
     };
     const html = list
@@ -484,7 +487,7 @@ class DeskDialogs extends DeskProjects {
       case "defaultLayout":
         this.layoutDraft = defaultLayout();
         this.thirdDraft = "trends";
-        this.sixthDraft = "activity";
+        this.sixthDraft = "modules";
         return this.layout();
       case "saveLayout":
         await this.commit((s) => {
@@ -553,6 +556,7 @@ class DeskDialogs extends DeskProjects {
             ["newModule", "plus", "新建文件夹"],
             ["schedule", "cal", "时间排期"],
             ["atlas", "canvas", "最近画布"],
+            ["moduleDetail", "distribution", "模块分布"],
             ["inkDetail", "heatmap", "书架足迹"]
           ])
         );

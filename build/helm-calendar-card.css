@@ -1,0 +1,144 @@
+/* Both the hanging calendar and the timeline reuse the same date grid. */
+#deskCalendar,.paper:has(.monthGrid) {
+  --cal-ink: var(--fg);
+  --cal-muted: color-mix(in srgb,var(--cal-ink) 64%,var(--card));
+  --cal-faint: color-mix(in srgb,var(--cal-ink) 47%,var(--card));
+  --cal-accent: #345c4b;
+  --cal-dot: #ad6637;
+}
+.desk[data-theme="画廊白"] :is(#deskCalendar,.paper:has(.monthGrid)) {
+  --cal-accent: #425c59;
+  --cal-dot: #8e6035;
+}
+.desk[data-theme="复古斑驳"] :is(#deskCalendar,.paper:has(.monthGrid)) {
+  --cal-accent: #804021;
+  --cal-dot: #39634e;
+}
+.desk[data-theme="清晰绿"] :is(#deskCalendar,.paper:has(.monthGrid)) {
+  --cal-accent: #076749;
+  --cal-dot: #a65623;
+}
+.calHead,.monthGrid {
+  font-variant-numeric: tabular-nums;
+  color: var(--cal-ink);
+}
+.calHead {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: clamp(12px,.96em,15px);
+  font-weight: 570;
+  white-space: nowrap;
+}
+.calHead button {
+  width: 24px;
+  height: 25px;
+  border-radius: 6px;
+  color: var(--cal-accent);
+}
+.calArrow svg { width: 14px; height: 14px; }
+.calHead button:hover,.calDay:is(:hover,:focus-visible) span {
+  background: color-mix(in srgb,var(--cal-accent) 11%,transparent);
+  color: var(--cal-accent);
+}
+.monthGrid {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  container: month-grid / size;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  grid-template-rows: minmax(0,.85fr) repeat(var(--weeks),minmax(0,1fr));
+  text-align: center;
+}
+.calWeekday {
+  display: grid;
+  place-items: center;
+  padding-bottom: 2px;
+  font-size: clamp(10px,7.5cqh,12px);
+  color: var(--cal-muted);
+}
+.calDay {
+  min-width: 0;
+  min-height: 0;
+  font-size: clamp(11px,min(6.4cqw,9.5cqh),16px);
+  line-height: 1;
+  font-weight: 480;
+  border-radius: 5px;
+  color: inherit;
+}
+.calDay span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(92%,calc(95cqh / (var(--weeks) + .85)),30px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.calDay:nth-child(7n),.calDay:nth-child(7n + 6) { color: var(--cal-muted); }
+.calDay.outside { color: var(--cal-faint); }
+.calDay[aria-current="date"] span {
+  background: var(--cal-accent);
+  color: white;
+  font-weight: 650;
+}
+.calDay[aria-current="date"]:hover span { box-shadow: 0 0 0 2px var(--cal-muted); }
+.calDay.hasPlan span::after,.calCount::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--cal-dot);
+}
+.calDay.hasPlan span::after {
+  position: absolute;
+  top: 2%;
+  right: 0;
+  box-shadow: 0 0 0 1px var(--card);
+}
+.calCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cal-muted);
+}
+#board .paper:has(.monthGrid) .cardTitle { gap: 6px; }
+#board .size-S .paper:has(.monthGrid) .cardTitle { margin-block: 8px 5px; height: 24px; }
+#board .size-S .paper:has(.monthGrid) footer { min-height: 34px; }
+#board .size-S .paper:has(.monthGrid) .paperBody { padding-bottom: 6px; }
+#deskCalendar {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding-block: 12px 8px;
+  margin-top: 10px;
+}
+#deskCalendar .calHead {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 620;
+}
+#deskCalendar .calHead span { margin-right: auto; }
+#deskCalendar .calNow { font-size: 12px; }
+#deskCalendar .monthGrid { height: calc((var(--weeks) + .85) * clamp(24px,2.7cqh,27px)); }
+#deskCalendar .calDay { font-size: clamp(12px,min(6.4cqw,10cqh),14px); }
+#timeline.detailed #deskCalendar { display: none; }
+@container desk (max-height:680px) {
+  #deskCalendar { padding-block: 5px; margin-top: 4px; }
+  #deskCalendar .calHead { margin-bottom: 2px; }
+  #deskCalendar .monthGrid { height: calc((var(--weeks) + .85) * clamp(20px,3.5cqh,24px)); }
+}
+@container desk (max-height:505px) {
+  #deskCalendar { max-height: 28cqh; overflow-y: auto; }
+}
+:host-context(.theme-dark) #shell #timeline #deskCalendar {
+  --cal-ink: var(--helm-ink,#eee8d5);
+  --cal-muted: var(--helm-muted,#c4bfae);
+  --cal-faint: color-mix(in srgb,var(--cal-ink) 49%,var(--helm-surface));
+  --cal-dot: var(--helm-gold,#e5b994);
+  --cal-accent: var(--helm-accent,#a6cbb1);
+  --card: var(--helm-surface,#242822);
+}
+:host-context(.theme-dark) #deskCalendar .calDay[aria-current="date"] span {
+  color: var(--helm-on-accent,#1c2721);
+}

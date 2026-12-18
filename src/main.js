@@ -40,7 +40,7 @@ var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } =
 var { SunDesk } = require("./helm-desk.js");
 var { TrendService } = require("./helm-trends.js");
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require("./helm-vault-tree.js");
-var { DeskStore, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
+var { DeskStore, SIXTH_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
 var { stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require("./helm-timeline.js");
 
@@ -3330,7 +3330,7 @@ var HelmView = class extends ItemView {
       this.sunDesk.refresh();
     } else {
       if (this._treeDirty) this.refreshNav();
-      if (this.sunDesk.dialog.open) this.sunDesk.paintActivity();
+      if (this.sunDesk.dialog.open) this.sunDesk.paintStats();
     }
     if (this.activityHost) void this.timeline.refreshContent();
     if (!this.sunDesk.page) return;
@@ -5748,10 +5748,11 @@ var HelmSettingTab = class extends PluginSettingTab {
     );
     const store = this.plugin.deskStore;
     new Setting(containerEl).setName("首页第六张挂卡")
-      .setDesc("选择笔记活动曲线或继续编辑。切换不会清空访问记录，也不会移动其他挂卡。")
+      .setDesc("默认显示模块笔记数量，右侧显示月历。选择月历可交换位置，也可切回继续编辑或笔记活动曲线。")
       .addDropdown((choice) => {
         const selected = () => store.state.layout.some((item) => item.id === 6) ? store.state.sixthCard : "hidden";
-        choice.addOption("activity", "笔记活动").addOption("recent", "继续编辑").addOption("hidden", "隐藏");
+        for (const [key, label] of Object.entries(SIXTH_CARDS)) choice.addOption(key, label);
+        choice.addOption("hidden", "隐藏");
         choice.setValue(selected()).onChange(async (value) => {
           try {
             await store.change((state) => {

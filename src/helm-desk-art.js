@@ -66,7 +66,8 @@ const deskTemplate = `<div id="shell">
     <div class="energy"><span>今日精力</span><div id="energy"></div></div>
     <div id="logInput"><input id="mood" aria-label="记录今日状态" placeholder="记一句今日状态…" maxlength="360" autocomplete="off"><button data-action="mood" aria-label="记录"><i data-icon="return"></i></button></div>
     <div id="events"></div>
-    <section id="inkMap" aria-label="书架足迹" hidden></section>
+    <section id="deskCalendar" aria-label="月历" hidden></section>
+    <section id="shelfCounts" aria-label="模块分布" hidden></section>
     <button class="archive" data-action="history"><i data-icon="history"></i>全部记录</button>
     <slot name="activity"></slot>
     <button class="activitySwitch" data-action="activityRail" aria-pressed="false"><i data-icon="cal"></i><span>近期动态与今日时间轴</span></button>
@@ -97,6 +98,7 @@ const Art = (() => {
     expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
     trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
     activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',
+    distribution: '<path d="M4 3v18M8 6h9M8 12h13M8 18h6" stroke-linecap="round"/>',
     repository: '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 8v8M18 8c0 7-12 1-12 8"/>',
     swap: '<path d="M3 8h17l-4-4M21 16H4l4 4"/>',
     heatmap: '<g fill="currentColor" stroke="none"><rect x="2" y="2" width="5.5" height="5.5" rx="1.4" opacity=".4"/><rect x="9" y="2" width="5.5" height="5.5" rx="1.4"/><rect x="16" y="2" width="5.5" height="5.5" rx="1.4" opacity=".5"/><rect x="2" y="9" width="5.5" height="5.5" rx="1.4" opacity=".7"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.4" opacity=".45"/><rect x="16" y="9" width="5.5" height="5.5" rx="1.4"/><rect x="2" y="16" width="5.5" height="5.5" rx="1.4"/><rect x="9" y="16" width="5.5" height="5.5" rx="1.4" opacity=".75"/><rect x="16" y="16" width="5.5" height="5.5" rx="1.4" opacity=".3"/></g>',

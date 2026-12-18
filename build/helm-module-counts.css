@@ -1,0 +1,156 @@
+/* One shelf, one scale. The longest bar is the largest module. */
+:where(#shelfCounts, .modulePaper, .moduleDetailView) {
+  --bar-ink: var(--forest);
+  --bar-muted: color-mix(in srgb, var(--fg) 68%, var(--surface));
+  --bar-line: color-mix(in srgb, var(--bar-ink) 16%, transparent);
+  --bar-wash: color-mix(in srgb, var(--bar-ink) 9%, transparent);
+  --bar-height: 6px;
+  --bar-gap: 8px;
+  min-width: 0;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.desk[data-theme="画廊白"] :is(#shelfCounts, .modulePaper, .moduleDetailView) {
+  --bar-ink: #425c63;
+}
+#timeline.detailed #shelfCounts { display: none; }
+#shelfCounts {
+  flex: none;
+  margin-top: 10px;
+  border-top: 1px solid var(--bar-line);
+  padding: 12px 0 7px;
+  font-size: clamp(12px, .9cqw, 14px);
+}
+.moduleHead {
+  width: 100%;
+  min-height: 26px;
+  margin-bottom: 7px;
+  gap: 4px;
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+.moduleHead span { font-size: 14px; font-weight: 620; letter-spacing: .025em; }
+.moduleHead .ico { width: 12px; height: 12px; color: var(--bar-muted); }
+.moduleHead small { margin-left: auto; font-size: 12px; color: var(--bar-muted); }
+.moduleBars {
+  display: grid;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr) auto;
+  column-gap: var(--bar-gap);
+  min-width: 0;
+}
+.moduleBar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: var(--bar-gap);
+  min-width: 0;
+  min-height: 29px;
+  border-radius: 5px;
+  text-align: left;
+}
+@supports not (grid-template-columns: subgrid) {
+  .moduleBar { grid-template-columns: minmax(0, 36%) minmax(0, 1fr) 3.5em; }
+}
+.moduleName {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.moduleAmount { color: var(--bar-ink); font-weight: 600; text-align: right; }
+.moduleTrack, .moduleTrack i {
+  display: block;
+  height: var(--bar-height);
+  border-radius: 10px;
+}
+.moduleTrack { background: var(--bar-wash); }
+.moduleTrack i {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bar-ink) 72%, var(--surface)), var(--bar-ink));
+}
+.moduleBar:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  color: var(--bar-ink);
+  background: var(--bar-wash);
+}
+.moduleBar[aria-pressed="true"] .moduleName { font-weight: 620; }
+.moduleBar:focus-visible { outline: 1px solid var(--bar-ink); outline-offset: -1px; }
+.moduleExpand {
+  display: block;
+  margin-left: auto;
+  color: var(--bar-muted);
+  font-size: 12px;
+  padding-block: 5px 2px;
+}
+.moduleExpand:hover, .moduleHead:hover { color: var(--bar-ink); }
+.modulePaper {
+  --bar-height: 8px;
+  --bar-gap: 11px;
+  font-size: .96em;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+.modulePaper .moduleBars { flex: 1; height: 100%; max-height: 201px; }
+.modulePaper .moduleBar { min-height: 0; }
+.size-S .modulePaper { --bar-height: 6px; }
+.size-L .modulePaper .moduleBars { grid-template-columns: minmax(0, 27%) minmax(0, 1fr) auto; }
+#modalContent:has(> .moduleDetailView), .moduleDetailView {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.moduleDetailView { --bar-height: 8px; --bar-gap: 14px; font-size: 14px; }
+.moduleDetailView .moduleBars { max-height: min(32cqh, 275px); overflow: auto; }
+.moduleDetailView .moduleBar { min-height: 37px; padding-inline: 6px; }
+.moduleSummary {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-block: 1px solid var(--bar-line);
+  padding-block: 13px;
+  margin-top: 15px;
+}
+.moduleSummary strong { font-weight: 600; overflow-wrap: anywhere; }
+.moduleReset, .moduleMore { color: var(--bar-ink); font-size: 13px; }
+.moduleNoteList { max-height: min(32cqh, 325px); overflow: auto; }
+.moduleNote {
+  display: flex;
+  width: 100%;
+  gap: 11px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 10px 5px;
+  border-radius: 4px;
+}
+.moduleNote:hover { background: var(--bar-wash); }
+.moduleNote .ico { color: var(--bar-ink); }
+.moduleNote span, .moduleNote small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.moduleNote small, .moduleBlank, .moduleHint { color: var(--bar-muted); font-size: 12px; }
+.moduleMore { display: block; padding: 12px; margin: auto; }
+.moduleBlank { grid-column: 1 / -1; align-self: center; padding: 12px 0; text-align: center; }
+.moduleHint { flex: none; margin-top: 11px; line-height: 1.65; }
+@container desk (max-height: 660px) {
+  #shelfCounts { margin-top: 6px; padding-block: 7px 3px; }
+  #shelfCounts .moduleBar { min-height: 24px; }
+  .moduleHead { margin-bottom: 2px; }
+}
+@container desk (max-height: 540px) {
+  #shelfCounts :is(.moduleBars, .moduleExpand) { display: none; }
+}
+@container desk (max-width: 450px) {
+  .moduleDetailView { --bar-gap: 8px; font-size: 13px; }
+}
+:host-context(.theme-dark) #shell #timeline #shelfCounts {
+  --bar-ink: var(--helm-accent, #a6cbb1);
+  --bar-muted: var(--helm-muted, #c4bfae);
+  --bar-wash: color-mix(in srgb, var(--bar-ink) 14%, transparent);
+  color: var(--helm-ink, #eee8d5);
+}

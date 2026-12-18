@@ -91,6 +91,31 @@ test("schedule modal navigates days, validates edits, escapes values and persist
   assert.equal(blocks(), undefined);
 });
 
+test("a calendar day opens the requested date and notifies only live calendars after successful persistence", async () => {
+  const { desk, panel, click, submit, adapter } = fixture();
+  const peer = new HelmTimelinePanel(desk.plugin.app, desk.plugin, null);
+  const days = [];
+  const unsubscribe = peer.onScheduleSaved((saved) => days.push(Object.keys(saved.days)));
+  await openSchedule(desk, "2027-02-29");
+  assert(!desk.el);
+  const selected = "2028-02-29";
+  await openSchedule(desk, selected);
+  click("new");
+  await submit("闰日", "13:15", "14:15");
+  assert.deepEqual(days, [[selected]]);
+  assert.equal(peer.scheduleStore.days[selected][0].title, "闰日");
+  const write = adapter.write;
+  adapter.write = async () => { throw Error("offline"); };
+  click("new");
+  await submit("失败", "15:00", "16:00");
+  assert.equal(days.length, 1);
+  assert.equal(peer.scheduleStore.days[selected].length, 1);
+  unsubscribe();
+  adapter.write = write;
+  await panel.saveScheduleStore();
+  assert.equal(days.length, 1);
+});
+
 test("task scheduling uses the task reference, does not alter the task and does not inflate focus time", async () => {
   const { desk, panel, click, submit } = fixture();
   desk.tasks = [

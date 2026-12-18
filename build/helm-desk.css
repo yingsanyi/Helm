@@ -100,6 +100,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   text-shadow:0 1px 3px rgb(var(--veil)/.8);
 }
 .desk-slogan strong{font-weight:600}
+#surface::after{content:"";display:block;height:var(--pet-gutter,0px)}
 :host-context(.theme-dark) .desk-slogan{color:#fff4db;text-shadow:0 1px 3px #231b11}
 #board{
   --rH:clamp(39px,5.25cqh,59px);--gap:clamp(17px,2.6cqw,42px);

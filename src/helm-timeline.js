@@ -519,7 +519,7 @@ class HelmTimelinePanel {
 
     // 同一个插件的分屏共用排期数据和写入队列。
     this.schedule = schedules.get(plugin) || {
-      store: normalizeScheduleStore(null), loaded: false, loading: null, tail: Promise.resolve()
+      store: normalizeScheduleStore(null), loaded: false, loading: null, tail: Promise.resolve(), listeners: new Set()
     };
     if (plugin) schedules.set(plugin, this.schedule);
     this.selectedDayKey = formatDayKey(new Date());
@@ -563,6 +563,11 @@ class HelmTimelinePanel {
 
   set scheduleStore(value) {
     this.schedule.store = value;
+  }
+
+  onScheduleSaved(listener) {
+    this.schedule.listeners.add(listener);
+    return () => this.schedule.listeners.delete(listener);
   }
 
   async ensureScheduleLoaded() {
@@ -612,12 +617,15 @@ class HelmTimelinePanel {
           }
         }
         this.schedule.saved = next;
-        return true;
       } catch (_) {
         if (this.scheduleStore === next) this.scheduleStore = this.schedule.saved;
         if (this.bodyEl?.isConnected) new Notice("排期保存失败，请重试。");
         return false;
       }
+      for (const listener of this.schedule.listeners) {
+        try { listener(next); } catch (_) { /* A view closing cannot roll back a successful save. */ }
+      }
+      return true;
     });
     return this.schedule.tail;
   }

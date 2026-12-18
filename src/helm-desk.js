@@ -20,9 +20,16 @@ const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
 const { showReports } = require("./helm-trend-ui.js");
-const { activityMap, activityPreview, activityDetail, bindActivityPreview, BATCH_SIZE } = require("./helm-desk-activity.js");
+const { activityMap, activityDetail, BATCH_SIZE } = require("./helm-desk-activity.js");
+const { calendarPreview } = require("./helm-calendar-card.js");
+const { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require("./helm-module-counts.js");
 const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
-const styles = require("../build/helm-desk.css") + "\n" + require("../build/helm-activity-card.css");
+const styles = [
+  require("../build/helm-desk.css"),
+  require("../build/helm-activity-card.css"),
+  require("../build/helm-calendar-card.css"),
+  require("../build/helm-module-counts.css")
+].join("\n");
 const albumAtlas = require("../build/album/prints.webp");
 
 const modes = ["灵感", "待办", "等待反馈", "理财", "收集箱"];
@@ -51,6 +58,10 @@ class SunDesk extends DeskDialogs {
     this.inkRange = "week";
     this.inkSelection = "";
     this.inkLimit = BATCH_SIZE;
+    this.moduleSelection = "";
+    this.moduleLimit = MODULE_BATCH;
+    this.calendarMonth = this.day.slice(0, 7);
+    this.calendarDays = new Map();
     this.expanded = view._navExpanded ||= new Set();
     this.epoch = 0;
     this.data = viewData(this.plugin, this.store.state);
@@ -81,7 +92,6 @@ class SunDesk extends DeskDialogs {
     this.$("capture").value = this.draft.capture;
     this.$("mood").value = this.draft.mood;
     this.modeLabel();
-    bindActivityPreview(this.$("inkMap"));
     this.$("timeline")
       .querySelector(".archive")
       .insertAdjacentHTML("beforebegin", mini("schedule", "今日排期", "", "mini scheduleLink"));
@@ -114,6 +124,19 @@ class SunDesk extends DeskDialogs {
       void this.run(() => this.importNotes(files, this.importFolder));
     };
     this.unsubscribe = this.store.subscribe(() => this.refresh());
+    const schedule = this.view.timeline;
+    if (schedule?.ensureScheduleLoaded) {
+      const update = (saved) => {
+        if (!this.active) return;
+        this.calendarDays = new Map(Object.entries(saved.days).map(([day, blocks]) => [day, blocks.length]));
+        this.paintCalendar();
+        if (this.data.sixthCard === "calendar") this.board();
+      };
+      this.unsubscribeSchedule = schedule.onScheduleSaved?.(update);
+      void this.run(async () => {
+        if (await schedule.ensureScheduleLoaded()) update(schedule.scheduleStore);
+      });
+    }
     this.unsubscribeTrends = this.plugin.trends?.subscribe?.(() => {
       if (!this.active) return;
       this.board();
@@ -191,6 +214,7 @@ class SunDesk extends DeskDialogs {
     this.disposed = true;
     this.epoch++;
     this.unsubscribe?.();
+    this.unsubscribeSchedule?.();
     this.unsubscribeTrends?.();
     this.resize?.disconnect();
     this.visibility?.disconnect();
@@ -262,6 +286,7 @@ class SunDesk extends DeskDialogs {
   refresh() {
     if (!this.active) return;
     if (this.day !== localDay()) {
+      if (this.calendarMonth === this.day.slice(0, 7)) this.calendarMonth = localDay().slice(0, 7);
       this.choice = "";
       this.focus = null;
       this.tasks = [];
@@ -344,20 +369,70 @@ class SunDesk extends DeskDialogs {
       ).join("")
     );
     replaceContent(this.$("events"), timeline(this));
-    this.paintActivity();
+    this.paintCalendar();
+    this.paintStats();
     this.nav();
     this.board();
   }
+  calendarOnCard() {
+    return !this.page && this.data.sixthCard === "calendar" && this.data.layout.some((item) => item.id === 6);
+  }
+  paintCalendar() {
+    const calendar = this.$("deskCalendar");
+    calendar.hidden = this.calendarOnCard() || (!!this.page && this.page !== "classic");
+    if (!calendar.hidden) replaceContent(calendar, calendarPreview(this));
+  }
+  changeMonth(action) {
+    if (action === "calToday") this.calendarMonth = this.day.slice(0, 7);
+    else {
+      const [year, month] = this.calendarMonth.split("-").map(Number);
+      const next = new Date(year, month - 1 + (action === "calNext" ? 1 : -1), 1, 12);
+      if (next.getFullYear() < 1000 || next.getFullYear() > 9999) return;
+      this.calendarMonth = localDay(next).slice(0, 7);
+    }
+    this.paintCalendar();
+    if (this.calendarOnCard()) this.board();
+    const container = this.calendarOnCard() ? this.cards.get(6) : this.$("deskCalendar");
+    container?.querySelector(`[data-action="${action}"]`)?.focus({ preventScroll: true });
+  }
+  paintStats() {
+    this.paintModules();
+    this.paintActivity();
+  }
+  paintModules(expand = false) {
+    const shelf = this.$("shelfCounts");
+    shelf.hidden = !this.calendarOnCard();
+    const panel = this.$("modalContent");
+    const open = this.dialog.open && panel.querySelector(".moduleDetailView");
+    const card = !this.page && this.data.sixthCard === "modules" && this.data.layout.some((item) => item.id === 6);
+    if (shelf.hidden && !card && !expand && !open) return;
+    this.moduleData = moduleCounts(this.view);
+    if (!shelf.hidden) replaceContent(shelf, modulePreview(this.moduleData));
+    if (!expand && !open) return;
+    const content = moduleDetail(this.moduleData, this.moduleSelection, this.moduleLimit);
+    if (!open) {
+      this.modal("模块分布", content, true).deskHTML = content;
+      return;
+    }
+    if (panel.deskHTML === content) return;
+    const barTop = panel.querySelector(".moduleBars").scrollTop;
+    const listTop = panel.querySelector(".moduleNoteList").scrollTop;
+    const focus = this.shadow.activeElement;
+    replaceContent(panel, content);
+    panel.querySelector(".moduleBars").scrollTop = barTop;
+    if (!expand || this.moduleLimit > MODULE_BATCH) panel.querySelector(".moduleNoteList").scrollTop = listTop;
+    if (focus?.dataset.action === "moduleDetail") {
+      [...panel.querySelectorAll(".moduleBar")].find((button) => button.dataset.id === focus.dataset.id)
+        ?.focus({ preventScroll: true });
+    }
+  }
   paintActivity(expand = false) {
-    const map = this.$("inkMap");
-    map.hidden = !!this.page && this.page !== "classic";
     const panel = this.$("modalContent");
     const open = this.dialog.open && panel.querySelector(".inkDetailView");
     const now = Date.now();
     this.inkPeriod = Math.floor(new Date(now).getHours() / 4);
-    if (map.hidden && !expand && !open) return;
+    if ((this.page || this.data.sixthCard !== "curve") && !expand && !open) return;
     const data = this.activity = activityMap(this.view, this.data, this.inkRange, now);
-    if (!map.hidden) replaceContent(map, activityPreview(data));
     if (!expand && !open) return;
     const content = activityDetail(data, this.inkSelection, this.inkLimit);
     if (!open) {
@@ -504,9 +579,11 @@ class SunDesk extends DeskDialogs {
   }
   syncMascotClearance() {
     const timeline = this.$("timeline");
+    const surface = this.$("surface");
     const dock = this.plugin.mascot?.dockEl;
     if (!dock || dock.ownerDocument !== timeline.ownerDocument) {
       timeline.style.setProperty("--pet-clearance", "0px");
+      surface.style.setProperty("--pet-gutter", "0px");
       return;
     }
     const pet = dock.getBoundingClientRect();
@@ -518,6 +595,13 @@ class SunDesk extends DeskDialogs {
       pet.top < rail.bottom - 42 && pet.bottom > rail.bottom - 138;
     const shift = near ? Math.max(0, center + 48 - pet.left) : 0;
     timeline.style.setProperty("--pet-clearance", shift + "px");
+    // The timeline becomes a drawer in narrow panes. Allow the bottom row
+    // to scroll clear of the floating pet without moving the pet itself.
+    const wall = surface.getBoundingClientRect();
+    const atFoot = pet.width && pet.left < wall.right && pet.right > wall.left &&
+      pet.bottom >= wall.bottom - 90 && pet.top < wall.bottom;
+    const gutter = atFoot ? Math.max(0, wall.bottom - pet.top - 38) : 0;
+    surface.style.setProperty("--pet-gutter", gutter + "px");
   }
   togglePanel(nav) {
     const id = nav ? "Nav" : "Timeline";
@@ -723,6 +807,20 @@ class SunDesk extends DeskDialogs {
             return this.togglePanel(true);
           case "schedule":
             return openSchedule(this);
+          case "calPrev":
+          case "calNext":
+          case "calToday":
+            return this.changeMonth(name);
+          case "calDay":
+            return openSchedule(this, id);
+          case "moduleDetail":
+          case "moduleReset":
+            this.moduleSelection = name === "moduleReset" ? "" : id;
+            this.moduleLimit = MODULE_BATCH;
+            return this.paintModules(true);
+          case "moduleMore":
+            this.moduleLimit += MODULE_BATCH;
+            return this.paintModules(true);
           case "photo":
             return this.photos();
           case "finance":
@@ -764,10 +862,10 @@ class SunDesk extends DeskDialogs {
             this.inkRange = id;
             this.inkSelection = "";
             this.inkLimit = BATCH_SIZE;
-            const area = this.dialog.open ? this.$("modalContent") : el?.closest(".c6") || this.$("inkMap");
+            const area = this.dialog.open ? this.$("modalContent") : this.cards.get(6);
             this.paintActivity();
             this.board();
-            area.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
+            area?.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
             return;
           }
           case "inkReset":
