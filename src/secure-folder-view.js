@@ -1,4 +1,4 @@
-const { Component, MarkdownRenderer, Modal, Notice, setIcon } = require("obsidian");
+const { Component, MarkdownRenderer, Menu, Modal, Notice, setIcon } = require("obsidian");
 const { encryptText, unlockText } = require("./local-crypto.js");
 const { renderMarkdownPreview } = require("./markdown-preview.js");
 const { createJournalEditor } = require("./helm-journal-editor.js");
@@ -201,6 +201,7 @@ class SecureFolderView {
     this.pendingSave = null; // { path, content, timer }
     this.saving = null;
     this.deletingPath = "";
+    this.entryMenu = null;
     this.deleteDialog = null;
     this.selfModifyingPath = "";
     this.renderComponent = null;
@@ -239,7 +240,7 @@ class SecureFolderView {
   }
 
   destroy() {
-    this.dismissDelete();
+    this.dismissEntryActions();
     this.closeOfficePreview();
     this.mounted = false;
     this.detachVaultWatchers();
@@ -372,7 +373,7 @@ class SecureFolderView {
   }
 
   renderLocked(message) {
-    this.dismissDelete();
+    this.dismissEntryActions();
     if (!this.containerEl || !this.mounted) return;
     this.closeOfficePreview();
     this.detachVaultWatchers();
@@ -647,7 +648,7 @@ class SecureFolderView {
   }
 
   async lock(message, announce = false) {
-    this.dismissDelete();
+    this.dismissEntryActions();
     if (this.lockPromise) return this.lockPromise;
     if (this.lockTimer) window.clearTimeout(this.lockTimer);
     this.lockTimer = null;
@@ -862,22 +863,78 @@ class SecureFolderView {
     await this.createDiaryForDate(this.selectedDateKey || formatDateKey(new Date()), true);
   }
 
-  dismissDelete() {
+  dismissEntryActions() {
+    this.entryMenu?.hide();
+    this.entryMenu = null;
     const dialog = this.deleteDialog;
     this.deleteDialog = null;
     if (dialog?.open) dialog.close();
     dialog?.remove();
   }
 
-  deleteButton(parent, entry, compact = false) {
-    const label = "删除日记 " + entry.path.split("/").pop();
-    const cls = compact ? "helm-journal-delete-entry" : "helm-journal-ghost-btn helm-journal-delete-btn";
-    const button = makeButton(parent, "", "clickable-icon " + cls, (event) => {
+  showEntryMenu(entry, anchor, event) {
+    const shell = this._shellEl;
+    const current = () => this.mounted && this.unlocked && shell?.isConnected && this._shellEl === shell &&
+      !this.deleteDialog && !this.deletingPath && entry.file.path === entry.path &&
+      pathIsInside(entry.path, this.plugin.settings.secureJournalFolder) &&
+      this.app.vault.getAbstractFileByPath(entry.path) === entry.file;
+    if (!current() || !shell.contains(anchor)) return;
+    this.resetLockTimer();
+    this.entryMenu?.hide();
+    const menu = this.entryMenu = new Menu();
+    menu.dom?.classList?.add("helm-menu");
+    menu.addItem((item) => item.setTitle("在原生页签中打开").setIcon("external-link").onClick(async () => {
+      if (!current()) return;
+      const saved = await this.flushActiveSave();
+      if (!current()) return;
+      if (!saved) return this.setStatus("保存失败，请先检查日记状态。");
+      this.openFile(entry.file);
+    }));
+    menu.addSeparator();
+    menu.addItem((item) => item.setTitle("删除日记…").setIcon("trash-2").onClick(() => {
+      if (current()) this.confirmDelete(entry);
+    }));
+    const isButton = anchor.hasAttribute("aria-haspopup");
+    if (isButton) anchor.setAttribute("aria-expanded", "true");
+    menu.onHide(() => {
+      if (isButton) anchor.setAttribute("aria-expanded", "false");
+      if (this.entryMenu === menu) this.entryMenu = null;
+    });
+    if (event) menu.showAtMouseEvent(event);
+    else {
+      const rect = anchor.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom + 3 }, anchor.ownerDocument);
+    }
+  }
+
+  entryMenuButton(parent, entry) {
+    const button = makeButton(parent, "", "clickable-icon helm-journal-more-btn", () => {
+      this.showEntryMenu(entry, button);
+    }, "更多日记操作");
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    if (setIcon) setIcon(button, "more-horizontal");
+    else button.setText("…");
+  }
+
+  bindTimelineActions(node, entry) {
+    node.setAttribute("aria-keyshortcuts", "Shift+F10");
+    node.setAttribute("aria-description", "右键或按 Shift+F10 查看更多日记操作");
+    node.oncontextmenu = (event) => {
+      event.preventDefault();
       event.stopPropagation();
-      this.confirmDelete(entry);
-    }, label);
-    if (setIcon) setIcon(button.createSpan({ cls: "helm-journal-btn-ico" }), "trash-2");
-    if (!compact || !setIcon) button.createSpan({ text: "删除" });
+      this.showEntryMenu(entry, node, event);
+    };
+    node.onkeydown = (event) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      const menuKey = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+      if (!menuKey && event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      if (menuKey) this.showEntryMenu(entry, node);
+      else node.click();
+    };
   }
 
   confirmDelete(entry) {
@@ -893,14 +950,14 @@ class SecureFolderView {
       attr: { role: "status" }
     });
     const actions = dialog.createDiv({ cls: "helm-journal-delete-actions" });
-    const cancel = makeButton(actions, "取消", "", () => this.dismissDelete());
+    const cancel = makeButton(actions, "取消", "", () => this.dismissEntryActions());
     const snapshot = this.contentCache.get(entry.path);
     const confirm = makeButton(actions, "移入回收站", "mod-warning", async () => {
       if (confirm.disabled || this.deleteDialog !== dialog) return;
       cancel.disabled = confirm.disabled = true;
       try {
         await this.trashDiary(entry, snapshot, dialog);
-        if (this.deleteDialog === dialog) this.dismissDelete();
+        if (this.deleteDialog === dialog) this.dismissEntryActions();
       } catch (error) {
         if (this.deleteDialog !== dialog) return;
         message.setText(error.diaryMessage || "移入回收站失败，日记已保留。请检查文件状态后重试。");
@@ -911,7 +968,7 @@ class SecureFolderView {
     confirm.setAttribute("data-confirm-delete", "");
     dialog.oncancel = (event) => {
       event.preventDefault();
-      if (!cancel.disabled) this.dismissDelete();
+      if (!cancel.disabled) this.dismissEntryActions();
     };
     dialog.showModal();
     cancel.focus();
@@ -1034,7 +1091,7 @@ class SecureFolderView {
 
   renderUnlocked() {
     if (!this.unlocked || !this.containerEl || !this.mounted) return;
-    this.dismissDelete();
+    this.dismissEntryActions();
     const container = this.containerEl;
     this.destroyActiveEditor();
     this.destroyTocSidebar();
@@ -1220,16 +1277,7 @@ class SecureFolderView {
     this._updateZenBtn = updateZenBtn;
     updateZenBtn();
 
-    const openTabBtn = makeButton(modeBar, "原生页签", "clickable-icon helm-journal-ghost-btn", async () => {
-      await this.flushActiveSave();
-      this.openFile(entry.file);
-    }, "在 Obsidian 原生标签页中以日记模式打开");
-    if (setIcon) {
-      const ico = createSpan({ cls: "helm-journal-btn-ico" });
-      setIcon(ico, "external-link");
-      openTabBtn.prepend(ico);
-    }
-    this.deleteButton(modeBar, entry);
+    this.entryMenuButton(modeBar, entry);
 
     // 2) 心情与天气元数据轻条（点击直接写回 YAML Frontmatter）
     const metaStrip = paper.createDiv({ cls: "helm-journal-metastrip" });
@@ -1758,12 +1806,11 @@ class SecureFolderView {
         const track = sec.createDiv({ cls: "helm-jtl-track" });
         for (const item of group.entries) {
           const isActive = item.path === this.activePath;
-          const row = track.createDiv({ cls: "helm-jtl-row" });
-          const node = row.createDiv({
+          const node = track.createDiv({
             cls: "helm-jtl-item" + (isActive ? " is-active" : ""),
             attr: { role: "button", tabindex: "0" }
           });
-          this.deleteButton(row, item, true);
+          this.bindTimelineActions(node, item);
           node.createSpan({ cls: "helm-jtl-dot" });
           const card = node.createDiv({ cls: "helm-jtl-card" });
 

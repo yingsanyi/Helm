@@ -35,6 +35,7 @@ const SOURCES = [
   "LICENSE",
   "src/main.js",
   "src/helm-desk-art.js",
+  "src/helm-desk-activity.js",
   "src/helm-desk-dialogs.js",
   "src/helm-desk-model.js",
   "src/helm-desk-projects.js",

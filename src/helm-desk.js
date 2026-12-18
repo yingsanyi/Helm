@@ -19,6 +19,7 @@ const {
 const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
+const { activityMap, activityPreview, activityDetail, bindActivityPreview, BATCH_SIZE } = require("./helm-desk-activity.js");
 const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 const styles = require("../build/helm-desk.css");
 const albumAtlas = require("../build/album/prints.webp");
@@ -46,6 +47,9 @@ class SunDesk extends DeskDialogs {
     this.ideas = [];
     this.doc = {};
     this.cards = new Map();
+    this.inkRange = "week";
+    this.inkSelection = "";
+    this.inkLimit = BATCH_SIZE;
     this.expanded = view._navExpanded ||= new Set();
     this.epoch = 0;
     this.data = viewData(this.plugin, this.store.state);
@@ -76,6 +80,7 @@ class SunDesk extends DeskDialogs {
     this.$("capture").value = this.draft.capture;
     this.$("mood").value = this.draft.mood;
     this.modeLabel();
+    bindActivityPreview(this.$("inkMap"));
     this.$("timeline")
       .querySelector(".archive")
       .insertAdjacentHTML("beforebegin", mini("schedule", "今日排期", "", "mini scheduleLink"));
@@ -136,7 +141,10 @@ class SunDesk extends DeskDialogs {
     this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
     this.onMotion = () => this.paint();
     this.motion?.addEventListener?.("change", this.onMotion);
-    this.clock = this.win.setInterval(() => this.renderTimer(), 1000);
+    this.clock = this.win.setInterval(() => {
+      this.renderTimer();
+      if (this.inkRange === "today" && this.inkPeriod !== Math.floor(new Date().getHours() / 4)) this.paintActivity();
+    }, 1000);
     this.$("surface").hidden = !!page;
     this.$("pageFrame").hidden = !page;
     this.refresh();
@@ -318,8 +326,38 @@ class SunDesk extends DeskDialogs {
       ).join("")
     );
     replaceContent(this.$("events"), timeline(this));
+    this.paintActivity();
     this.nav();
     this.board();
+  }
+  paintActivity(expand = false) {
+    const map = this.$("inkMap");
+    map.hidden = !!this.page && this.page !== "classic";
+    const panel = this.$("modalContent");
+    const open = this.dialog.open && panel.querySelector(".inkDetailView");
+    const now = Date.now();
+    this.inkPeriod = Math.floor(new Date(now).getHours() / 4);
+    if (map.hidden && !expand && !open) return;
+    const data = activityMap(this.view, this.data, this.inkRange, now);
+    if (!map.hidden) replaceContent(map, activityPreview(data));
+    if (!expand && !open) return;
+    const content = activityDetail(data, this.inkSelection, this.inkLimit);
+    if (!open) {
+      const el = this.modal("书架足迹", content, true);
+      el.deskHTML = content;
+    } else {
+      if (panel.deskHTML === content) return;
+      const top = panel.querySelector(".inkMatrix").scrollTop;
+      const listTop = panel.querySelector(".inkList").scrollTop;
+      const focused = this.shadow.activeElement;
+      replaceContent(panel, content);
+      panel.querySelector(".inkMatrix").scrollTop = top;
+      if (!expand || this.inkLimit > BATCH_SIZE) panel.querySelector(".inkList").scrollTop = listTop;
+      if (focused?.dataset.action === "inkDetail") {
+        [...panel.querySelectorAll('[data-action="inkDetail"]')].find((el) => el.dataset.id === focused.dataset.id)
+          ?.focus({ preventScroll: true });
+      }
+    }
   }
   nav() {
     const brand = this.root.querySelector(".brand small");
@@ -686,6 +724,26 @@ class SunDesk extends DeskDialogs {
           }
           case "history":
             return this.modal("全部记录", timeline(this, true), true);
+          case "inkRange": {
+            if (!["today", "week"].includes(id)) return;
+            this.inkRange = id;
+            this.inkSelection = "";
+            this.inkLimit = BATCH_SIZE;
+            const area = this.dialog.open ? this.$("modalContent") : this.$("inkMap");
+            this.paintActivity();
+            area.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
+            return;
+          }
+          case "inkReset":
+          case "inkDetail":
+            this.inkSelection = name === "inkReset" ? "" : id;
+            this.inkLimit = BATCH_SIZE;
+            this.paintActivity(true);
+            return;
+          case "inkMore":
+            this.inkLimit += BATCH_SIZE;
+            this.paintActivity(true);
+            return;
           case "treeFile": {
             const file = treeFile(this.view, id);
             if (!file) return this.toast("文件已移动或不可用");

@@ -227,47 +227,29 @@
   & .helm-journal-daynum { color: var(--helm-accent); font-family: Georgia, serif; }
 }
 
-/* 时间轴中的打开与删除是两个独立按钮，触摸和键盘操作也能找到删除入口。 */
+/* 日记工具栏保留一个中性的更多操作入口，时间轴正文使用整行宽度。 */
 .helm-view .cl-app.helm-desk-page[data-helm-page="journal"] .helm-journal-app {
-  --journal-danger: color-mix(in srgb, var(--text-error, #bc4135) 75%, var(--helm-ink));
-
-  & .helm-jtl-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 4px;
-    margin-bottom: 8px;
-  }
-  & .helm-jtl-item { min-width: 0; margin-bottom: 0; }
+  & .helm-jtl-item { min-width: 0; }
   & .helm-jtl-mood { overflow-wrap: anywhere; }
-  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry) {
+  & .helm-journal-more-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    gap: 5px;
+    width: 29px;
     height: 29px;
-    padding-inline: 8px;
-    color: var(--journal-danger) !important;
-    background: transparent !important;
-    border: var(--sheet-rule);
+    padding: 0;
+    color: var(--helm-muted);
+    background: transparent;
+    border: 0;
     border-radius: 5px;
     box-shadow: none;
-    font-size: 12px;
     cursor: pointer;
-    & svg { width: 14px; height: 14px; }
-  }
-  & .helm-journal-delete-entry {
-    width: 28px;
-    padding: 0;
-    margin-top: 2px;
-    border: 0;
-    color: var(--helm-muted) !important;
-  }
-  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry):enabled:is(:hover, :focus-visible) {
-    color: var(--journal-danger) !important;
-    border-color: currentColor !important;
-    background: color-mix(in srgb, currentColor 9%, transparent) !important;
+    & svg { width: 16px; height: 16px; }
+    &:is(:hover, :focus-visible, [aria-expanded="true"]) {
+      color: var(--helm-accent);
+      background: var(--helm-accent-soft);
+    }
   }
   & .helm-journal-delete-dialog {
     position: fixed;
@@ -317,16 +299,16 @@
     }
     & button:enabled:hover { filter: brightness(.93); }
   }
-  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry, .helm-journal-delete-actions button):focus-visible {
+  & :is(.helm-journal-more-btn, .helm-jtl-item, .helm-journal-delete-actions button):focus-visible {
     outline: 2px solid var(--helm-accent);
     outline-offset: 2px;
   }
-  & :is(.helm-journal-delete-btn, .helm-journal-delete-entry, .helm-journal-delete-actions button):disabled {
+  & .helm-journal-delete-actions button:disabled {
     opacity: .55;
     cursor: default;
   }
   @media (pointer: coarse) {
-    & .helm-journal-delete-entry { width: 36px; height: 36px; }
+    & .helm-journal-more-btn { width: 36px; height: 36px; }
     & .helm-journal-delete-actions button { min-height: 40px; }
   }
 }

@@ -521,23 +521,9 @@ class DeskDialogs extends DeskProjects {
             ["newModule", "plus", "新建文件夹"],
             ["schedule", "cal", "时间排期"],
             ["atlas", "canvas", "最近画布"],
-            ["activity", "history", "笔记活动"]
+            ["inkDetail", "heatmap", "书架足迹"]
           ])
         );
-      case "activity": {
-        const list = this.notesList();
-        return this.modal(
-          "笔记活动",
-          Array.from({ length: 7 }, (_, i) => {
-            const day = localDay(Date.now(), -i);
-            return row(
-              day,
-              "最后修改于当天的笔记",
-              small(list.filter((f) => localDay(f.stat.mtime) === day).length + " 篇")
-            );
-          }).join("")
-        );
-      }
       case "atlas":
         this.close();
         return this.view.go("canvas");

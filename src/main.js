@@ -3326,7 +3326,10 @@ var HelmView = class extends ItemView {
       this._mdFiles = this.app.vault.getMarkdownFiles();
       this._contentFiles = this._mdFiles.filter(isContentFile);
       this.sunDesk.refresh();
-    } else if (this._treeDirty) this.refreshNav();
+    } else {
+      if (this._treeDirty) this.refreshNav();
+      if (this.sunDesk.dialog.open) this.sunDesk.paintActivity();
+    }
     if (this.activityHost) void this.timeline.refreshContent();
     if (!this.sunDesk.page) return;
     if (this.active === "canvas" && this.gallery) {

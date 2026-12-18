@@ -917,3 +917,104 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   #modalContent:has(> .themeChoices) .themeChoices{margin-bottom:8px}
   #modalContent:has(> .themeChoices) .formEnd{margin-top:3px;padding-top:15px;border-top:1px solid var(--line)}
 }
+
+/* 书架足迹。右栏按文件夹展示，展开后以同一标尺显示篇数。 */
+.recentTools{display:flex;gap:2px}
+.recentTools .square{width:26px;height:29px}
+.recentTools .ico{width:16px;height:16px}
+#timeline.detailed #inkMap{display:none}
+#inkMap,.inkDetailView{
+  --ink-accent:var(--forest);--ink-empty:color-mix(in srgb,var(--ink-accent) 9%,var(--surface));
+  --ink-text:var(--fg);--ink-dim:color-mix(in srgb,var(--fg) 65%,var(--surface));
+  --ink-rule:color-mix(in srgb,var(--ink-accent) 17%,transparent);
+  --ink-size:clamp(11px,.87cqw,13px);color:var(--ink-text);font-size:var(--ink-size);
+  font-variant-numeric:tabular-nums;
+}
+.desk[data-theme="画廊白"] :is(#inkMap,.inkDetailView){--ink-accent:#425c63}
+#inkMap{flex:none;border-top:1px solid var(--ink-rule);padding:14px 0 8px;margin-top:10px}
+.inkHeading,.inkCaption,.inkSummary{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.inkTitle{font-size:14px;font-weight:630;letter-spacing:.02em;gap:3px;color:var(--ink-text)}
+.inkTitle .ico{width:12px;height:12px;color:var(--ink-dim)}
+.inkSwitch{display:flex;align-items:center;gap:4px;color:var(--ink-dim)}
+.inkSwitch button{padding:3px 5px;white-space:nowrap;border-radius:5px;font-size:12px}
+.inkSwitch button[aria-pressed=true]{background:var(--ink-empty);font-weight:600;color:var(--ink-accent)}
+.inkMatrix{margin-top:11px}
+.inkAxis,.inkRow{
+  display:grid;align-items:center;grid-template-columns:minmax(0,32%) repeat(var(--ink-cols),minmax(0,1fr));
+  column-gap:3px;text-align:center;
+}
+.inkAxis{font-size:11px;color:var(--ink-dim);margin-bottom:4px}
+.inkAxis .inkNow{color:var(--ink-accent);font-weight:700}
+.inkRow{min-height:23px}
+.inkFolder{display:block;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;padding-right:3px;font-size:inherit}
+.inkCell,.inkLegend i{display:block;background-color:color-mix(in srgb,var(--ink-accent) var(--density,0%),var(--ink-empty))}
+.inkCell{
+  width:100%;aspect-ratio:1;max-height:20px;border-radius:clamp(2px,.22cqw,4px);
+  transition:transform .15s ease,box-shadow .15s ease;cursor:pointer;
+}
+.inkCell:disabled{opacity:1;cursor:default}
+.inkCell.future{background:none;cursor:default;box-shadow:inset 0 0 0 1px var(--ink-rule)}
+button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-visible{
+  outline:1px solid var(--ink-accent);outline-offset:1px;transform:translateY(-1px);
+}
+.inkRow:focus-within .inkFolder,.inkRow:hover .inkFolder,.inkTitle:hover,.inkTotal:hover,.inkReset,.inkAxis .inkColumn{color:var(--ink-accent)}
+.inkAxis .inkColumn{font-weight:700;text-decoration:underline;text-underline-offset:2px}
+:is(#inkMap,.inkDetailView) [data-heat="1"]{--density:35%}
+:is(#inkMap,.inkDetailView) [data-heat="2"]{--density:52%}
+:is(#inkMap,.inkDetailView) [data-heat="3"]{--density:84%}
+:is(#inkMap,.inkDetailView) [data-heat="4"]{--density:100%}
+.inkCaption,.inkReadout{margin-top:9px;font-size:11px;color:var(--ink-dim);height:20px;line-height:20px}
+.inkReadout{display:flex;color:var(--ink-accent);font-size:11px;white-space:pre}
+.inkReadout span{overflow:hidden;text-overflow:ellipsis}
+.inkReadout b{flex:none;font-weight:500}
+.inkTotal{gap:3px}
+.inkTotal b{font-weight:660;font-size:13px;color:var(--ink-accent)}
+.inkLegend{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:var(--ink-dim);font-size:11px}
+.inkLegend i{width:8px;height:8px;border-radius:2px}
+.inkLegend i:first-child{margin-left:2px}
+.inkLegend i:last-child{margin-right:2px}
+.inkDetailView{font-size:14px}
+.inkDetailView .inkSwitch button{padding:6px 12px;font-size:14px}
+.inkDetailView .inkLegend i{width:11px;height:11px}
+.inkDetailView .inkMatrix{max-height:min(35cqh,280px);overflow:auto;margin-block:17px;scroll-padding-top:28px}
+.inkDetailView :is(.inkRow,.inkAxis){grid-template-columns:minmax(0,26%) repeat(var(--ink-cols),minmax(0,1fr));gap:6px;padding:3px}
+.inkDetailView .inkAxis{position:sticky;top:0;z-index:1;background:var(--card);font-size:12px}
+.inkDetailView .inkCell{height:31px;max-height:none;aspect-ratio:auto;border-radius:5px;font-size:13px;font-weight:600}
+.inkDetailView .inkCell:is([data-heat="1"],[data-heat="2"]){color:#151c18}
+.inkDetailView .inkCell:is([data-heat="3"],[data-heat="4"]){color:white}
+.inkSummary{border-block:1px solid var(--ink-rule);padding-block:12px;line-height:1.6}
+.inkSummary strong{overflow-wrap:anywhere;font-weight:600}
+.inkReset{font-size:13px}
+.inkList{max-height:29cqh;overflow:auto}
+.inkMore{display:block;padding:12px;margin:auto;font-size:13px;color:var(--ink-accent)}
+.inkNote{display:flex;width:100%;gap:10px;justify-content:flex-start;text-align:left;padding:10px 5px;border-bottom:1px solid var(--ink-rule)}
+.inkNote .ico{color:var(--ink-accent)}
+.inkNote span,.inkNote span small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.inkNote>small{margin-left:auto}
+.inkNote small,.inkHelp,.inkEmpty{font-size:12px;color:var(--ink-dim)}
+.inkHelp,.inkEmpty{margin:12px 0 0;line-height:1.65}
+.inkEmpty{text-align:center;padding:7px}
+.inkNote:hover{background:var(--ink-empty)}
+@container desk (max-width:500px){
+  .inkMonth{display:none}
+  .inkDetailView :is(.inkRow,.inkAxis){gap:3px;grid-template-columns:minmax(0,24%) repeat(var(--ink-cols),minmax(0,1fr))}
+  .inkDetailView .inkAxis{font-size:10px}
+  .inkDetailView .inkFolder,.inkDetailView .inkCell{font-size:12px}
+  .inkNote>small{font-size:10px}
+  .inkDetailView .inkLegend{gap:2px}
+}
+@container desk (max-height:650px){
+  #inkMap{padding-top:9px;margin-top:3px}
+  #inkMap .inkMatrix{margin-top:6px}
+  #inkMap .inkRow{min-height:20px}
+  #inkMap .inkCell{max-height:16px}
+  #inkMap :is(.inkCaption,.inkReadout){margin-top:5px}
+}
+@container desk (max-height:530px){
+  #inkMap :is(.inkMatrix,.inkCaption,.inkSwitch){display:none}
+  #inkMap .inkTitle{width:100%;justify-content:space-between}
+}
+:host-context(.theme-dark) #shell #timeline #inkMap{
+  --ink-accent:var(--helm-accent,#a6cbb1);--ink-text:var(--helm-ink,#eee8d5);
+  --ink-dim:var(--helm-muted,#c4bfae);--ink-empty:color-mix(in srgb,var(--ink-accent) 12%,var(--helm-surface,#242822))
+}

@@ -169,7 +169,8 @@ function cardParts(d, id, size) {
       ];
     case 6:
       return [
-        square("search", "", "search", "搜索笔记"),
+        '<div class="recentTools">' + square("inkDetail", "", "heatmap", "书架足迹") +
+          square("search", "", "search", "搜索笔记") + "</div>",
         state.recent
           .slice(0, size === "S" ? 2 : 4)
           .map((r) =>

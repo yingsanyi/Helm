@@ -4,10 +4,28 @@ const Module = require("node:module");
 const { createJournalEditor } = require("../src/helm-journal-editor.js");
 const { buildNewDiaryTemplate, parseDiaryFrontmatter } = require("../src/helm-journal-data.js");
 
+class TestMenu {
+  items = [];
+  addItem(build) {
+    const item = {
+      setTitle(title) { this.title = title; return this; },
+      setIcon(icon) { this.icon = icon; return this; },
+      onClick(fn) { this.action = fn; return this; }
+    };
+    build(item);
+    this.items.push(item);
+  }
+  addSeparator() { this.items.push(null); }
+  onHide(callback) { this.dismiss = callback; }
+  hide() { this.dismiss(); }
+  showAtPosition(position, doc) { this.position = position; this.doc = doc; }
+  showAtMouseEvent(event) { this.event = event; }
+}
+
 function withHostStub(run) {
   const load = Module._load;
   Module._load = function (name) {
-    if (name === "obsidian") return { Modal: class {} };
+    if (name === "obsidian") return { Menu: TestMenu, Modal: class {} };
     if (name.startsWith("@codemirror/")) return null;
     return load.apply(this, arguments);
   };
@@ -155,6 +173,114 @@ function trashFixture() {
   vault.delete = () => assert.fail("never permanently delete a diary");
   return { view, vault, first, second, dialog, calls, files, leaves };
 }
+
+function actionFixture() {
+  const fixture = trashFixture();
+  const { view, first, second } = fixture;
+  view.deleteDialog = null;
+  view.resetLockTimer = () => {};
+  const anchors = [];
+  view._shellEl.contains = (el) => anchors.includes(el);
+  const bar = {
+    createEl(tag, options) {
+      const node = {
+        tag, attrs: { ...options.attr }, ownerDocument: {},
+        hasAttribute(key) { return key in this.attrs; },
+        setAttribute(key, value) { this.attrs[key] = value; },
+        getBoundingClientRect() { return { left: 80, bottom: 65 }; },
+        setText(value) { this.text = value; },
+        click() { this.onclick(); }
+      };
+      anchors.push(node);
+      return node;
+    }
+  };
+  view.entryMenuButton(bar, first);
+  const row = bar.createEl("div", { attr: { role: "button" } });
+  view.bindTimelineActions(row, second);
+  return { ...fixture, anchors, button: anchors[0], row };
+}
+
+test("journal toolbar uses one neutral menu button and never trashes on the first click", async () => {
+  const { view, first, button, anchors, calls } = actionFixture();
+  assert.equal(anchors.filter((el) => el.tag === "button").length, 1);
+  assert.equal(button.attrs["aria-label"], "更多日记操作");
+  assert.equal(button.attrs["aria-haspopup"], "menu");
+  assert.equal(button.attrs["aria-expanded"], "false");
+  const actions = [];
+  view.openFile = (file) => actions.push(file.path);
+  view.confirmDelete = (entry) => actions.push(entry);
+  button.click();
+  const menu = view.entryMenu;
+  assert.equal(menu.doc, button.ownerDocument);
+  assert.equal(button.attrs["aria-expanded"], "true");
+  assert.deepEqual(menu.items.map((item) => item && item.title), ["在原生页签中打开", null, "删除日记…"]);
+  assert.deepEqual(actions, []);
+  menu.hide();
+  assert.equal(button.attrs["aria-expanded"], "false");
+  assert.equal(view.entryMenu, null);
+  button.click();
+  await view.entryMenu.items[0].action();
+  assert.deepEqual(actions, [first.file.path]);
+  button.click();
+  view.entryMenu.items.at(-1).action();
+  assert.deepEqual(actions, [first.file.path, first]);
+  assert.deepEqual(calls, []);
+});
+
+test("timeline context menus target the clicked entry without selecting it or interrupting IME", () => {
+  const { view, first, second, row, calls } = actionFixture();
+  const confirmations = [];
+  view.confirmDelete = (entry) => confirmations.push(entry);
+  let opened = 0;
+  row.onclick = () => opened++;
+  const context = new Event("contextmenu", { cancelable: true });
+  row.oncontextmenu(context);
+  assert(context.defaultPrevented);
+  assert.equal(view.entryMenu.event, context);
+  view.entryMenu.items.at(-1).action();
+  view.entryMenu.hide();
+  const press = (key, options = {}) => row.onkeydown(Object.assign(new Event("keydown", { cancelable: true }), { key, ...options }));
+  press("Enter", { isComposing: true });
+  press("F10", { shiftKey: true, keyCode: 229 });
+  assert.equal(view.entryMenu, null);
+  for (const key of ["F10", "ContextMenu"]) {
+    press(key, { shiftKey: key === "F10" });
+    assert.equal(view.entryMenu.doc, row.ownerDocument);
+    view.entryMenu.items.at(-1).action();
+    view.entryMenu.hide();
+  }
+  assert.deepEqual(confirmations, [second, second, second]);
+  assert.equal(view.activePath, first.path);
+  assert.equal(opened, 0);
+  assert.deepEqual(calls, []);
+  press("Enter");
+  press(" ");
+  assert.equal(opened, 2);
+});
+
+test("stale journal menu actions cannot open or confirm after locking, reloading, or replacing the file", async () => {
+  for (const invalidate of [
+    ({ view }) => { view.unlocked = false; },
+    ({ view }) => { view._shellEl = { isConnected: true, contains: () => false }; },
+    ({ first, files }) => { files.set(first.path, { ...first.file }); }
+  ]) {
+    const fixture = actionFixture();
+    const { view, button, calls } = fixture;
+    view.openFile = () => assert.fail("revealed stale diary");
+    view.confirmDelete = () => assert.fail("opened stale confirmation");
+    button.click();
+    const menu = view.entryMenu;
+    const opening = menu.items[0].action();
+    invalidate(fixture);
+    view.dismissEntryActions();
+    await opening;
+    menu.items.at(-1).action();
+    button.click();
+    assert.equal(view.entryMenu, null);
+    assert.deepEqual(calls, []);
+  }
+});
 
 test("deleting an inactive diary preserves the editor and trashes only its own Markdown file", async () => {
   const { view, first, second, dialog, calls } = trashFixture();
