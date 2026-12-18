@@ -1,0 +1,260 @@
+.helm-encrypted-workspace-view .view-content {
+  overflow: hidden;
+}
+.helm-encrypted-workspace-locked {
+  width: min(620px, calc(100% - 40px));
+  margin: 8vh auto;
+  padding: 24px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: var(--background-primary);
+}
+.helm-encrypted-workspace-lock-icon {
+  font-size: 28px;
+}
+.helm-encrypted-workspace-locked p {
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+.helm-encrypted-workspace-path {
+  display: block;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+.helm-encrypted-workspace-locked .helm-secure-password {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
+.helm-encrypted-workspace-locked .helm-secure-password-visibility {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.helm-encrypted-workspace-locked .helm-secure-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.helm-encrypted-workspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.helm-encrypted-workspace-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.helm-encrypted-workspace-identity {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+.helm-encrypted-workspace-identity strong,
+.helm-encrypted-workspace-identity span,
+.helm-encrypted-workspace-name-input {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.helm-encrypted-workspace-name-input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: 650;
+}
+.helm-encrypted-workspace-name-input:focus {
+  box-shadow: none;
+}
+.helm-encrypted-workspace-identity span {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+.helm-encrypted-workspace-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(180px, 25%) minmax(0, 1fr);
+  min-height: 0;
+}
+.helm-encrypted-workspace-tree {
+  min-width: 0;
+  overflow: auto;
+  padding: 10px;
+  border-right: 1px solid var(--background-modifier-border);
+}
+.helm-encrypted-workspace-tree-title {
+  padding: 4px 7px 9px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+}
+.helm-encrypted-workspace-tree-item {
+  display: block;
+  width: 100%;
+  margin: 2px 0;
+  padding: 7px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+}
+.helm-encrypted-workspace-tree-item:hover,
+.helm-encrypted-workspace-tree-item.is-active {
+  background: var(--background-modifier-hover);
+}
+.helm-encrypted-workspace-tree-item.is-active {
+  color: var(--text-accent);
+}
+.helm-encrypted-workspace-tree-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-ui-small);
+}
+.helm-encrypted-workspace-editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+}
+.helm-encrypted-workspace-editor-title {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+.helm-encrypted-workspace-source-toggle {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 5px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.helm-encrypted-workspace-textarea[hidden] {
+  display: none;
+}
+.helm-encrypted-workspace-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.helm-encrypted-workspace-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 180px;
+  resize: none;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  line-height: 1.6;
+}
+.helm-encrypted-workspace-binary,
+.helm-encrypted-workspace-empty {
+  padding: 18px;
+  color: var(--text-muted);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.helm-encrypted-workspace-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.helm-encrypted-workspace-footer .helm-secure-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.helm-encrypted-workspace-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+.modal.helm-secure-workspace-demo-modal,
+.modal.helm-secure-workspace-folder-modal {
+  width: min(620px, calc(100vw - 48px));
+}
+.helm-secure-workspace-demo-modal .helm-secure-password,
+.helm-secure-workspace-folder-modal .helm-secure-password {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
+@media (max-width: 700px) {
+  .helm-encrypted-workspace-body {
+    grid-template-columns: minmax(130px, 34%) minmax(0, 1fr);
+  }
+  .helm-encrypted-workspace-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .helm-encrypted-workspace-actions {
+    align-self: flex-end;
+  }
+}
+
+.helm-secure-workspace-folder-modal .helm-secure-workspace-field-label {
+  display: block;
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.helm-secure-workspace-folder-modal .helm-secure-workspace-select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.helm-secure-workspace-file-count,
+.helm-secure-workspace-history-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.6;
+}
+.helm-secure-workspace-folder-modal .helm-secure-workspace-confirm-delete {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 0 8px;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+.helm-secure-workspace-folder-modal .helm-secure-workspace-confirm-delete input {
+  margin-top: 3px;
+}
+.helm-secure-workspace-folder-modal .helm-secure-status {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.helm-secure-workspace-folder-modal .helm-secure-actions button.mod-warning {
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+}

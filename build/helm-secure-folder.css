@@ -1,0 +1,1817 @@
+.helm-view .cl-scroll.helm-private-host {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}
+.helm-private-app {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--text-normal);
+  background: var(--background-primary);
+}
+.helm-private-locked {
+  width: min(560px, calc(100% - 48px));
+  margin: auto;
+  padding: 32px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary-alt, var(--background-primary));
+  box-shadow: 0 10px 32px rgba(0, 0, 0, .05);
+}
+.helm-private-lock-icon { color: var(--interactive-accent); font-size: 24px; }
+.helm-private-locked h1 { margin: 10px 0 8px; font-size: 26px; font-weight: 700; }
+.helm-private-locked p { color: var(--text-muted); line-height: 1.75; }
+.helm-private-lock-note { padding: 10px 13px; border-radius: 4px; background: var(--background-secondary); font-size: var(--font-ui-smaller); }
+.helm-private-password { display: block; width: 100%; margin: 10px 0; }
+.helm-private-show-password { display: flex; align-items: center; gap: 8px; margin: 10px 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.helm-private-status { min-height: 21px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.helm-private-locked-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.helm-private-header { display: flex; flex: 0 0 auto; align-items: center; gap: 16px; padding: 14px 22px 12px; border-bottom: 1px solid var(--background-modifier-border); }
+.helm-private-identity { flex: 1 1 auto; min-width: 0; }
+.helm-private-eyebrow { color: var(--text-faint); font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.helm-private-identity h1 { margin: 2px 0 0; font-size: 22px; line-height: 1.28; }
+.helm-private-encrypted-label { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.helm-private-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.helm-private-header-actions button, .helm-private-locked-actions button { min-height: 29px; padding: 0 11px; border: 1px solid var(--background-modifier-border); border-radius: 4px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-small); cursor: pointer; box-shadow: none; }
+.helm-private-header-actions button:hover { background: var(--background-modifier-hover); }
+.helm-private-header-actions button.mod-cta, .helm-private-locked-actions button.mod-cta { border-color: var(--interactive-accent); background: var(--interactive-accent); color: var(--text-on-accent); }
+.helm-private-statusbar { display: flex; flex: 0 0 auto; justify-content: space-between; padding: 5px 22px; color: var(--text-faint); font-size: 11px; border-bottom: 1px solid var(--background-modifier-border); }
+.helm-private-panel-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 7px 10px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
+.helm-private-search { flex: 0 0 auto; width: 100%; height: 30px; margin-bottom: 7px; font-size: var(--font-ui-small); }
+.helm-private-empty-small { padding: 12px 8px; color: var(--text-faint); font-size: var(--font-ui-smaller); line-height: 1.6; }
+.helm-private-prompt-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.helm-private-prompt-actions button { min-height: 30px; padding: 0 12px; }
+
+.tree-item.helm-secure-folder-hidden { display: none !important; }
+.workspace-leaf.helm-secure-folder-closing { visibility: hidden !important; }
+.helm-folder-locked { max-width: 580px; }
+.helm-folder-locked-policy {
+  margin: 8px 0 4px;
+  padding: 7px 11px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+.helm-folder-locked-folder { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 14px 0 10px; padding: 9px 12px; border: 1px solid var(--background-modifier-border); border-radius: 4px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.helm-folder-locked-folder button { min-height: 28px; padding: 0 10px; border: 1px solid var(--background-modifier-border); border-radius: 4px; background: var(--background-primary); color: var(--text-normal); cursor: pointer; box-shadow: none; }
+.helm-folder-picker-modal { width: min(560px, calc(100vw - 40px)); }
+.helm-folder-picker-search { width: 100%; margin: 6px 0 10px; }
+.helm-folder-picker-list { display: flex; max-height: min(55vh, 520px); flex-direction: column; gap: 4px; overflow: auto; }
+.helm-folder-picker-item { padding: 9px 11px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-normal); text-align: left; cursor: pointer; }
+.helm-folder-picker-item:hover, .helm-folder-picker-item.is-current { border-color: var(--background-modifier-border); background: var(--background-secondary); }
+.helm-folder-picker-empty { padding: 18px 10px; color: var(--text-faint); text-align: center; }
+.helm-folder-password-modal { width: min(440px, calc(100vw - 40px)); }
+
+/* =====================================================================
+   拾光 · 日记与成长空间（左：日记纸笺阅读/写作，右：月历 + 成长数据 + 时间轴）
+   ===================================================================== */
+.helm-journal-app {
+  --hj-paper: var(--background-primary);
+  --hj-rail: var(--background-secondary);
+  --hj-surface: color-mix(in srgb, var(--text-normal) 3.5%, var(--background-primary));
+  --hj-surface-2: color-mix(in srgb, var(--text-normal) 6.5%, var(--background-primary));
+  --hj-line: color-mix(in srgb, var(--text-normal) 9%, transparent);
+  --hj-line-strong: color-mix(in srgb, var(--text-normal) 22%, transparent);
+  --hj-accent: var(--interactive-accent);
+  --hj-accent-soft: color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+  --hj-accent-mid: color-mix(in srgb, var(--interactive-accent) 24%, transparent);
+  --hj-heading: var(--text-normal);
+  --hj-text: var(--text-normal);
+  --hj-muted: var(--text-muted);
+  --hj-faint: var(--text-faint);
+  --hj-radius: 4px;
+  background: var(--hj-paper);
+  color: var(--hj-text);
+}
+
+/* 主题色板联动（温润纸笺 · 克制微角） */
+body.theme-light[data-helm-theme="fresh"] .helm-journal-app {
+  --hj-paper: #fbfcf9;
+  --hj-rail: #f3f7f4;
+  --hj-surface: #eff5f1;
+  --hj-surface-2: #e4efe8;
+  --hj-line: rgba(34, 76, 62, 0.095);
+  --hj-line-strong: rgba(34, 76, 62, 0.22);
+  --hj-accent: #2a7f6b;
+  --hj-accent-soft: rgba(42, 127, 107, 0.1);
+  --hj-accent-mid: rgba(42, 127, 107, 0.24);
+  --hj-heading: #182a24;
+  --hj-text: #273934;
+  --hj-muted: #5a7069;
+  --hj-faint: #879b95;
+}
+body.theme-dark[data-helm-theme="fresh"] .helm-journal-app {
+  --hj-paper: #171e1c;
+  --hj-rail: #121816;
+  --hj-surface: #1e2724;
+  --hj-surface-2: #25312d;
+  --hj-line: rgba(190, 224, 212, 0.09);
+  --hj-line-strong: rgba(190, 224, 212, 0.2);
+  --hj-accent: #6ec4ad;
+  --hj-accent-soft: rgba(110, 196, 173, 0.13);
+  --hj-accent-mid: rgba(110, 196, 173, 0.28);
+  --hj-heading: #eef6f3;
+  --hj-text: #d7e4df;
+  --hj-muted: #93aaa3;
+  --hj-faint: #677d76;
+}
+body.theme-light[data-helm-theme="tech"] .helm-journal-app {
+  --hj-paper: #fcfdfe;
+  --hj-rail: #f4f6fa;
+  --hj-surface: #f1f4f9;
+  --hj-surface-2: #e6ecf5;
+  --hj-line: rgba(15, 23, 42, 0.09);
+  --hj-line-strong: rgba(15, 23, 42, 0.2);
+  --hj-accent: #2457c5;
+  --hj-accent-soft: rgba(36, 87, 197, 0.095);
+  --hj-accent-mid: rgba(36, 87, 197, 0.22);
+  --hj-heading: #101828;
+  --hj-text: #1f293b;
+  --hj-muted: #556378;
+  --hj-faint: #8492a6;
+}
+body.theme-dark[data-helm-theme="tech"] .helm-journal-app {
+  --hj-paper: #1b1e25;
+  --hj-rail: #15181e;
+  --hj-surface: #222630;
+  --hj-surface-2: #2a2f3c;
+  --hj-line: rgba(226, 232, 240, 0.085);
+  --hj-line-strong: rgba(226, 232, 240, 0.2);
+  --hj-accent: #6ea3f7;
+  --hj-accent-soft: rgba(110, 163, 247, 0.13);
+  --hj-accent-mid: rgba(110, 163, 247, 0.28);
+  --hj-heading: #eff3fa;
+  --hj-text: #d1d8e5;
+  --hj-muted: #8e98aa;
+  --hj-faint: #636e82;
+}
+
+.helm-journal-header {
+  background: var(--hj-paper);
+  border-bottom-color: var(--hj-line);
+}
+.helm-journal-header .helm-private-header-actions button {
+  background: var(--hj-paper) !important;
+  border: 1px solid var(--hj-line) !important;
+  color: var(--hj-text) !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+}
+.helm-journal-header .helm-private-header-actions button:hover {
+  background: var(--hj-surface) !important;
+  border-color: var(--hj-line-strong) !important;
+}
+.helm-journal-header .helm-private-header-actions button.mod-cta {
+  background: var(--hj-accent) !important;
+  border-color: var(--hj-accent) !important;
+  color: #ffffff !important;
+}
+.helm-journal-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.helm-journal-folder-pill {
+  padding: 1px 7px;
+  border: 1px solid var(--hj-line);
+  border-radius: 3px;
+  background: var(--hj-surface);
+  color: var(--hj-faint);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.helm-journal-statusbar {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  background: var(--hj-rail);
+  border-bottom-color: var(--hj-line);
+  color: var(--hj-faint);
+}
+.helm-journal-lock-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.helm-journal-lock-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--hj-accent);
+  font-size: 11px;
+}
+.helm-journal-lock-ico svg {
+  width: 12px;
+  height: 12px;
+}
+.helm-journal-lock-lbl {
+  font-size: 11px;
+  color: var(--hj-muted);
+}
+.helm-journal-lock-select {
+  height: 22px;
+  padding: 0 22px 0 7px;
+  border: 1px solid var(--hj-line);
+  border-radius: 3px;
+  background-color: var(--hj-paper);
+  color: var(--hj-text);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+}
+.helm-journal-lock-select:hover,
+.helm-journal-lock-select:focus {
+  border-color: var(--hj-accent-mid);
+  outline: none;
+}
+.helm-journal-lock-select option {
+  background-color: var(--hj-paper);
+  color: var(--hj-text);
+}
+
+/* 双栏主体：左沉浸式日记画布 + 右固定 348px 日历/时间轴侧栏 */
+.helm-journal-body {
+  display: grid;
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  overflow: hidden;
+}
+
+/* ---------------- 左侧：日记纸笺阅读与写作画布 ---------------- */
+.helm-journal-canvas {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--hj-paper);
+  padding: 26px clamp(22px, 4vw, 52px) 48px;
+}
+.helm-journal-canvas::-webkit-scrollbar { width: 6px; }
+.helm-journal-canvas::-webkit-scrollbar-track { background: transparent; }
+.helm-journal-canvas::-webkit-scrollbar-thumb { background: var(--hj-line); border-radius: 3px; }
+.helm-journal-canvas:hover::-webkit-scrollbar-thumb { background: var(--hj-line-strong); }
+
+.helm-journal-paper {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.helm-journal-masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hj-line);
+}
+
+.helm-journal-datestamp {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.helm-journal-daynum {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--hj-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-journal-datesub {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.helm-journal-ym-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.helm-journal-ym {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--hj-text);
+}
+
+.helm-journal-stamp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--hj-accent-mid);
+  border-radius: 3px;
+  background: var(--hj-accent-soft);
+  color: var(--hj-accent);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.5;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-journal-subline {
+  font-size: 11.5px;
+  color: var(--hj-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-journal-modebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.helm-journal-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-surface);
+}
+
+.helm-journal-app button.helm-journal-seg-btn {
+  height: 25px !important;
+  min-height: 25px;
+  padding: 0 11px !important;
+  border: none !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: var(--hj-muted) !important;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-journal-app button.helm-journal-seg-btn.is-active {
+  background: var(--hj-paper) !important;
+  color: var(--hj-heading) !important;
+  font-weight: 600;
+}
+
+.helm-journal-app button.helm-journal-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px !important;
+  min-height: 29px;
+  padding: 0 10px !important;
+  border: 1px solid var(--hj-line) !important;
+  border-radius: var(--hj-radius) !important;
+  background: transparent !important;
+  color: var(--hj-muted) !important;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-journal-app button.helm-journal-ghost-btn:hover {
+  background: var(--hj-surface) !important;
+  color: var(--hj-heading) !important;
+}
+
+.helm-journal-app button.helm-journal-zen-btn.is-active {
+  background: var(--hj-accent-soft) !important;
+  border-color: var(--hj-accent-mid) !important;
+  color: var(--hj-accent) !important;
+  font-weight: 600;
+}
+
+/* 沉浸专注模式（收起顶栏、状态栏与右侧日历/时间轴，只留温润纸笺） */
+.helm-journal-app.is-zen-mode .helm-journal-header,
+.helm-journal-app.is-zen-mode .helm-journal-statusbar,
+.helm-journal-app.is-zen-mode .helm-journal-rail {
+  display: none !important;
+}
+.helm-journal-app.is-zen-mode .helm-journal-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.helm-journal-app.is-zen-mode .helm-journal-canvas {
+  padding: 34px clamp(26px, 7vw, 96px) 72px;
+}
+.helm-journal-app.is-zen-mode .helm-journal-paper {
+  max-width: 780px;
+}
+
+.helm-journal-btn-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.helm-journal-btn-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 心情与天气互动元数据条 */
+.helm-journal-metastrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hj-line);
+}
+
+.helm-journal-metagroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.helm-journal-metalabel {
+  font-size: 11px;
+  color: var(--hj-faint);
+  margin-right: 4px;
+}
+
+.helm-journal-app button.helm-journal-chip {
+  height: 24px !important;
+  min-height: 24px;
+  padding: 0 7px !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: var(--hj-muted) !important;
+  font-size: 11.5px;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.helm-journal-app button.helm-journal-chip:hover {
+  background: var(--hj-surface) !important;
+  color: var(--hj-heading) !important;
+}
+
+.helm-journal-app button.helm-journal-chip.is-active {
+  background: var(--hj-accent-soft) !important;
+  border-color: var(--hj-accent-mid) !important;
+  color: var(--hj-accent) !important;
+  font-weight: 600;
+}
+
+.helm-journal-savebadge {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--hj-faint);
+}
+
+/* 日记阅读展示模式（信笺排布） */
+.helm-journal-reader {
+  flex: 1 1 auto;
+  padding: 22px 0 28px;
+  font-size: 15.5px;
+  line-height: 1.9;
+  letter-spacing: 0.014em;
+  color: var(--hj-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-journal-auto-title,
+.helm-journal-reader h1 {
+  margin: 0 0 0.8em;
+  font-size: 1.62em;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--hj-heading);
+  letter-spacing: -0.015em;
+}
+
+.helm-journal-reader h2 {
+  margin: 1.18em 0 0.48em;
+  font-size: 1.24em;
+  font-weight: 660;
+  color: var(--hj-heading);
+}
+
+.helm-journal-reader h3 {
+  margin: 1.02em 0 0.36em;
+  font-size: 1.08em;
+  font-weight: 620;
+  color: var(--hj-accent);
+}
+
+.helm-journal-reader p {
+  margin: 0 0 0.9em;
+}
+
+.helm-journal-reader blockquote {
+  margin: 1.15em 0;
+  padding: 12px 18px;
+  border: none;
+  border-inline-start: 3px solid var(--hj-line-strong);
+  border-radius: 3px;
+  background: var(--hj-surface);
+  color: var(--hj-muted);
+}
+.helm-journal-reader blockquote > p:last-child { margin-bottom: 0; }
+
+.helm-journal-reader pre {
+  margin: 1.1em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-surface);
+  overflow-x: auto;
+  line-height: 1.65;
+}
+
+.helm-journal-reader :not(pre) > code {
+  padding: 0.1em 0.4em;
+  border-radius: 3px;
+  background: var(--hj-surface-2);
+  color: var(--hj-accent);
+  font-size: 0.88em;
+}
+
+.helm-journal-reader table {
+  width: 100%;
+  margin: 1.3em 0;
+  border-collapse: collapse;
+  border-top: 1.5px solid var(--hj-line-strong);
+  border-bottom: 1.5px solid var(--hj-line-strong);
+  font-size: 0.92em;
+}
+.helm-journal-reader th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hj-line);
+  text-align: left;
+  color: var(--hj-heading);
+}
+.helm-journal-reader td {
+  padding: 8px 10px;
+  color: var(--hj-text);
+}
+
+.helm-journal-reader hr {
+  width: 100%;
+  height: 1px;
+  margin: 16px 0 14px !important;
+  border: none !important;
+  background: var(--hj-line);
+}
+.helm-journal-reader .el-hr,
+.helm-journal-reader div:has(> hr:only-child) {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.helm-journal-reader :is(p, ul, ol, blockquote, pre, table):has(+ hr),
+.helm-journal-reader div:has(+ :is(.el-hr, div:has(> hr:only-child))) > :is(p, ul, ol, blockquote, pre, table):last-child {
+  margin-bottom: 6px !important;
+}
+.helm-journal-reader hr + :is(h1, h2, h3, h4, h5, h6),
+.helm-journal-reader :is(.el-hr, div:has(> hr:only-child)) + div > :is(h1, h2, h3, h4, h5, h6):first-child,
+.helm-journal-reader hr + :is(p, ul, ol, blockquote, pre, table, .callout, .math-block),
+.helm-journal-reader :is(.el-hr, div:has(> hr:only-child)) + div > :is(p, ul, ol, blockquote, pre, table, .callout, .math-block):first-child {
+  margin-top: 4px !important;
+}
+.helm-journal-reader :is(.el-hr, div:has(> hr:only-child)) + div {
+  margin-top: 0 !important;
+}
+
+.helm-journal-reader mark {
+  padding: 0.06em 0.3em;
+  border-radius: 2px;
+  background: var(--hj-accent-soft);
+  color: var(--hj-heading);
+}
+
+.helm-journal-reader img {
+  max-width: 100%;
+  border-radius: 4px;
+  border: 1px solid var(--hj-line);
+}
+
+.helm-journal-empty-body {
+  padding: 36px 0;
+  color: var(--hj-muted);
+}
+
+.helm-journal-paper-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hj-line);
+}
+
+.helm-journal-foot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.helm-journal-tag {
+  padding: 2px 7px;
+  border: 1px solid var(--hj-line);
+  border-radius: 3px;
+  background: var(--hj-surface);
+  color: var(--hj-muted);
+  font-size: 11.5px;
+}
+
+.helm-journal-foot-muted {
+  font-size: 11.5px;
+  color: var(--hj-faint);
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-journal-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.helm-journal-foot-stamp {
+  font-size: 11.5px;
+  color: var(--hj-faint);
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+/* 日记写作模式（工具栏 + 灵感提问抽屉 + 信笺编辑框） */
+.helm-journal-wtoolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hj-line);
+}
+
+.helm-journal-app button.helm-journal-wtb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px !important;
+  min-height: 26px;
+  padding: 0 7px !important;
+  border: none !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: var(--hj-muted) !important;
+  font-size: 11.5px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-journal-app button.helm-journal-wtb-btn:hover {
+  background: var(--hj-surface) !important;
+  color: var(--hj-heading) !important;
+}
+
+.helm-journal-wtb-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.helm-journal-app button.helm-journal-sticker-toggle,
+.helm-journal-app button.helm-journal-prompt-toggle {
+  color: var(--hj-accent) !important;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-journal-app button.helm-journal-sticker-toggle.is-active,
+.helm-journal-app button.helm-journal-prompt-toggle.is-active {
+  background: var(--hj-accent-soft) !important;
+}
+
+.helm-journal-app button.helm-journal-source-toggle {
+  border: 1px solid var(--hj-line) !important;
+  padding: 0 8px !important;
+  color: var(--hj-muted) !important;
+}
+.helm-journal-app button.helm-journal-source-toggle:hover {
+  border-color: var(--hj-line-strong) !important;
+  color: var(--hj-heading) !important;
+}
+.helm-journal-app button.helm-journal-source-toggle.is-active {
+  background: var(--hj-accent-soft) !important;
+  border-color: var(--hj-accent-mid) !important;
+  color: var(--hj-accent) !important;
+  font-weight: 600;
+}
+.helm-journal-src-ico {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.helm-journal-stickers {
+  padding: 10px 12px;
+  margin-top: 10px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-surface);
+}
+
+.helm-journal-sticker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.helm-journal-sticker-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.helm-journal-app button.helm-journal-sticker-tab {
+  height: 23px !important;
+  min-height: 23px;
+  padding: 0 9px !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: var(--hj-muted) !important;
+  font-size: 11.5px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-journal-app button.helm-journal-sticker-tab:hover {
+  background: var(--hj-paper) !important;
+  color: var(--hj-heading) !important;
+}
+
+.helm-journal-app button.helm-journal-sticker-tab.is-active {
+  background: var(--hj-accent-soft) !important;
+  border-color: var(--hj-accent-mid) !important;
+  color: var(--hj-accent) !important;
+  font-weight: 600;
+}
+
+.helm-journal-sticker-hint {
+  font-size: 11px;
+  color: var(--hj-faint);
+}
+
+.helm-journal-sticker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.helm-journal-app button.helm-journal-sticker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px !important;
+  min-height: 32px;
+  padding: 0 6px !important;
+  border: 1px solid var(--hj-line) !important;
+  border-radius: 3px !important;
+  background: var(--hj-paper) !important;
+  color: var(--hj-text) !important;
+  font-size: 16px;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--font-interface);
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: transform 80ms ease, border-color 100ms ease, background-color 100ms ease;
+}
+
+.helm-journal-app button.helm-journal-sticker-btn:hover {
+  border-color: var(--hj-accent-mid) !important;
+  background: var(--hj-accent-soft) !important;
+  transform: translateY(-1px);
+}
+
+.helm-journal-app button.helm-journal-sticker-btn.is-stamp {
+  height: 28px !important;
+  min-height: 28px;
+  padding: 0 10px !important;
+  font-size: 12px;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-journal-prompts {
+  padding: 12px 14px;
+  margin-top: 10px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-surface);
+}
+
+.helm-journal-prompts-head {
+  font-size: 11.5px;
+  color: var(--hj-faint);
+  margin-bottom: 8px;
+}
+
+.helm-journal-prompts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.helm-journal-app button.helm-journal-prompt-item {
+  height: auto !important;
+  min-height: 30px;
+  padding: 7px 10px !important;
+  border: 1px solid var(--hj-line) !important;
+  border-radius: 3px !important;
+  background: var(--hj-paper) !important;
+  color: var(--hj-text) !important;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-journal-app button.helm-journal-prompt-item:hover {
+  border-color: var(--hj-accent-mid) !important;
+  color: var(--hj-accent) !important;
+}
+
+.helm-journal-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 420px;
+  margin-top: 14px;
+  padding: 6px 2px 32px;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--hj-text);
+  font-family: var(--font-text), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  font-size: 15.5px;
+  line-height: 1.9;
+  letter-spacing: 0.012em;
+  resize: none;
+}
+
+/* =====================================================================
+   拾光沉浸式即时渲染编辑器（CodeMirror 6 Live Preview + 源码切换）
+   ===================================================================== */
+.helm-journal-editor-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  margin-top: 16px;
+  min-height: 440px;
+}
+
+.helm-je-host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 440px;
+}
+
+.helm-je-host .cm-editor {
+  flex: 1 1 auto;
+  background: transparent !important;
+  outline: none !important;
+  font-family: var(--font-text), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  font-size: 15.5px;
+  line-height: 1.9;
+  letter-spacing: 0.014em;
+  color: var(--hj-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-je-host .cm-editor.cm-focused {
+  outline: none !important;
+}
+
+.helm-je-host .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+
+.helm-je-host .cm-content {
+  padding: 4px 0 72px !important;
+  caret-color: var(--hj-accent);
+}
+
+.helm-je-host .cm-line {
+  padding: 1px 2px;
+}
+
+.helm-je-host .cm-activeLine {
+  background: transparent !important;
+}
+
+.helm-je-host .cm-cursor,
+.helm-je-host .cm-dropCursor {
+  border-left: 1.8px solid var(--hj-accent) !important;
+}
+
+.helm-je-host .cm-selectionBackground,
+.helm-je-host .cm-content ::selection {
+  background: var(--hj-accent-soft) !important;
+}
+
+.helm-je-host .cm-placeholder {
+  color: var(--hj-faint);
+}
+
+/* 源码模式：温和展示全部 Markdown 符号，保持零跳动纸笺节奏 */
+.helm-je-host.is-source-mode .cm-editor {
+  font-size: 14.8px;
+  line-height: 1.85;
+}
+
+/* 标题（即时渲染排版） */
+.helm-je-host .cm-line.helm-je-h1 {
+  font-size: 1.56em;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--hj-heading);
+  padding-top: 0.18em;
+  padding-bottom: 0.2em;
+  letter-spacing: -0.015em;
+}
+.helm-je-host .cm-line.helm-je-h2 {
+  font-size: 1.24em;
+  font-weight: 660;
+  line-height: 1.46;
+  color: var(--hj-heading);
+  padding-top: 0.48em;
+  padding-bottom: 0.14em;
+}
+.helm-je-host .cm-line.helm-je-h3 {
+  font-size: 1.08em;
+  font-weight: 620;
+  line-height: 1.5;
+  color: var(--hj-accent);
+  padding-top: 0.38em;
+  padding-bottom: 0.1em;
+}
+.helm-je-host .cm-line.helm-je-h4 {
+  font-size: 1.02em;
+  font-weight: 620;
+  color: var(--hj-heading);
+  padding-top: 0.28em;
+}
+.helm-je-host .cm-content > .cm-line.helm-je-h:first-child {
+  padding-top: 0 !important;
+}
+.helm-je-host.is-live-mode .cm-line.helm-je-h.helm-je-after-hr {
+  padding-top: 0.08em !important;
+}
+.helm-je-host .cm-line.helm-je-h5,
+.helm-je-host .cm-line.helm-je-h6 {
+  font-size: 0.96em;
+  font-weight: 600;
+  color: var(--hj-muted);
+}
+
+/* 源码符号柔和弱化 */
+.helm-je-fmt {
+  color: var(--hj-faint);
+  font-family: var(--font-monospace);
+  font-weight: 400;
+  font-size: 0.86em;
+  opacity: 0.78;
+}
+
+/* 行内语义排版 */
+.helm-je-strong {
+  font-weight: 680;
+  color: var(--hj-heading);
+}
+.helm-je-em {
+  font-style: italic;
+}
+.helm-je-mark {
+  padding: 0.04em 0.28em;
+  border-radius: 2px;
+  background: var(--hj-accent-soft);
+  color: var(--hj-heading);
+}
+.helm-je-del {
+  text-decoration: line-through;
+  color: var(--hj-faint);
+}
+.helm-je-u {
+  text-decoration: underline;
+  text-decoration-thickness: 1.2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--hj-line-strong);
+}
+.helm-je-sup {
+  font-size: 0.74em;
+  line-height: 0;
+  vertical-align: super;
+}
+.helm-je-sub {
+  font-size: 0.74em;
+  line-height: 0;
+  vertical-align: sub;
+}
+.helm-je-inline-code {
+  padding: 0.08em 0.38em;
+  border-radius: 3px;
+  background: var(--hj-surface-2);
+  color: var(--hj-accent);
+  font-family: var(--font-monospace);
+  font-size: 0.87em;
+}
+.helm-je-link {
+  color: var(--hj-accent);
+  text-decoration: underline;
+  text-decoration-color: var(--hj-accent-mid);
+  text-underline-offset: 3px;
+}
+.helm-je-tag {
+  padding: 0.04em 0.36em;
+  border-radius: 3px;
+  background: var(--hj-surface);
+  color: var(--hj-accent);
+  font-size: 0.86em;
+}
+
+/* 引用块与 Callout（连续块，不压文字） */
+.helm-je-host .cm-line.helm-je-quote {
+  background: var(--hj-surface);
+  border-inline-start: 3px solid var(--hj-line-strong);
+  padding-inline-start: 16px !important;
+  padding-inline-end: 14px !important;
+  color: var(--hj-muted);
+}
+.helm-je-host .cm-line.helm-je-quote.helm-je-quote-d2 {
+  padding-inline-start: 28px !important;
+}
+.helm-je-host .cm-line.helm-je-quote.helm-je-quote-d3 {
+  padding-inline-start: 40px !important;
+}
+.helm-je-host .cm-line.helm-je-quote.helm-je-quote-first {
+  padding-top: 9px !important;
+  border-top-left-radius: 3px;
+  border-top-right-radius: 3px;
+}
+.helm-je-host .cm-line.helm-je-quote.helm-je-quote-last {
+  padding-bottom: 9px !important;
+  border-bottom-left-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
+.helm-je-callout-head {
+  font-weight: 620;
+  color: var(--hj-heading);
+}
+
+/* 列表与可交互待办复选框 */
+.helm-je-host .cm-line.helm-je-list-d1 {
+  padding-inline-start: 20px !important;
+  text-indent: -15px;
+}
+.helm-je-host .cm-line.helm-je-list-d2 {
+  padding-inline-start: 40px !important;
+  text-indent: -15px;
+}
+.helm-je-host .cm-line.helm-je-list-d3 {
+  padding-inline-start: 60px !important;
+  text-indent: -15px;
+}
+.helm-je-host .cm-line.helm-je-list-d4 {
+  padding-inline-start: 80px !important;
+  text-indent: -15px;
+}
+.helm-je-host .cm-line.helm-je-quote.helm-je-list-d1 {
+  padding-inline-start: 34px !important;
+  text-indent: -15px;
+}
+.helm-je-host .cm-line.helm-je-quote.helm-je-list-d2 {
+  padding-inline-start: 54px !important;
+  text-indent: -15px;
+}
+.helm-je-bullet {
+  display: inline-block;
+  width: 11px;
+  color: var(--hj-accent);
+  font-weight: 700;
+  text-indent: 0;
+}
+.helm-je-ol-num {
+  color: var(--hj-accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 560;
+}
+.helm-je-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0 7px 0 0;
+  vertical-align: -2px;
+  accent-color: var(--hj-accent);
+  cursor: pointer;
+}
+.helm-je-task-done {
+  color: var(--hj-faint);
+  text-decoration: line-through;
+}
+
+/* 代码块 */
+.helm-je-host .cm-line.helm-je-code-line {
+  background: var(--hj-surface);
+  padding-inline: 14px !important;
+  font-family: var(--font-monospace);
+  font-size: 0.88em;
+  line-height: 1.65;
+}
+.helm-je-host .cm-line.helm-je-code-begin {
+  padding-top: 7px !important;
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+}
+.helm-je-host .cm-line.helm-je-code-end {
+  padding-bottom: 7px !important;
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+.helm-je-host .cm-line.helm-je-code-end.is-dim {
+  font-size: 6px;
+  line-height: 6px;
+  padding-bottom: 5px !important;
+  color: transparent;
+}
+.helm-je-code-lang {
+  display: inline-block;
+  font-size: 10.5px;
+  color: var(--hj-faint);
+  font-family: var(--font-monospace);
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+}
+
+/* 分割线（消除 inline widgetBuffer 额外行框与前后空行叠加留白） */
+.helm-je-host .cm-line.helm-je-hr-line {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+  line-height: 0 !important;
+  font-size: 0 !important;
+}
+.helm-je-host .cm-line.helm-je-hr-line .cm-widgetBuffer {
+  height: 0 !important;
+  line-height: 0 !important;
+  vertical-align: middle !important;
+}
+.helm-je-hr-widget {
+  display: inline-block;
+  width: 100%;
+  padding: 0;
+  vertical-align: middle;
+  line-height: 0;
+}
+.helm-je-hr-widget > hr {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 0 !important;
+  border: none !important;
+  background: var(--hj-line);
+}
+.helm-je-host.is-live-mode .cm-line.helm-je-blank-near-hr {
+  height: 4px;
+  min-height: 4px;
+  line-height: 4px;
+  font-size: 4px;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+.helm-je-host .cm-line.helm-je-hr-raw {
+  font-family: var(--font-monospace);
+  color: var(--hj-faint);
+}
+
+/* 数学公式 */
+.helm-je-math-inline {
+  display: inline-block;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.helm-je-math-block {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: var(--hj-surface);
+  text-align: center;
+  cursor: pointer;
+  overflow-x: auto;
+}
+.helm-je-math-fallback,
+.helm-je-math-src {
+  font-family: var(--font-monospace);
+  color: var(--hj-accent);
+  font-size: 0.92em;
+}
+.helm-je-host .cm-line.helm-je-math-line {
+  background: var(--hj-surface);
+  padding-inline: 14px !important;
+  font-family: var(--font-monospace);
+  font-size: 0.9em;
+}
+
+/* 三线表格（即时渲染交互表 + 光标入内切换源码） */
+.helm-je-table-wrap {
+  margin: 12px 0;
+  overflow-x: auto;
+  cursor: pointer;
+}
+.helm-je-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1.5px solid var(--hj-line-strong);
+  border-bottom: 1.5px solid var(--hj-line-strong);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.helm-je-table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hj-line);
+  text-align: left;
+  color: var(--hj-heading);
+  font-weight: 600;
+}
+.helm-je-table td {
+  padding: 8px 10px;
+  color: var(--hj-text);
+}
+.helm-je-table tbody tr:hover td {
+  background: var(--hj-surface);
+}
+.helm-je-host .cm-line.helm-je-table-src {
+  background: var(--hj-surface);
+  padding-inline: 12px !important;
+  font-family: var(--font-monospace);
+  font-size: 0.88em;
+}
+
+/* 图片内嵌预览 */
+.helm-je-img-wrap {
+  display: inline-block;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.helm-je-img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  margin: 6px 0;
+  border-radius: 4px;
+  border: 1px solid var(--hj-line);
+}
+.helm-je-img-missing {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--hj-line);
+  border-radius: 3px;
+  background: var(--hj-surface);
+  color: var(--hj-muted);
+  font-size: 12px;
+}
+
+/* 空状态引导页 */
+.helm-journal-empty {
+  max-width: 480px;
+  margin: 10vh auto 0;
+  text-align: center;
+}
+.helm-journal-empty-day {
+  font-size: 46px;
+  font-weight: 700;
+  color: var(--hj-accent);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.helm-journal-empty h2 {
+  margin: 10px 0 8px;
+  font-size: 20px;
+  color: var(--hj-heading);
+}
+.helm-journal-empty p {
+  margin: 0 0 14px;
+  color: var(--hj-muted);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.helm-journal-empty-prompt {
+  margin: 0 auto 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-surface);
+  color: var(--hj-muted);
+  font-size: 13px;
+}
+.helm-journal-empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ---------------- 右侧：日历 + 成长数据 + 独立滚动时间轴 ---------------- */
+.helm-journal-rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--hj-rail);
+  border-left: 1px solid var(--hj-line);
+}
+
+/* 月历区 */
+.helm-jcal {
+  flex: 0 0 auto;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--hj-line);
+}
+
+.helm-jcal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.helm-jcal-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.helm-jcal-month {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--hj-heading);
+  min-width: 82px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-journal-app button.helm-jcal-navbtn,
+.helm-journal-app button.helm-jcal-todaybtn {
+  height: 24px !important;
+  min-height: 24px;
+  padding: 0 7px !important;
+  border: 1px solid var(--hj-line) !important;
+  border-radius: 3px !important;
+  background: var(--hj-paper) !important;
+  color: var(--hj-muted) !important;
+  font-size: 11.5px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-journal-app button.helm-jcal-navbtn:hover,
+.helm-journal-app button.helm-jcal-todaybtn:hover {
+  background: var(--hj-surface-2) !important;
+  color: var(--hj-heading) !important;
+}
+
+.helm-jcal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--hj-faint);
+}
+
+.helm-jcal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.helm-jcal-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--hj-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.helm-jcal-cell:hover {
+  background: var(--hj-surface-2);
+}
+
+.helm-jcal-cell.is-outside {
+  color: var(--hj-faint);
+  opacity: 0.45;
+}
+
+.helm-jcal-cell.has-entry.density-1 {
+  background: color-mix(in srgb, var(--hj-accent) 9%, transparent);
+}
+.helm-jcal-cell.has-entry.density-2 {
+  background: color-mix(in srgb, var(--hj-accent) 16%, transparent);
+}
+.helm-jcal-cell.has-entry.density-3 {
+  background: color-mix(in srgb, var(--hj-accent) 24%, transparent);
+}
+
+.helm-jcal-cell.is-today {
+  border-color: var(--hj-accent);
+  font-weight: 700;
+  color: var(--hj-accent);
+}
+
+.helm-jcal-cell.is-selected {
+  background: var(--hj-accent) !important;
+  border-color: var(--hj-accent) !important;
+  color: #ffffff !important;
+  font-weight: 650;
+}
+
+.helm-jcal-num {
+  line-height: 1;
+}
+
+.helm-jcal-dot {
+  width: 4px;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--hj-accent);
+}
+
+.helm-jcal-emoji {
+  font-size: 11px;
+  line-height: 1;
+  margin-top: 2px;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.helm-jcal-cell.is-selected .helm-jcal-dot {
+  background: #ffffff;
+}
+
+/* 成长统计条与那年今日 */
+.helm-jstats {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hj-line);
+}
+
+.helm-jstat {
+  padding: 6px 8px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-paper);
+  text-align: center;
+}
+
+.helm-jstat-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--hj-heading);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-jstat-lbl {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--hj-faint);
+}
+
+.helm-jmemory {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--hj-accent-soft);
+  border-bottom: 1px solid var(--hj-line);
+}
+
+.helm-jmemory-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--hj-accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-jmemory-link {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 12px;
+  color: var(--hj-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.helm-jmemory-link:hover { text-decoration: underline; }
+
+/* 时间轴区（block 独立滚动，绝不压缩条目） */
+.helm-jtimeline {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.helm-jtimeline-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px 7px;
+}
+
+.helm-jtimeline-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--hj-heading);
+  letter-spacing: 0.03em;
+}
+
+.helm-jtimeline-subcount {
+  font-size: 11px;
+  color: var(--hj-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-jtimeline-filter {
+  padding: 1px 7px;
+  border: 1px solid var(--hj-accent-mid);
+  border-radius: 3px;
+  background: var(--hj-accent-soft);
+  color: var(--hj-accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.helm-jtimeline-search {
+  flex: 0 0 auto;
+  width: calc(100% - 32px);
+  height: 29px;
+  margin: 0 16px 8px;
+  padding: 0 10px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-paper);
+  color: var(--hj-text);
+  font-size: 12px;
+}
+
+.helm-jtimeline-list {
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 2px 14px 28px 16px;
+}
+
+.helm-jtimeline-list::-webkit-scrollbar { width: 5px; }
+.helm-jtimeline-list::-webkit-scrollbar-thumb { background: var(--hj-line); border-radius: 3px; }
+.helm-jtimeline-list:hover::-webkit-scrollbar-thumb { background: var(--hj-line-strong); }
+
+.helm-jtimeline-empty {
+  padding: 24px 8px;
+  text-align: center;
+  color: var(--hj-faint);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.helm-jtl-month {
+  margin-bottom: 14px;
+}
+
+.helm-jtl-month-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 2px 6px;
+  background: var(--hj-rail);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--hj-muted);
+  letter-spacing: 0.04em;
+}
+
+.helm-jtl-month-cnt {
+  color: var(--hj-faint);
+  font-weight: 500;
+}
+
+.helm-jtl-track {
+  position: relative;
+  padding-left: 16px;
+}
+
+.helm-jtl-track::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 5px;
+  width: 1px;
+  background: var(--hj-line);
+}
+
+.helm-jtl-item {
+  position: relative;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.helm-jtl-dot {
+  position: absolute;
+  left: -14px;
+  top: 13px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hj-line-strong);
+  background: var(--hj-rail);
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+.helm-jtl-item:hover .helm-jtl-dot,
+.helm-jtl-item.is-active .helm-jtl-dot {
+  border-color: var(--hj-accent);
+  background: var(--hj-accent);
+}
+
+.helm-jtl-card {
+  padding: 9px 11px;
+  border: 1px solid var(--hj-line);
+  border-radius: var(--hj-radius);
+  background: var(--hj-paper);
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+.helm-jtl-item:hover .helm-jtl-card {
+  border-color: var(--hj-line-strong);
+}
+
+.helm-jtl-item.is-active .helm-jtl-card {
+  border-color: var(--hj-accent-mid);
+  background: var(--hj-accent-soft);
+}
+
+.helm-jtl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.helm-jtl-date {
+  font-size: 11px;
+  color: var(--hj-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-jtl-mood {
+  font-size: 10.5px;
+  color: var(--hj-accent);
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--hj-accent-soft);
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+.helm-jtl-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hj-heading);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.helm-jtl-excerpt {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--hj-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.helm-jtl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--hj-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-jtl-tags {
+  color: var(--hj-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.helm-jtl-attachments {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hj-line);
+}
+
+.helm-jtl-attach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 3px;
+  font-size: 12px;
+  color: var(--hj-muted);
+  cursor: pointer;
+}
+.helm-jtl-attach-row:hover {
+  background: var(--hj-surface-2);
+  color: var(--hj-heading);
+}
+.helm-jtl-attach-ext {
+  font-size: 10px;
+  color: var(--hj-faint);
+}
+
+/* 响应式窄屏适配 */
+@media (max-width: 1020px) {
+  .helm-journal-body {
+    grid-template-columns: minmax(0, 1fr) 296px;
+  }
+  .helm-journal-prompts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 820px) {
+  .helm-private-header { align-items: flex-start; flex-direction: column; gap: 8px; padding: 12px 16px; }
+  .helm-private-statusbar { padding: 5px 16px; }
+  .helm-journal-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(280px, 1fr) minmax(260px, 46%);
+  }
+  .helm-journal-rail {
+    border-left: 0;
+    border-top: 1px solid var(--hj-line);
+  }
+}

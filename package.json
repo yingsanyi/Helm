@@ -1,0 +1,22 @@
+{
+  "name": "helm-obsidian-plugin",
+  "version": "0.1.7",
+  "private": true,
+  "description": "Helm personal workspace plugin for Obsidian",
+  "author": "yingsanyi",
+  "scripts": {
+    "build": "node build/build.js",
+    "check": "node build/check.js",
+    "install:obsidian": "node build/install.js",
+    "test": "node --test",
+    "verify": "node build/verify.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "mammoth": "^1.13.1",
+    "xls-reader": "^1.0.0"
+  }
+}

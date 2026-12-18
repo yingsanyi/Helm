@@ -1,0 +1,9 @@
+{
+  "id": "helm",
+  "name": "Helm",
+  "version": "0.1.7",
+  "minAppVersion": "1.13.0",
+  "description": "A personal workspace with local note tools and configurable AI providers.",
+  "author": "yingsanyi",
+  "isDesktopOnly": false
+}

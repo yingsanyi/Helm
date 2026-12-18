@@ -1,0 +1,248 @@
+const { Art } = require("./helm-desk-art.js");
+const { localDay, daysFrom, PHASES, readingWeek } = require("./helm-desk-model.js");
+const { makeTaskRef } = require("./helm-tasks.js");
+const { icon } = Art;
+const labels = ["", "今日焦点", "科研进度管线", "在读文献架", "灵感拾光", "理财微瞰 & 决策", "继续编辑"];
+const keys = ["", "FOCUS", "RESEARCH", "READING", "SPARK", "FINANCE", "RECENT"];
+const symbols = ["", "focus", "research", "book", "spark", "finance", "edit"];
+const escape = (text) =>
+  String(text ?? "").replace(
+    /[&<>"']/g,
+    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]
+  );
+const span = (s) => "<span>" + escape(s) + "</span>";
+const small = (s) => "<small>" + escape(s) + "</small>";
+const progress = (n) =>
+  '<i class="progress"><i style="width:' + Math.max(0, Math.min(100, Number(n) || 0)) + '%"></i></i>';
+const color = (kind) =>
+  ({ 科研: "#426e5b", 专注: "#ac6730", 工作: "#587a98", 阅读: "#976a47", 日常: "#9a829e", 灵感: "#a77a42" })[kind] ||
+  "#548374";
+function btn(action, label, key = "", cls = "", hint = "") {
+  return `<button type="button" data-action="${escape(action)}" data-id="${escape(key)}" class="${escape(cls)}" ${hint ? 'title="' + escape(hint) + '" aria-label="' + escape(hint) + '"' : ""}>${label}</button>`;
+}
+const mini = (action, label, key, cls = "mini") => btn(action, escape(label), key, cls);
+const square = (action, key, i, hint) => btn(action, icon(i), key, "square", hint);
+const field = (key, title, value = "", type = "text", attrs = "required") =>
+  `<label class="field">${escape(title)}${type === "textarea" ? `<textarea name="${key}" rows="4" ${attrs}>${escape(value)}</textarea>` : `<input name="${key}" type="${type}" value="${escape(value)}" ${attrs}>`}</label>`;
+const select = (key, title, options, current) =>
+  `<label class="field">${escape(title)}<select name="${key}">${options.map((t) => `<option${t === current ? " selected" : ""}>${escape(t)}</option>`).join("")}</select></label>`;
+const row = (title, sub, actions) =>
+  `<div class="dataLine"><div>${span(title)}${small(sub)}</div><div>${actions}</div></div>`;
+const empty = (s) => '<p class="emptyMsg">' + escape(s) + "</p>";
+const time = (ts) => new Date(ts).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+const ago = (ts) => {
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 1) return "刚刚";
+  if (mins < 60) return mins + " 分钟前";
+  if (mins < 1440) return Math.floor(mins / 60) + " 小时前";
+  return localDay(ts).slice(5);
+};
+function deadline(p) {
+  if (p.phase === 4) return "已完成";
+  if (!p.deadline) return "未定日期";
+  const n = daysFrom(p.deadline);
+  return n < 0 ? "逾期 " + -n + " 天" : n === 0 ? "今天截止" : "剩 " + n + " 天";
+}
+function projectRow(d, p) {
+  const title = d.title(p.path);
+  return btn(
+    "project",
+    `<div class="projectName">${span(title)}<small class="${daysFrom(p.deadline) < 7 && p.phase !== 4 ? "soon" : ""}">${deadline(p)}</small></div>
+  <div class="stageRow"><div class="steps">${PHASES.map((_, i) => '<i class="' + (i < p.phase ? "past" : i === p.phase ? "now" : "") + '"></i>').join("")}</div>${small(PHASES[p.phase])}</div>`,
+    p.id,
+    "project",
+    "更新进度 · " + title
+  );
+}
+function bookRow(d, b, i) {
+  const title = b.title || d.title(b.path);
+  return btn(
+    "book",
+    Art.cover(i) +
+      `<div><div class="bookName">${span(title)}</div><div class="readValue">${small(b.kind)}<b>${escape(b.progress)}%</b></div>${progress(b.progress)}</div>`,
+    b.id,
+    "book",
+    "阅读进度 · " + title
+  );
+}
+function itemLabel(item) {
+  return (item.text || "").replace(/\s+\^[\w-]+$/, "");
+}
+function taskButton(item, key) {
+  return btn(
+    "task",
+    '<i class="tick">' + (item.done ? icon("check") : "") + "</i>" + span(itemLabel(item)),
+    key,
+    "task" + (item.done ? " done" : ""),
+    (item.done ? "取消完成 " : "完成 ") + itemLabel(item)
+  );
+}
+function focusCard(d, state) {
+  const focus = d.focus;
+  const count = d.tasks.filter((t) => t.done).length;
+  const matching = (t) =>
+    focus &&
+    focus.ref?.day === d.day &&
+    focus.path === d.doc?.path &&
+    makeTaskRef(t.day, t)?.fingerprint === focus.ref.fingerprint;
+  let list = "";
+  if (focus)
+    list = `<div class="chosen">${square("choose", "", "focus", "更换今日重点")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "打开原文")}</div>`;
+  else list = mini("choose", d.brokenFocus ? "重新选择重点" : "选择今日重点", "", "mini pick-focus");
+  const visible = d.tasks.filter((t) => !matching(t)).sort((a, b) => Number(a.done) - Number(b.done));
+  list += visible
+    .slice(0, 2)
+    .map((t) => taskButton(t, d.tasks.indexOf(t)))
+    .join("");
+  if (!visible.length) list += mini("addTask", "＋ 添加待办", "", "ghost");
+  const pending = state.waiting.filter((w) => !w.closed).sort((a, b) => a.due.localeCompare(b.due));
+  const due = pending.filter((w) => w.due <= d.day);
+  const wlist = due
+    .slice(0, 2)
+    .map((w) => btn("wait", span(w.text) + small("已等 " + Math.max(0, -daysFrom(w.since)) + " 天"), w.id, "waiting"))
+    .join("");
+  const waitHead = btn(
+    "tasks",
+    icon("hour") + "等待反馈" + small(pending.length ? pending.length + " 项" : "WAITING FOR"),
+    "",
+    "waitHead"
+  );
+  return [
+    btn("tasks", count + " / " + d.tasks.length, "", "counter", "全部待办与反馈"),
+    `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${wlist || (d.idea ? mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"))}</div>`,
+    `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "专注", "", "mini dark", "专注计时")}${square("reset", "", "reset", "重置计时")}</div>`
+  ];
+}
+function cardParts(d, id, size) {
+  const state = d.data;
+  const limit = size === "S" ? 1 : size === "L" ? 4 : 3;
+  const idea = d.idea;
+  const week = readingWeek(state);
+  switch (id) {
+    case 1:
+      return focusCard(d, state);
+    case 2:
+      return [
+        square("projects", "", "grid", "查看项目看板"),
+        state.projects
+          .slice(0, limit)
+          .map((p) => projectRow(d, p))
+          .join("") || btn("addProject", icon("plus") + "关联项目笔记", "", "emptyAction"),
+        btn("progress", icon("plus") + "记进展") + mini("projects", "项目看板", "", "textGreen")
+      ];
+    case 3:
+      return [
+        btn("books", state.books.length + " / 3", "", "counter", "管理在读文献"),
+        state.books
+          .slice(0, Math.min(limit, 3))
+          .map((b, i) => bookRow(d, b, i))
+          .join("") || btn("addBook", icon("book") + "添加在读文献", "", "emptyAction"),
+        btn(
+          "readLog",
+          icon("book") + "本周精读 " + week.count + " 篇" + (week.minutes ? " · " + week.minutes + " 分钟" : "")
+        ) + mini("books", "管理文献", "", "textGreen")
+      ];
+    case 4:
+      return [
+        idea ? small(idea.date.replaceAll("-", ".")) : small(""),
+        (idea
+          ? btn("extend", escape(idea.text), idea.key, "quote") +
+            `<div class="tags">${idea.tags
+              .slice(0, 3)
+              .map((t) => span("#" + t))
+              .join("")}${mini("ideaOptions", "•••", idea.key, "ghost")}</div>`
+          : btn("addIdea", icon("bulb") + "写下一个灵感", "", "emptyAction")) + Art.landscape,
+        btn("extend", icon("edit") + "延伸笔记", idea?.key) +
+          btn("shuffle", icon("reset") + "换一条", "", "textGreen")
+      ];
+    case 5:
+      return [
+        square("finance", "", "eyeOff", "解锁理财微瞰"),
+        btn(
+          "finance",
+          '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>投资手记</strong>' +
+            small("解锁后查看财务概览"),
+          "",
+          "vaultLock"
+        ),
+        btn("finance", icon("file") + "决策日记") + mini("finance", "打开手记", "", "textGreen")
+      ];
+    case 6:
+      return [
+        square("search", "", "search", "搜索笔记"),
+        state.recent
+          .slice(0, size === "S" ? 2 : 4)
+          .map((r) =>
+            btn(
+              "open",
+              `<i class="fileIcon" style="--domain:#57806b">${icon("file")}</i>` +
+                span(d.title(r.path)) +
+                small(ago(r.at)),
+              r.path,
+              "recent",
+              r.path
+            )
+          )
+          .join("") || btn("search", icon("search") + "打开 Markdown 笔记", "", "emptyAction"),
+        btn("morning", icon("template") + "晨间启动") + mini("templates", "从模板新建", "", "textGreen")
+      ];
+  }
+}
+
+function paper(d, card) {
+  const [status, body, foot] = cardParts(d, card.id, card.size);
+  const { id } = card;
+  return `<div class="paperTop">${span("TAG-0" + id)}${span(keys[id])}</div><div class="cardTitle">${icon(symbols[id])}<h2>${labels[id]}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+}
+function timeline(d, all = false) {
+  let last = "";
+  const result = [];
+  const entries = d.data.events.slice(0, all ? 1200 : 12);
+  if (all) {
+    for (const [date, value] of Object.entries(d.data.energy)) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isInteger(value) || value < 1 || value > 5) continue;
+      entries.push({ text: "当天精力 " + value + " / 5", type: "精力", at: Date.parse(date + "T00:00:00") });
+    }
+  }
+  entries.sort((a, b) => b.at - a.at);
+  for (const e of entries) {
+    const day = localDay(e.at);
+    if (last !== day) {
+      if (last) result.push("</div>");
+      result.push(
+        "<h4>" +
+          (day === d.day ? "今天" : day === localDay(Date.now(), -1) ? "昨天" : day) +
+          "</h4><div class='eventGroup'>"
+      );
+      last = day;
+    }
+    const title = e.text + (e.path ? " · " + d.title(e.path) : "");
+    const text = e.path ? btn("open", escape(title), e.path, "eventLink") : escape(title);
+    result.push(
+      `<div class="event"><i class="dot" style="--dot:${color(e.type)}"></i><time>${e.type === "精力" ? "精力记录" : time(e.at)}</time><div>${text}</div></div>`
+    );
+  }
+  return result.length ? result.join("") + "</div>" : empty("写下一句，开始今天的记录");
+}
+module.exports = {
+  icon,
+  labels,
+  escape,
+  span,
+  small,
+  btn,
+  mini,
+  square,
+  field,
+  select,
+  row,
+  empty,
+  time,
+  deadline,
+  projectRow,
+  bookRow,
+  itemLabel,
+  taskButton,
+  paper,
+  timeline
+};

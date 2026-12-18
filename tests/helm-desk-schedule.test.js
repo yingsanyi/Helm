@@ -1,0 +1,149 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Module = require("module");
+
+const originalLoad = Module._load;
+let openSchedule, HelmTimelinePanel;
+try {
+  Module._load = function (request) {
+    if (request === "obsidian") return { Notice: class {} };
+    return originalLoad.apply(this, arguments);
+  };
+  ({ openSchedule } = require("../src/helm-desk-schedule.js"));
+  ({ HelmTimelinePanel } = require("../src/helm-timeline.js"));
+} finally {
+  Module._load = originalLoad;
+}
+
+const day = "2026-12-17";
+
+function fixture() {
+  const file = { path: "Work/Todo.md" };
+  const records = new Map();
+  const adapter = {
+    exists: async (path) => records.has(path),
+    read: async (path) => records.get(path),
+    write: async (path, text) => records.set(path, text)
+  };
+  const app = {
+    vault: { adapter, getAbstractFileByPath: (path) => path === file.path ? file : null },
+    metadataCache: { getFileCache: () => ({}) }
+  };
+  const plugin = { app, settings: {} };
+  const panel = new HelmTimelinePanel(app, plugin, null);
+  const messages = [];
+  const desk = {
+    day, plugin, doc: file, tasks: [],
+    view: { timeline: panel, todoFilePath: () => file.path },
+    toast: (message) => messages.push(message),
+    refresh() {},
+    modal(title, html) {
+      if (this.el) this.el.isConnected = false;
+      const fields = {};
+      const nodes = { form: { elements: { namedItem: (name) => fields[name] ||= { focus() {}, value: "" } } } };
+      this.el = { title, html, isConnected: true, querySelector: (selector) => nodes[selector] ||= {} };
+      return this.el;
+    }
+  };
+  function click(plan, index = "") {
+    return desk.el.onclick({ target: { closest: () => ({ dataset: { plan, index } }) } });
+  }
+  function submit(title, startTime, endTime = "", category = "focus") {
+    const form = desk.el.querySelector("form");
+    for (const [name, value] of Object.entries({ title, startTime, endTime, category })) {
+      form.elements.namedItem(name).value = value;
+    }
+    return form.onsubmit({ preventDefault() {} });
+  }
+  return { desk, panel, records, messages, click, submit, adapter };
+}
+
+test("schedule modal navigates days, validates edits, escapes values and persists independent blocks", async () => {
+  const { desk, panel, records, messages, click, submit } = fixture();
+  await openSchedule(desk);
+  click("prev");
+  assert.match(desk.el.html, /昨天/);
+  click("today");
+  click("next");
+  assert.match(desk.el.html, /明天/);
+  click("new");
+  await submit("meeting", "15:10", "15:00");
+  assert.match(messages.at(-1), /结束时间/);
+  assert.equal(records.size, 0);
+  await submit('Review <img src=x> "draft"', "15:10", "16:00", "meeting");
+  assert.ok(!desk.el.html.includes("<img"));
+  assert.match(desk.el.html, /&lt;img/);
+  const nextDay = "2026-12-18";
+  const blocks = () => panel.scheduleStore.days[nextDay];
+  assert.equal(blocks()[0].category, "meeting");
+  assert.equal(blocks()[0].startTime, "15:10");
+  click("edit", "0");
+  assert.match(desk.el.html, /&quot;draft&quot;/);
+  await submit("Revised", "16:00");
+  assert.equal(blocks()[0].endTime, "");
+  await click("toggle", "0");
+  assert.equal(blocks()[0].done, true);
+  const saved = JSON.parse(records.get(panel.getScheduleFilePath()));
+  assert.deepEqual(saved.days[nextDay], blocks());
+  click("remove", "0");
+  assert.equal(blocks().length, 1);
+  await desk.el.querySelector("[data-plan=confirm]").onclick();
+  assert.equal(blocks(), undefined);
+});
+
+test("task scheduling uses the task reference, does not alter the task and does not inflate focus time", async () => {
+  const { desk, panel, click, submit } = fixture();
+  desk.tasks = [
+    { text: "Review ^one", day, done: false },
+    { text: "Review ^two", day, done: false },
+    { text: "Already done", day, done: true }
+  ];
+  await openSchedule(desk);
+  assert.equal(desk.el.html.match(/data-plan="task"/g).length, 2);
+  assert.doesNotMatch(desk.el.html, /Already done/);
+  click("task", "1");
+  await submit("Read again", "10:00", "11:00");
+  assert.equal(desk.el.html.match(/data-plan="task"/g).length, 1);
+  await click("toggle", "0");
+  assert.equal(panel.scheduleStore.days[day][0].done, true);
+  assert.equal(desk.tasks[1].done, false);
+  assert.equal(desk.tasks[1].text, "Review ^two");
+  const other = new HelmTimelinePanel(desk.plugin.app, desk.plugin, null);
+  assert.equal(await other.ensureScheduleLoaded(), true);
+  assert.deepEqual(other.scheduleStore, panel.scheduleStore);
+  click("task", "0");
+  desk.plugin.settings.secureJournalFolder = "Work";
+  await submit("suppressed", "12:00");
+  assert.equal(panel.scheduleStore.days[day].length, 1);
+  assert.doesNotMatch(desk.el.html, /data-plan="task"/);
+});
+
+test("malformed storage is never overwritten and a failed save keeps the draft open", async () => {
+  const { desk, panel, records, messages, click, submit, adapter } = fixture();
+  records.set(panel.getScheduleFilePath(), "{bad json");
+  await openSchedule(desk);
+  assert.equal(desk.el, undefined);
+  assert.match(messages.at(-1), /读取失败/);
+  assert.equal(records.get(panel.getScheduleFilePath()), "{bad json");
+  records.clear();
+  await openSchedule(desk);
+  click("new");
+  adapter.write = async () => { throw new Error("No space"); };
+  await submit("Test", "12:00");
+  assert.match(messages.at(-1), /未保存/);
+  assert.equal(desk.el.title, "新建排期");
+  assert.deepEqual(panel.scheduleStore.days, {});
+});
+
+test("a stale schedule form cannot overwrite an edit from another pane", async () => {
+  const { desk, panel, messages, click, submit } = fixture();
+  await openSchedule(desk);
+  click("new");
+  const other = new HelmTimelinePanel(desk.plugin.app, desk.plugin, null);
+  other.scheduleStore = { version: 1, days: { [day]: [{ id: "other", title: "External", startTime: "10:00", category: "life" }] } };
+  await other.saveScheduleStore();
+  await submit("Local", "11:00");
+  assert.match(messages.at(-1), /其他窗口/);
+  assert.equal(panel.scheduleStore.days[day][0].title, "External");
+  assert.equal(panel.scheduleStore.days[day].length, 1);
+});

@@ -1,0 +1,8 @@
+/* 首页样式沿用 helm-host.css 与 helm-themes.css 中的原生视觉规则。 */
+
+/* The desk owns an isolated shadow root. Do not apply the host theme to its contents. */
+.helm-view .helm-desk-host { width: 100%; height: 100%; min-height: 0; position: relative; }
+body:has(.workspace-leaf.mod-active .helm-desk-host) .helm-mascot-dock,
+body:has(.workspace-leaf.mod-active .helm-desk-host) .helm-mascot-panel-avatar,
+.helm-mascot-root.is-panel-only .helm-mascot-dock,
+.helm-mascot-root.is-panel-only .helm-mascot-panel-avatar { display: none !important; }

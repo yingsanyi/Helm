@@ -1,0 +1,10 @@
+{
+  "version": "0.1.7",
+  "sources": "568ea84c5c69aebe8161be2d20e794e8f542bec9bbe9ebc8807ccd40f4c806c3",
+  "esbuild": "0.28.2",
+  "products": {
+    "main.js": "8113120bc6ba0b85ce9cc5edfd79197eb7b335144d40f468afc161735123947a",
+    "styles.css": "1ea5ec2b09b27c23331b577a3564aea61124f2629ed6c6f7337fb81f96df1d4e",
+    "manifest.json": "461ec261b8cbdac466498d77b3b1e808f590e0872a162411a976e6c93a0da165"
+  }
+}

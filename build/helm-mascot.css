@@ -1,0 +1,1439 @@
+/* =====================================================================
+   Helm 舵轮 · AI 伙伴 / 桌宠「舵豆 (Helmie)」样式与微动效
+   对齐 Helm 极简克制的设计语言：统一网格对齐、低噪细边、清晰层级
+   严格限定在 .helm-mascot-* 命名空间内，兼容 fresh / tech / default 及明暗主题
+   ===================================================================== */
+
+.helm-mascot-root {
+  --hm-accent: #3b9d86;
+  --hm-accent-soft: rgba(59, 157, 134, 0.11);
+  --hm-accent-border: rgba(59, 157, 134, 0.26);
+  --hm-panel-bg: rgba(252, 254, 253, 0.97);
+  --hm-panel-surface: #f2f6f4;
+  --hm-panel-elevated: #ffffff;
+  --hm-panel-border: rgba(45, 78, 68, 0.12);
+  --hm-panel-shadow: 0 12px 32px rgba(20, 44, 37, 0.11), 0 2px 6px rgba(20, 44, 37, 0.05);
+  --hm-bubble-shadow: 0 6px 20px rgba(20, 44, 37, 0.10), 0 1px 3px rgba(20, 44, 37, 0.06);
+  --hm-text: var(--text-normal, #23302b);
+  --hm-muted: var(--text-muted, #62746d);
+  --hm-user-bg: #3b9d86;
+  --hm-user-fg: #ffffff;
+  --hm-bot-bg: #ffffff;
+  --hm-warn: #b4742a;
+  --hm-warn-soft: rgba(217, 157, 115, 0.13);
+  --hm-dock-size: 74px;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.helm-mascot-root[data-mascot-size="sm"] {
+  --hm-dock-size: 58px;
+}
+
+.helm-mascot-root[data-mascot-size="md"] {
+  --hm-dock-size: 74px;
+}
+
+.helm-mascot-root[data-mascot-size="lg"] {
+  --hm-dock-size: 92px;
+}
+
+.helm-mascot-root[data-helm-theme="tech"] {
+  --hm-accent: #2563eb;
+  --hm-accent-soft: rgba(37, 99, 235, 0.10);
+  --hm-accent-border: rgba(37, 99, 235, 0.28);
+  --hm-panel-bg: rgba(249, 251, 254, 0.97);
+  --hm-panel-surface: #eef2f8;
+  --hm-panel-elevated: #ffffff;
+  --hm-panel-border: rgba(30, 48, 84, 0.12);
+  --hm-panel-shadow: 0 14px 36px rgba(15, 23, 42, 0.13), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --hm-user-bg: #2563eb;
+}
+
+.helm-mascot-root[data-helm-theme="default"] {
+  --hm-accent: #5f8a4a;
+  --hm-accent-soft: rgba(95, 138, 74, 0.11);
+  --hm-accent-border: rgba(95, 138, 74, 0.28);
+  --hm-panel-bg: rgba(252, 251, 248, 0.97);
+  --hm-panel-surface: #f3f1eb;
+  --hm-panel-elevated: #ffffff;
+  --hm-panel-border: rgba(68, 64, 52, 0.12);
+  --hm-user-bg: #5f8a4a;
+}
+
+.theme-dark .helm-mascot-root {
+  --hm-panel-bg: rgba(22, 31, 29, 0.97);
+  --hm-panel-surface: rgba(32, 45, 41, 0.92);
+  --hm-panel-elevated: rgba(44, 62, 56, 0.96);
+  --hm-panel-border: rgba(132, 218, 194, 0.16);
+  --hm-panel-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --hm-bubble-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  --hm-text: var(--text-normal, #e6f0ec);
+  --hm-muted: var(--text-muted, #94aba2);
+  --hm-bot-bg: rgba(255, 255, 255, 0.055);
+  --hm-warn: #eab36c;
+  --hm-warn-soft: rgba(234, 179, 108, 0.14);
+}
+
+.theme-dark .helm-mascot-root[data-helm-theme="tech"] {
+  --hm-accent: #60a5fa;
+  --hm-accent-soft: rgba(96, 165, 250, 0.14);
+  --hm-accent-border: rgba(96, 165, 250, 0.30);
+  --hm-panel-bg: rgba(16, 21, 33, 0.97);
+  --hm-panel-surface: rgba(24, 33, 50, 0.94);
+  --hm-panel-elevated: rgba(35, 48, 72, 0.96);
+  --hm-panel-border: rgba(148, 184, 240, 0.16);
+  --hm-text: var(--text-normal, #e5edf7);
+  --hm-muted: var(--text-muted, #94a3b8);
+  --hm-user-bg: #3b82f6;
+}
+
+.theme-dark .helm-mascot-root[data-helm-theme="default"] {
+  --hm-accent: #82b36b;
+  --hm-panel-bg: rgba(29, 30, 27, 0.97);
+  --hm-panel-surface: rgba(40, 42, 37, 0.94);
+  --hm-panel-elevated: rgba(54, 57, 50, 0.96);
+  --hm-panel-border: rgba(165, 198, 146, 0.16);
+  --hm-text: var(--text-normal, #ecebe6);
+  --hm-muted: var(--text-muted, #a7a69c);
+  --hm-user-bg: #5f8a4a;
+}
+
+/* ---------------- 右下角悬浮桌宠停靠区 ---------------- */
+
+.helm-mascot-dock {
+  position: fixed;
+  right: 22px;
+  bottom: 44px;
+  width: var(--hm-dock-size);
+  height: var(--hm-dock-size);
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.helm-mascot-dock.is-minimized {
+  width: 44px;
+  height: 44px;
+}
+
+.helm-mascot-dock.is-dragging {
+  cursor: grabbing;
+}
+
+.helm-mascot-trigger {
+  width: 100%;
+  height: 100%;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
+  filter: drop-shadow(0 6px 12px rgba(42, 30, 22, 0.14));
+}
+
+.helm-mascot-trigger:hover {
+  transform: translateY(-2px) scale(1.04);
+  filter: drop-shadow(0 9px 15px rgba(42, 30, 22, 0.19));
+}
+
+.theme-dark .helm-mascot-trigger {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 8px rgba(148, 210, 255, 0.14));
+}
+
+.helm-mascot-dock.is-minimized .helm-mascot-trigger {
+  border-radius: 999px !important;
+  background: var(--hm-panel-bg) !important;
+  border: 1px solid var(--hm-accent-border) !important;
+  padding: 5px !important;
+  box-shadow: var(--hm-bubble-shadow) !important;
+  filter: none;
+}
+
+.helm-mascot-svg,
+.helm-mascot-avatar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* 悬浮极简操作条（带底部透明悬停桥 + 420ms JS 移出宽容，斜向移动绝不消失） */
+.helm-mascot-hovertools {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hm-panel-bg);
+  border: 1px solid var(--hm-panel-border);
+  box-shadow: var(--hm-bubble-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+
+/* 不可见的底部连接桥：覆盖操作条与桌宠之间的缝隙与斜向移动三角区 */
+.helm-mascot-hovertools::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 100%;
+  height: 18px;
+}
+
+.helm-mascot-dock.is-flip-left .helm-mascot-hovertools {
+  right: auto;
+  left: 0;
+}
+
+.helm-mascot-dock.is-tools-open:not(.is-minimized):not(.is-dragging):not(.is-panel-open) .helm-mascot-hovertools {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.helm-mascot-hovertool {
+  height: 22px !important;
+  padding: 0 8px !important;
+  border: none !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 22px !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.helm-mascot-hovertool:hover {
+  color: var(--hm-accent) !important;
+  background: var(--hm-accent-soft) !important;
+}
+
+/* 横向极简轻提示气泡（修复在 44px/74px 容器中被压成竖排的问题） */
+.helm-mascot-bubble {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: max-content;
+  max-width: min(232px, calc(100vw - 36px));
+  padding: 7px 12px;
+  border-radius: 11px 11px 4px 11px;
+  background: var(--hm-panel-bg);
+  border: 1px solid var(--hm-panel-border);
+  box-shadow: var(--hm-bubble-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--hm-text);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  text-align: left;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  opacity: 0;
+  transform: translateY(5px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.16s ease;
+}
+
+.helm-mascot-dock.is-flip-left .helm-mascot-bubble {
+  right: auto;
+  left: 0;
+  border-radius: 11px 11px 11px 4px;
+}
+
+.helm-mascot-dock.is-tools-open:not(.is-minimized):not(.is-dragging):not(.is-panel-open) .helm-mascot-bubble.is-show {
+  bottom: calc(100% + 42px);
+}
+
+.helm-mascot-bubble.is-show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ---------------- 伴随式 AI 对话浮窗（整齐简约） ---------------- */
+
+.helm-mascot-panel {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--hm-panel-bg);
+  border: 1px solid var(--hm-panel-border);
+  box-shadow: var(--hm-panel-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--hm-text);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.helm-mascot-panel.is-open {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.helm-mascot-panel.is-resizing {
+  transition: none !important;
+  user-select: none;
+}
+
+/* 8 向窗口拖拽缩放手柄 */
+.helm-mascot-resize {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+
+.helm-mascot-resize.is-n { top: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.helm-mascot-resize.is-s { bottom: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.helm-mascot-resize.is-w { left: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.helm-mascot-resize.is-e { right: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.helm-mascot-resize.is-nw { top: -3px; left: -3px; width: 14px; height: 14px; cursor: nwse-resize; }
+.helm-mascot-resize.is-ne { top: -3px; right: -3px; width: 14px; height: 14px; cursor: nesw-resize; }
+.helm-mascot-resize.is-sw { bottom: -3px; left: -3px; width: 14px; height: 14px; cursor: nesw-resize; }
+.helm-mascot-resize.is-se { bottom: -3px; right: -3px; width: 14px; height: 14px; cursor: nwse-resize; }
+
+/* 左上角与右下角极简缩放指示纹（低噪点、悬停更清晰） */
+.helm-mascot-resize.is-nw::after,
+.helm-mascot-resize.is-se::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-style: solid;
+  border-color: var(--hm-muted);
+  opacity: 0.32;
+  transition: opacity 0.14s ease, border-color 0.14s ease;
+}
+
+.helm-mascot-resize.is-nw::after {
+  top: 6px;
+  left: 6px;
+  border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 3px;
+}
+
+.helm-mascot-resize.is-se::after {
+  bottom: 6px;
+  right: 6px;
+  border-width: 0 1.5px 1.5px 0;
+  border-bottom-right-radius: 3px;
+}
+
+.helm-mascot-resize.is-nw:hover::after,
+.helm-mascot-resize.is-se:hover::after {
+  opacity: 0.9;
+  border-color: var(--hm-accent);
+}
+
+.helm-mascot-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 顶部栏：头像 + 名称状态单行对齐 + 极简操作组 */
+.helm-mascot-panel-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hm-panel-border);
+}
+
+.helm-mascot-panel-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.helm-mascot-panel-avatar {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.helm-mascot-panel-titles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.helm-mascot-panel-name {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--hm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.helm-mascot-panel-state {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--hm-accent-soft);
+  color: var(--hm-accent);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.helm-mascot-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.helm-mascot-iconbtn {
+  height: 24px !important;
+  min-width: 24px;
+  padding: 0 7px !important;
+  border-radius: 6px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 24px !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.helm-mascot-iconbtn:hover {
+  color: var(--hm-text) !important;
+  background: var(--hm-panel-surface) !important;
+}
+
+.helm-mascot-iconbtn.is-active {
+  color: var(--hm-accent) !important;
+  background: var(--hm-accent-soft) !important;
+  font-weight: 600 !important;
+}
+
+.helm-mascot-iconbtn.is-close {
+  padding: 0 6px !important;
+  font-size: 14px !important;
+}
+
+/* 控制区容器：统一内边距与节奏 */
+.helm-mascot-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--hm-panel-border);
+  background: color-mix(in srgb, var(--hm-panel-surface) 45%, transparent);
+}
+
+/* 6 态等宽分段控制器（整齐对齐、零杂乱边框） */
+.helm-mascot-moodbar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--hm-panel-surface);
+}
+
+.helm-mascot-moodchip {
+  height: 24px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 24px !important;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.helm-mascot-moodchip:hover {
+  color: var(--hm-text) !important;
+}
+
+.helm-mascot-moodchip.is-active {
+  background: var(--hm-panel-elevated) !important;
+  color: var(--hm-accent) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 极简上下文状态行：状态圆点 + 截断文件名 + 右侧轻标签 */
+.helm-mascot-ctxchip {
+  width: 100%;
+  height: 28px !important;
+  padding: 0 9px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--hm-panel-border) !important;
+  background: var(--hm-panel-elevated) !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 11.5px !important;
+  line-height: 1 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.helm-mascot-ctxchip:hover {
+  border-color: var(--hm-accent-border) !important;
+}
+
+.helm-mascot-ctx-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.helm-mascot-ctx-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: 0 0 6px;
+  background: var(--hm-muted);
+  opacity: 0.55;
+}
+
+.helm-mascot-ctx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hm-text);
+  font-weight: 500;
+}
+
+.helm-mascot-ctx-badge {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: var(--hm-muted);
+  white-space: nowrap;
+}
+
+.helm-mascot-ctxchip.is-active {
+  border-color: var(--hm-accent-border) !important;
+  background: var(--hm-accent-soft) !important;
+}
+
+.helm-mascot-ctxchip.is-active .helm-mascot-ctx-dot {
+  background: var(--hm-accent);
+  opacity: 1;
+}
+
+.helm-mascot-ctxchip.is-active .helm-mascot-ctx-badge {
+  color: var(--hm-accent);
+}
+
+.helm-mascot-ctxchip.is-blocked {
+  border-color: color-mix(in srgb, var(--hm-warn) 38%, transparent) !important;
+  background: var(--hm-warn-soft) !important;
+}
+
+.helm-mascot-ctxchip.is-blocked .helm-mascot-ctx-dot {
+  background: var(--hm-warn);
+  opacity: 1;
+}
+
+.helm-mascot-ctxchip.is-blocked .helm-mascot-ctx-text,
+.helm-mascot-ctxchip.is-blocked .helm-mascot-ctx-badge {
+  color: var(--hm-warn);
+}
+
+/* 4 等宽快捷操作网格（整齐齐边、全 4 字短标签） */
+.helm-mascot-quickbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.helm-mascot-quickchip {
+  height: 26px !important;
+  padding: 0 4px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--hm-panel-border) !important;
+  background: var(--hm-panel-elevated) !important;
+  box-shadow: none !important;
+  color: var(--hm-text) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 26px !important;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.helm-mascot-quickchip:hover {
+  border-color: var(--hm-accent-border) !important;
+  color: var(--hm-accent) !important;
+  background: var(--hm-accent-soft) !important;
+}
+
+/* 对话消息流（随窗口缩放自适应伸展，不再固定截断高度） */
+.helm-mascot-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.helm-mascot-empty {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hm-panel-surface);
+  color: var(--hm-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.helm-mascot-setup-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--hm-accent-border);
+  background: var(--hm-accent-soft);
+  color: var(--hm-muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.helm-mascot-linkbtn {
+  height: 26px !important;
+  padding: 0 11px !important;
+  border-radius: 7px !important;
+  border: none !important;
+  background: var(--hm-user-bg) !important;
+  color: var(--hm-user-fg) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 26px !important;
+  cursor: pointer;
+}
+
+.helm-mascot-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.helm-mascot-msg.is-user {
+  justify-content: flex-end;
+}
+
+.helm-mascot-msg-av {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  margin-top: 2px;
+}
+
+.helm-mascot-msg-body {
+  max-width: 88%;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  line-height: 1.62;
+  word-break: break-word;
+}
+
+/* 助手回复 Markdown 精修排版（兼容 Obsidian MarkdownRenderer 与内置渲染） */
+.helm-mascot-md {
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--hm-text);
+  overflow-wrap: break-word;
+}
+
+.helm-mascot-md > :first-child {
+  margin-top: 0 !important;
+}
+
+.helm-mascot-md > :last-child {
+  margin-bottom: 0 !important;
+}
+
+.helm-mascot-md h1,
+.helm-mascot-md h2,
+.helm-mascot-md h3,
+.helm-mascot-md h4,
+.helm-mascot-md h5,
+.helm-mascot-md h6 {
+  margin: 10px 0 5px !important;
+  font-weight: 650 !important;
+  line-height: 1.38 !important;
+  color: var(--hm-text) !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.helm-mascot-md h1 { font-size: 14.5px !important; }
+.helm-mascot-md h2 { font-size: 13.5px !important; }
+.helm-mascot-md h3 { font-size: 12.8px !important; }
+.helm-mascot-md h4,
+.helm-mascot-md h5,
+.helm-mascot-md h6 { font-size: 12.5px !important; }
+
+.helm-mascot-md p {
+  margin: 0 0 6px !important;
+}
+
+.helm-mascot-md ul,
+.helm-mascot-md ol {
+  margin: 4px 0 7px !important;
+  padding-left: 18px !important;
+}
+
+.helm-mascot-md li {
+  margin: 2.5px 0 !important;
+}
+
+.helm-mascot-md li > p {
+  margin: 0 !important;
+}
+
+.helm-mascot-md blockquote {
+  margin: 6px 0 !important;
+  padding: 4px 10px !important;
+  border-left: 2.5px solid var(--hm-accent) !important;
+  background: var(--hm-panel-surface);
+  border-radius: 0 6px 6px 0;
+  color: var(--hm-muted);
+}
+
+.helm-mascot-md pre {
+  margin: 6px 0 !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  background: var(--hm-panel-surface) !important;
+  border: 1px solid var(--hm-panel-border) !important;
+  overflow-x: auto;
+  font-size: 11.5px !important;
+  line-height: 1.5 !important;
+}
+
+.helm-mascot-md pre code {
+  padding: 0 !important;
+  background: transparent !important;
+  font-size: inherit !important;
+}
+
+.helm-mascot-md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--hm-panel-surface);
+  font-size: 11.5px;
+}
+
+.helm-mascot-md hr {
+  margin: 8px 0 !important;
+  border: none !important;
+  border-top: 1px solid var(--hm-panel-border) !important;
+}
+
+.helm-mascot-md .helm-mascot-table-wrap {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+
+.helm-mascot-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin: 6px 0;
+}
+
+.helm-mascot-md th,
+.helm-mascot-md td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--hm-panel-border);
+  text-align: left;
+}
+
+.helm-mascot-md th {
+  font-weight: 600;
+  background: var(--hm-panel-surface);
+}
+
+.helm-mascot-md a {
+  color: var(--hm-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.helm-mascot-md .helm-mascot-math {
+  font-family: "Cambria Math", "Times New Roman", serif;
+  font-style: italic;
+  padding: 0 2px;
+}
+
+.helm-mascot-md .helm-mascot-math-block {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hm-panel-surface);
+  font-family: "Cambria Math", "Times New Roman", serif;
+  text-align: center;
+  overflow-x: auto;
+}
+
+.helm-mascot-md mjx-container {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.helm-mascot-md .copy-code-button {
+  font-size: 10.5px !important;
+  padding: 2px 6px !important;
+}
+
+.helm-mascot-msg.is-user .helm-mascot-msg-body {
+  background: var(--hm-user-bg);
+  color: var(--hm-user-fg);
+  border-bottom-right-radius: 4px;
+  white-space: pre-wrap;
+}
+
+.helm-mascot-msg.is-assistant .helm-mascot-msg-body {
+  background: var(--hm-bot-bg);
+  border: 1px solid var(--hm-panel-border);
+  color: var(--hm-text);
+  border-bottom-left-radius: 4px;
+}
+
+.helm-mascot-msg.is-error .helm-mascot-msg-body {
+  border-color: color-mix(in srgb, var(--hm-warn) 42%, transparent);
+  background: var(--hm-warn-soft);
+}
+
+.helm-mascot-msg.is-loading .helm-mascot-msg-body {
+  color: var(--hm-muted);
+}
+
+.helm-mascot-msg-p {
+  margin: 0 0 5px;
+}
+
+.helm-mascot-msg-p:last-child {
+  margin-bottom: 0;
+}
+
+.helm-mascot-msg-list {
+  margin: 4px 0 6px;
+  padding-left: 16px;
+}
+
+.helm-mascot-msg-list li {
+  margin: 2px 0;
+}
+
+.helm-mascot-msg-body code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--hm-panel-surface);
+  font-size: 11.5px;
+}
+
+.helm-mascot-msg-notice {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--hm-panel-border);
+  font-size: 11px;
+  color: var(--hm-muted);
+}
+
+/* 回复底部极简文字操作行 */
+.helm-mascot-msg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hm-panel-border);
+}
+
+.helm-mascot-msg-act {
+  height: 22px !important;
+  padding: 0 7px !important;
+  border-radius: 6px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 22px !important;
+  cursor: pointer;
+}
+
+.helm-mascot-msg-act:hover {
+  color: var(--hm-accent) !important;
+  background: var(--hm-accent-soft) !important;
+}
+
+/* 一体化极简输入栏 */
+.helm-mascot-composer {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--hm-panel-border);
+  background: var(--hm-panel-bg);
+}
+
+.helm-mascot-composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hm-panel-border);
+  background: var(--hm-panel-surface);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.helm-mascot-composer-box:focus-within {
+  border-color: var(--hm-accent);
+  background: var(--hm-panel-elevated);
+}
+
+.helm-mascot-input {
+  flex: 1 1 auto;
+  min-height: 28px;
+  max-height: 80px;
+  resize: none;
+  padding: 3px 0 !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--hm-text) !important;
+  font-size: 12.5px !important;
+  line-height: 1.5 !important;
+  box-shadow: none !important;
+}
+
+.helm-mascot-input:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.helm-mascot-sendbtn {
+  flex: 0 0 auto;
+  height: 28px !important;
+  padding: 0 11px !important;
+  border-radius: 7px !important;
+  border: none !important;
+  background: var(--hm-user-bg) !important;
+  color: var(--hm-user-fg) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  line-height: 28px !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-mascot-sendbtn:hover {
+  filter: brightness(1.06);
+}
+
+/* ---------------- 本地历史对话抽屉 ---------------- */
+
+.helm-mascot-history {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: var(--hm-panel-bg);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.helm-mascot-history.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.helm-mascot-history-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--hm-panel-border);
+}
+
+.helm-mascot-history-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px !important;
+  padding: 0 9px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--hm-panel-border) !important;
+  background: var(--hm-panel-surface) !important;
+  color: var(--hm-text) !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+
+.helm-mascot-history-search:focus {
+  border-color: var(--hm-accent) !important;
+  background: var(--hm-panel-elevated) !important;
+  outline: none !important;
+}
+
+.helm-mascot-history-new {
+  flex: 0 0 auto;
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: var(--hm-user-bg) !important;
+  color: var(--hm-user-fg) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  line-height: 28px !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.helm-mascot-history-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.helm-mascot-history-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--hm-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.helm-mascot-history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.helm-mascot-history-item:hover {
+  background: var(--hm-panel-surface);
+}
+
+.helm-mascot-history-item.is-active {
+  background: var(--hm-accent-soft);
+  border-color: var(--hm-accent-border);
+}
+
+.helm-mascot-history-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto !important;
+  padding: 5px 7px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.helm-mascot-history-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--hm-text);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.helm-mascot-history-item.is-active .helm-mascot-history-title {
+  color: var(--hm-accent);
+}
+
+.helm-mascot-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--hm-muted);
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.helm-mascot-history-notechip {
+  max-width: 150px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--hm-panel-surface);
+  color: var(--hm-muted);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.helm-mascot-history-del {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 14px !important;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.helm-mascot-history-item:hover .helm-mascot-history-del,
+.helm-mascot-history-item.is-active .helm-mascot-history-del {
+  opacity: 1;
+}
+
+.helm-mascot-history-del:hover {
+  color: #dc2626 !important;
+  background: rgba(220, 38, 38, 0.10) !important;
+}
+
+.helm-mascot-history-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--hm-panel-border);
+  background: var(--hm-panel-surface);
+}
+
+.helm-mascot-history-note {
+  font-size: 11px;
+  color: var(--hm-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.helm-mascot-history-clear {
+  flex: 0 0 auto;
+  height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--hm-muted) !important;
+  font-size: 11px !important;
+  cursor: pointer;
+}
+
+.helm-mascot-history-clear:hover {
+  color: #dc2626 !important;
+  background: rgba(220, 38, 38, 0.08) !important;
+}
+
+.helm-mascot-history-clear.is-confirm {
+  color: #ffffff !important;
+  background: #dc2626 !important;
+  font-weight: 600 !important;
+}
+
+/* ---------------- 设置页 · 舵豆交互预览卡片（等宽分段对齐） ---------------- */
+
+.helm-mascot-settings-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  margin: 6px 0 16px;
+  border-radius: 14px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+.helm-mascot-settings-stage {
+  width: 92px;
+  height: 92px;
+  flex: 0 0 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  padding: 4px;
+}
+
+.helm-mascot-settings-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.helm-mascot-settings-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-normal);
+  line-height: 1.3;
+}
+
+.helm-mascot-settings-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.helm-mascot-settings-states {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  max-width: 340px;
+  border-radius: 9px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.helm-mascot-settings-pill {
+  height: 24px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--text-muted) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 24px !important;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.helm-mascot-settings-pill.is-active {
+  color: var(--interactive-accent) !important;
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent) !important;
+  font-weight: 600 !important;
+}
+
+/* ---------------- SVG 角色微动效 ---------------- */
+
+.helm-mascot-svg .hm-rig {
+  transform-origin: 80px 136px;
+  animation: helmMascotFloat 3.6s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-sprout {
+  transform-origin: 80px 44px;
+  animation: helmSproutSway 3.4s ease-in-out infinite;
+}
+
+.helm-mascot-svg.is-state-idle .hm-eyes,
+.helm-mascot-svg.is-state-guard .hm-eyes {
+  transform-origin: 80px 76px;
+  animation: helmMascotBlink 4.8s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-prop-helm {
+  transform-origin: 34px 102px;
+  animation: helmWheelRock 4.2s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-holo-wheel {
+  animation: helmHoloSpin 5.5s linear infinite;
+}
+
+.helm-mascot-svg .hm-pencil {
+  transform-origin: 90px 115px;
+  animation: helmPencilWrite 0.85s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-spark-bud {
+  transform-origin: 80px 21px;
+  animation: helmSparkPulse 1.5s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: helmTwinkle 1.6s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-twinkle.hm-delay-1 {
+  animation-delay: 0.7s;
+}
+
+.helm-mascot-svg .hm-lantern-glow {
+  transform-origin: 131px 121px;
+  animation: helmLanternGlow 2.4s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-sleep-body {
+  transform-origin: 80px 120px;
+  animation: helmSleepBreath 3.8s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-z1 {
+  animation: helmZzzFloat 2.8s ease-in-out infinite;
+}
+
+.helm-mascot-svg .hm-z2 {
+  animation: helmZzzFloat 2.8s ease-in-out 0.45s infinite;
+}
+
+.helm-mascot-svg .hm-z3 {
+  animation: helmZzzFloat 2.8s ease-in-out 0.9s infinite;
+}
+
+.helm-mascot-dock.is-squish .helm-mascot-trigger {
+  animation: helmPetSquish 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes helmMascotFloat {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2.4px) scaleY(1.015); }
+}
+
+@keyframes helmSproutSway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes helmMascotBlink {
+  0%, 44%, 49%, 100% { transform: scaleY(1); }
+  46.5% { transform: scaleY(0.12); }
+}
+
+@keyframes helmWheelRock {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(9deg); }
+}
+
+@keyframes helmHoloSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes helmPencilWrite {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  35% { transform: translate(-2.4px, 1.4px) rotate(-5deg); }
+  70% { transform: translate(2.2px, -0.8px) rotate(4deg); }
+}
+
+@keyframes helmSparkPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.92; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+
+@keyframes helmTwinkle {
+  0%, 100% { transform: scale(0.72); opacity: 0.45; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+
+@keyframes helmLanternGlow {
+  0%, 100% { opacity: 0.24; transform: scale(0.95); }
+  50% { opacity: 0.46; transform: scale(1.12); }
+}
+
+@keyframes helmSleepBreath {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.035) translateY(-1px); }
+}
+
+@keyframes helmZzzFloat {
+  0% { opacity: 0.15; transform: translate(0, 4px); }
+  45% { opacity: 0.95; transform: translate(2px, -3px); }
+  100% { opacity: 0.1; transform: translate(5px, -10px); }
+}
+
+@keyframes helmPetSquish {
+  0% { transform: scale(1, 1); }
+  25% { transform: scale(1.14, 0.86); }
+  55% { transform: scale(0.94, 1.08) translateY(-6px); }
+  80% { transform: scale(1.04, 0.97); }
+  100% { transform: scale(1, 1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helm-mascot-svg *,
+  .helm-mascot-dock.is-squish .helm-mascot-trigger {
+    animation: none !important;
+  }
+}

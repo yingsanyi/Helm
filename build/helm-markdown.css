@@ -1,0 +1,1736 @@
+/* =====================================================================
+   Helm · Markdown 简约学术阅读与编辑排版（v4）
+   通过 body[data-helm-md-style="both" | "reading"] 控制生效范围：
+   - "both"    ：同时美化阅读视图（Reading View）与编辑/实时预览视图
+   - "reading" ：仅美化阅读视图，实时预览与源码模式保持原生
+   - 未设置    ：完全关闭，不影响 Obsidian 原生样式
+
+   设计规范：
+   1. 顶部扁平居中图标格式栏（完全清除 Obsidian 默认立体按钮阴影）。
+   2. 左侧独立可滚动、可折叠树形目录栏（display: block 永不挤压，支持拖拽调宽）。
+   3. 宽幅简约学术正文：无大圆角塑料框、清晰现代无衬线层次、平直浅底引用块、
+      简洁行内代码与学术三线表（booktabs）。
+   ===================================================================== */
+
+/* ---------------- 1. 主题令牌（定义在 body，零循环依赖） ---------------- */
+body[data-helm-md-style] {
+  --hmd-paper: var(--background-primary);
+  --hmd-rail: color-mix(in srgb, var(--text-normal) 3%, var(--background-primary));
+  --hmd-toolbar-bg: color-mix(in srgb, var(--text-normal) 1.8%, var(--background-primary));
+  --hmd-surface: color-mix(in srgb, var(--text-normal) 4%, var(--background-primary));
+  --hmd-surface-2: color-mix(in srgb, var(--text-normal) 7%, var(--background-primary));
+  --hmd-hover: color-mix(in srgb, var(--text-normal) 7%, transparent);
+  --hmd-text: var(--text-normal);
+  --hmd-heading: var(--text-normal);
+  --hmd-h2: var(--text-normal);
+  --hmd-h3: var(--text-normal);
+  --hmd-muted: var(--text-muted);
+  --hmd-faint: var(--text-faint);
+  --hmd-hairline: color-mix(in srgb, var(--text-normal) 9%, transparent);
+  --hmd-rule: color-mix(in srgb, var(--text-normal) 22%, transparent);
+  --hmd-rule-strong: color-mix(in srgb, var(--text-normal) 56%, transparent);
+  --hmd-accent: var(--interactive-accent);
+  --hmd-accent-hover: var(--interactive-accent-hover);
+  --hmd-accent-soft: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  --hmd-toc-active-bg: color-mix(in srgb, var(--text-normal) 8%, transparent);
+  --hmd-toc-active-ink: var(--text-normal);
+  --hmd-code-bg: color-mix(in srgb, var(--text-normal) 6%, var(--background-primary));
+  --hmd-code-ink: var(--text-normal);
+  --hmd-highlight: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  --hmd-quote-bg: color-mix(in srgb, var(--text-normal) 3.8%, var(--background-primary));
+  --hmd-quote-edge: color-mix(in srgb, var(--text-normal) 20%, transparent);
+  --hmd-marker: color-mix(in srgb, var(--text-muted) 82%, transparent);
+  --hmd-indent-guide: color-mix(in srgb, var(--text-normal) 6%, transparent);
+  --hmd-indent-guide-active: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+  --hmd-radius: 3px;
+  --hmd-radius-sm: 2px;
+  --hmd-toc-w: 248px;
+}
+
+/* 小清新 (fresh) · 简约学术 · 浅色 */
+body.theme-light[data-helm-theme="fresh"][data-helm-md-style] {
+  --hmd-paper: #fafcfb;
+  --hmd-rail: #f2f7f4;
+  --hmd-toolbar-bg: #f5f9f7;
+  --hmd-surface: #eff6f2;
+  --hmd-surface-2: #e4efe9;
+  --hmd-hover: rgba(30, 84, 68, 0.075);
+  --hmd-text: #24332f;
+  --hmd-heading: #152420;
+  --hmd-h2: #193830;
+  --hmd-h3: #24574a;
+  --hmd-muted: #566a64;
+  --hmd-faint: #849791;
+  --hmd-hairline: rgba(28, 68, 56, 0.095);
+  --hmd-rule: rgba(28, 68, 56, 0.22);
+  --hmd-rule-strong: rgba(22, 52, 43, 0.62);
+  --hmd-accent: #277a66;
+  --hmd-accent-hover: #1d6150;
+  --hmd-accent-soft: rgba(39, 122, 102, 0.11);
+  --hmd-toc-active-bg: rgba(39, 122, 102, 0.12);
+  --hmd-toc-active-ink: #175c4b;
+  --hmd-code-bg: rgba(39, 122, 102, 0.08);
+  --hmd-code-ink: #1e5e4e;
+  --hmd-highlight: rgba(114, 198, 173, 0.26);
+  --hmd-quote-bg: #eff6f2;
+  --hmd-quote-edge: rgba(39, 122, 102, 0.26);
+  --hmd-marker: #4d8a7a;
+  --hmd-indent-guide: rgba(28, 68, 56, 0.06);
+  --hmd-indent-guide-active: rgba(39, 122, 102, 0.24);
+}
+
+/* 小清新 (fresh) · 简约学术 · 深色 */
+body.theme-dark[data-helm-theme="fresh"][data-helm-md-style] {
+  --hmd-paper: #1a211f;
+  --hmd-rail: #141a18;
+  --hmd-toolbar-bg: #161d1b;
+  --hmd-surface: #212b28;
+  --hmd-surface-2: #283531;
+  --hmd-hover: rgba(190, 232, 218, 0.08);
+  --hmd-text: #d6e2de;
+  --hmd-heading: #edf5f2;
+  --hmd-h2: #e4f2ed;
+  --hmd-h3: #9ed4c3;
+  --hmd-muted: #93a9a2;
+  --hmd-faint: #677d76;
+  --hmd-hairline: rgba(190, 224, 213, 0.095);
+  --hmd-rule: rgba(190, 224, 213, 0.2);
+  --hmd-rule-strong: rgba(212, 236, 228, 0.5);
+  --hmd-accent: #6ec4ad;
+  --hmd-accent-hover: #86d4bf;
+  --hmd-accent-soft: rgba(110, 196, 173, 0.14);
+  --hmd-toc-active-bg: rgba(110, 196, 173, 0.14);
+  --hmd-toc-active-ink: #eaf7f3;
+  --hmd-code-bg: rgba(110, 196, 173, 0.11);
+  --hmd-code-ink: #9adbc8;
+  --hmd-highlight: rgba(110, 196, 173, 0.22);
+  --hmd-quote-bg: #222c29;
+  --hmd-quote-edge: rgba(160, 210, 195, 0.25);
+  --hmd-marker: #73b09f;
+  --hmd-indent-guide: rgba(190, 224, 213, 0.06);
+  --hmd-indent-guide-active: rgba(110, 196, 173, 0.24);
+}
+
+/* 高级简约科技风 (tech) · 简约学术 · 浅色 */
+body.theme-light[data-helm-theme="tech"][data-helm-md-style] {
+  --hmd-paper: #fcfdfe;
+  --hmd-rail: #f3f5f8;
+  --hmd-toolbar-bg: #f7f9fb;
+  --hmd-surface: #f1f4f9;
+  --hmd-surface-2: #e6ebf2;
+  --hmd-hover: rgba(15, 23, 42, 0.065);
+  --hmd-text: #1e2636;
+  --hmd-heading: #101726;
+  --hmd-h2: #16243d;
+  --hmd-h3: #2c436b;
+  --hmd-muted: #556378;
+  --hmd-faint: #8693a6;
+  --hmd-hairline: rgba(15, 23, 42, 0.09);
+  --hmd-rule: rgba(15, 23, 42, 0.2);
+  --hmd-rule-strong: rgba(15, 23, 42, 0.6);
+  --hmd-accent: #2457c5;
+  --hmd-accent-hover: #1b46a3;
+  --hmd-accent-soft: rgba(36, 87, 197, 0.1);
+  --hmd-toc-active-bg: rgba(36, 87, 197, 0.1);
+  --hmd-toc-active-ink: #1a44a0;
+  --hmd-code-bg: rgba(36, 87, 197, 0.075);
+  --hmd-code-ink: #1e429f;
+  --hmd-highlight: rgba(36, 87, 197, 0.14);
+  --hmd-quote-bg: #f2f5f9;
+  --hmd-quote-edge: rgba(36, 87, 197, 0.22);
+  --hmd-marker: #5f7699;
+  --hmd-indent-guide: rgba(15, 23, 42, 0.055);
+  --hmd-indent-guide-active: rgba(36, 87, 197, 0.22);
+}
+
+/* 高级简约科技风 (tech) · 简约学术 · 深色（参考图深灰石板风） */
+body.theme-dark[data-helm-theme="tech"][data-helm-md-style] {
+  --hmd-paper: #1e2128;
+  --hmd-rail: #181a20;
+  --hmd-toolbar-bg: #1a1d24;
+  --hmd-surface: #252932;
+  --hmd-surface-2: #2d323e;
+  --hmd-hover: rgba(226, 232, 240, 0.075);
+  --hmd-text: #cfd6e3;
+  --hmd-heading: #eef2f8;
+  --hmd-h2: #e5ebf5;
+  --hmd-h3: #c3d2ea;
+  --hmd-muted: #8c96a8;
+  --hmd-faint: #636d80;
+  --hmd-hairline: rgba(226, 232, 240, 0.085);
+  --hmd-rule: rgba(226, 232, 240, 0.2);
+  --hmd-rule-strong: rgba(226, 232, 240, 0.48);
+  --hmd-accent: #6ea3f7;
+  --hmd-accent-hover: #89b5fa;
+  --hmd-accent-soft: rgba(110, 163, 247, 0.14);
+  --hmd-toc-active-bg: rgba(226, 232, 240, 0.09);
+  --hmd-toc-active-ink: #f1f5fb;
+  --hmd-code-bg: rgba(226, 232, 240, 0.075);
+  --hmd-code-ink: #e2a76f;
+  --hmd-highlight: rgba(110, 163, 247, 0.2);
+  --hmd-quote-bg: #252932;
+  --hmd-quote-edge: rgba(154, 168, 192, 0.28);
+  --hmd-marker: #6b7d9c;
+  --hmd-indent-guide: rgba(226, 232, 240, 0.055);
+  --hmd-indent-guide-active: rgba(110, 163, 247, 0.24);
+}
+
+/* =====================================================================
+   2. 映射到 Obsidian 原生 Markdown 变量（阅读视图 & 实时预览同步生效）
+   ===================================================================== */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"],
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"],
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-reading-view {
+  --background-primary: var(--hmd-paper);
+  --background-primary-alt: var(--hmd-surface);
+  --background-secondary: var(--hmd-rail);
+  --background-modifier-border: var(--hmd-hairline);
+  --background-modifier-border-hover: var(--hmd-rule);
+  --background-modifier-hover: var(--hmd-hover);
+  --interactive-accent: var(--hmd-accent);
+  --interactive-accent-hover: var(--hmd-accent-hover);
+  --text-accent: var(--hmd-accent);
+  --text-normal: var(--hmd-text);
+  --text-muted: var(--hmd-muted);
+  --text-faint: var(--hmd-faint);
+  --inline-title-color: var(--hmd-heading);
+  --inline-title-size: 1.85em;
+  --inline-title-weight: 700;
+  --inline-title-line-height: 1.32;
+  --inline-title-margin-bottom: 0.72em;
+  --h1-color: var(--hmd-heading);
+  --h1-size: 1.72em;
+  --h1-weight: 700;
+  --h1-line-height: 1.34;
+  --h2-color: var(--hmd-h2);
+  --h2-size: 1.38em;
+  --h2-weight: 700;
+  --h2-line-height: 1.38;
+  --h3-color: var(--hmd-h3);
+  --h3-size: 1.15em;
+  --h3-weight: 640;
+  --h3-line-height: 1.42;
+  --h4-color: var(--hmd-heading);
+  --h4-size: 1.03em;
+  --h4-weight: 600;
+  --h5-color: var(--hmd-muted);
+  --h5-size: 0.96em;
+  --h6-color: var(--hmd-muted);
+  --h6-size: 0.9em;
+  --bold-color: var(--hmd-heading);
+  --bold-weight: 650;
+  --italic-color: var(--hmd-muted);
+  --text-highlight-bg: var(--hmd-highlight);
+  --text-highlight-bg-active: var(--hmd-highlight);
+  --link-color: var(--hmd-accent);
+  --link-color-hover: var(--hmd-accent-hover);
+  --link-external-color: var(--hmd-accent);
+  --link-external-color-hover: var(--hmd-accent-hover);
+  --link-decoration: none;
+  --link-decoration-hover: underline;
+  --link-external-decoration: none;
+  --link-external-decoration-hover: underline;
+  --tag-background: var(--hmd-surface);
+  --tag-background-hover: var(--hmd-accent-soft);
+  --tag-color: var(--hmd-muted);
+  --tag-color-hover: var(--hmd-accent);
+  --tag-radius: var(--hmd-radius-sm);
+  --tag-padding-x: 0.48em;
+  --tag-padding-y: 0.1em;
+  --tag-border-width: 1px;
+  --tag-border-color: var(--hmd-hairline);
+  --blockquote-background-color: var(--hmd-quote-bg);
+  --blockquote-border-thickness: 0px;
+  --blockquote-border-color: transparent;
+  --blockquote-color: var(--hmd-muted);
+  --callout-radius: var(--hmd-radius);
+  --callout-border-width: 1px;
+  --callout-border-opacity: 0.16;
+  --callout-padding: 12px 16px;
+  --embed-border-start: 0px solid transparent;
+  --embed-border-end: 0px solid transparent;
+  --embed-border-top: 0px solid transparent;
+  --embed-border-bottom: 0px solid transparent;
+  --table-background: transparent;
+  --table-header-background: transparent;
+  --table-header-background-hover: transparent;
+  --table-row-background-hover: var(--hmd-surface);
+  --table-border-color: var(--hmd-hairline);
+  --table-border-width: 0px;
+  --table-column-first-border-width: 0px;
+  --table-column-last-border-width: 0px;
+  --table-header-border-width: 0px 0px 1px 0px;
+  --table-header-border-color: var(--hmd-rule);
+  --table-row-last-border-width: 0px;
+  --code-background: var(--hmd-code-bg);
+  --code-normal: var(--hmd-code-ink);
+  --code-radius: var(--hmd-radius);
+  --list-marker-color: var(--hmd-marker);
+  --list-marker-color-hover: var(--hmd-accent);
+  --indentation-guide-color: var(--hmd-indent-guide);
+  --indentation-guide-color-active: var(--hmd-indent-guide-active);
+  --checkbox-radius: var(--hmd-radius-sm);
+  --checkbox-color: var(--hmd-accent);
+  --checkbox-color-hover: var(--hmd-accent-hover);
+  --checkbox-border-color: var(--hmd-rule);
+  --checkbox-border-color-hover: var(--hmd-accent);
+  --hr-color: var(--hmd-hairline);
+  --hr-thickness: 1px;
+  --metadata-background: var(--hmd-surface);
+  --metadata-border-color: var(--hmd-hairline);
+  --metadata-border-radius: var(--hmd-radius);
+  --metadata-border-width: 1px;
+  --metadata-padding: 9px 14px;
+  --pill-background: var(--hmd-surface-2);
+  --pill-background-hover: var(--hmd-accent-soft);
+  --pill-color: var(--hmd-text);
+  --pill-color-hover: var(--hmd-accent);
+  --pill-border-width: 0px;
+  --pill-radius: var(--hmd-radius-sm);
+  --line-height-normal: 1.82;
+  --p-spacing: 0.92em;
+  --file-line-width: 900px;
+  --file-margins: 28px 44px 64px;
+}
+
+/* =====================================================================
+   3. 宽幅简约学术正文区（无大圆角塑料框、无浮夸阴影）
+   ===================================================================== */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .view-header,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"] .view-header {
+  background-color: var(--hmd-toolbar-bg) !important;
+  border-bottom: 1px solid var(--hmd-hairline) !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .view-header-title-container:not(.mod-at-end)::after,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"] .view-header-title-container:not(.mod-at-end)::after {
+  background: linear-gradient(to right, transparent, var(--hmd-toolbar-bg));
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .view-content,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-reading-view,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-scroller,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"] .view-content,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-reading-view,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view {
+  background-color: var(--hmd-paper) !important;
+  color: var(--hmd-text);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .view-content,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"] .view-content {
+  position: relative;
+  overflow: hidden;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-editor {
+  background-color: transparent !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-sizer,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-sizer,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-sizer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto !important;
+  padding: 4px 12px 72px !important;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-gutters {
+  background-color: transparent;
+  border-right: none;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view {
+  line-height: 1.82;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-scroller {
+  line-height: 1.8;
+  letter-spacing: 0.008em;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-formatting {
+  color: var(--hmd-faint);
+  opacity: 0.62;
+}
+
+/* =====================================================================
+   4. 顶部居中扁平图标格式栏（彻底屏蔽 Obsidian 默认 button 立体边框）
+   ===================================================================== */
+.workspace-leaf-content[data-type="markdown"] > .helm-md-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  background-color: var(--hmd-toolbar-bg);
+  border-bottom: 1px solid var(--hmd-hairline);
+  color: var(--hmd-muted);
+  flex: 0 0 auto;
+  user-select: none;
+}
+
+.helm-md-tb-left,
+.helm-md-tb-right {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.helm-md-tb-formats {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity 120ms ease;
+}
+
+.helm-md-tb-formats::-webkit-scrollbar {
+  display: none;
+}
+
+.helm-md-tb-formats.is-muted {
+  opacity: 0.48;
+}
+
+.helm-md-tb-formats.is-muted:hover {
+  opacity: 0.88;
+}
+
+.helm-md-tb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.helm-md-tb-sep {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background-color: var(--hmd-hairline);
+  flex: 0 0 1px;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px !important;
+  min-height: 26px;
+  min-width: 26px;
+  padding: 0 6px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: var(--hmd-radius) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--hmd-muted) !important;
+  font-family: var(--font-interface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-btn.is-icon {
+  width: 26px;
+  padding: 0 !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-btn.is-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.75;
+}
+
+.helm-md-tb-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.helm-md-tb-label {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-btn:hover {
+  background-color: var(--hmd-hover) !important;
+  color: var(--hmd-heading) !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-btn.is-active {
+  background-color: var(--hmd-accent-soft) !important;
+  color: var(--hmd-accent) !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-toc-toggle,
+.workspace-leaf-content[data-type="markdown"] button.helm-md-tb-mode {
+  padding: 0 8px !important;
+}
+
+/* =====================================================================
+   5. 左侧可滚动、可折叠树形目录栏（display: block 永不挤压重叠）
+   ===================================================================== */
+.workspace-leaf-content[data-type="markdown"] .view-content > .helm-md-toc {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--hmd-toc-w);
+  height: 100%;
+  max-height: 100%;
+  display: none;
+  flex-direction: column;
+  background-color: var(--hmd-rail);
+  border-right: 1px solid var(--hmd-hairline);
+  overflow: hidden;
+  z-index: 8;
+  user-select: none;
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-content > .helm-md-toc.is-open {
+  display: flex;
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-content > .helm-md-toc.is-overlay {
+  box-shadow: 6px 0 24px rgba(0, 0, 0, 0.16);
+  z-index: 16;
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-content.helm-md-toc-open > .markdown-reading-view,
+.workspace-leaf-content[data-type="markdown"] .view-content.helm-md-toc-open > .markdown-source-view {
+  margin-left: var(--hmd-toc-w);
+  width: calc(100% - var(--hmd-toc-w));
+}
+
+.helm-md-toc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  flex: 0 0 36px;
+  border-bottom: 1px solid var(--hmd-hairline);
+}
+
+.helm-md-toc-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--hmd-muted);
+}
+
+.helm-md-toc-count {
+  font-size: 11px;
+  color: var(--hmd-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-md-toc-acts {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-toc-actbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: var(--hmd-radius) !important;
+  background: transparent !important;
+  color: var(--hmd-faint) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-toc-actbtn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-toc-actbtn:hover {
+  background-color: var(--hmd-hover) !important;
+  color: var(--hmd-heading) !important;
+}
+
+/* 关键：使用 block 流式布局 + flex: 1 1 0 + min-height: 0，45+ 项目录恒定行高平滑滚动 */
+.helm-md-toc-list {
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 8px 8px 28px;
+}
+
+.helm-md-toc-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.helm-md-toc-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.helm-md-toc-list::-webkit-scrollbar-thumb {
+  background: var(--hmd-hairline);
+  border-radius: 3px;
+}
+
+.helm-md-toc-list:hover::-webkit-scrollbar-thumb {
+  background: var(--hmd-rule);
+}
+
+.helm-md-toc-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 27px;
+  min-height: 27px;
+  padding: 0 8px 0 6px;
+  margin: 0;
+  border: none;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--hmd-muted);
+  font-family: var(--font-text);
+  font-size: 12.2px;
+  line-height: 27px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 90ms ease, color 90ms ease;
+}
+
+.helm-md-toc-item.depth-0 {
+  padding-left: 6px;
+  height: 28px;
+  min-height: 28px;
+  color: var(--hmd-heading);
+  font-size: 12.8px;
+  font-weight: 650;
+}
+.helm-md-toc-item.depth-1 {
+  padding-left: 20px;
+  color: var(--hmd-text);
+  font-size: 12.4px;
+  font-weight: 560;
+  background-image: linear-gradient(var(--hmd-hairline), var(--hmd-hairline));
+  background-size: 1px 100%;
+  background-position: 14px 0;
+  background-repeat: no-repeat;
+}
+.helm-md-toc-item.depth-2 {
+  padding-left: 34px;
+  font-size: 12px;
+  font-weight: 460;
+  color: var(--hmd-muted);
+  background-image:
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline)),
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline));
+  background-size: 1px 100%, 1px 100%;
+  background-position: 14px 0, 28px 0;
+  background-repeat: no-repeat;
+}
+.helm-md-toc-item.depth-3 {
+  padding-left: 48px;
+  font-size: 11.5px;
+  font-weight: 420;
+  color: var(--hmd-faint);
+  background-image:
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline)),
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline)),
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline));
+  background-size: 1px 100%, 1px 100%, 1px 100%;
+  background-position: 14px 0, 28px 0, 42px 0;
+  background-repeat: no-repeat;
+}
+.helm-md-toc-item.depth-4 {
+  padding-left: 62px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--hmd-faint);
+  background-image:
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline)),
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline)),
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline)),
+    linear-gradient(var(--hmd-hairline), var(--hmd-hairline));
+  background-size: 1px 100%, 1px 100%, 1px 100%, 1px 100%;
+  background-position: 14px 0, 28px 0, 42px 0, 56px 0;
+  background-repeat: no-repeat;
+}
+
+.helm-md-toc-item:hover {
+  background-color: var(--hmd-hover);
+  color: var(--hmd-heading);
+}
+
+.helm-md-toc-item.is-active {
+  background-color: var(--hmd-toc-active-bg);
+  color: var(--hmd-toc-active-ink);
+  font-weight: 600;
+}
+
+.helm-md-toc-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  border-radius: 2px;
+  color: var(--hmd-faint);
+  transition: color 90ms ease, background-color 90ms ease;
+}
+
+.helm-md-toc-chev svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.9;
+}
+
+.helm-md-toc-chev:not(.is-leaf):hover {
+  color: var(--hmd-heading);
+  background-color: var(--hmd-hover);
+}
+
+.helm-md-toc-chev.is-leaf {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.helm-md-toc-text {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.helm-md-toc-empty {
+  padding: 16px 10px;
+  font-size: 12px;
+  color: var(--hmd-faint);
+}
+
+.helm-md-toc-resizer {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+  z-index: 12;
+  background: transparent;
+}
+
+.helm-md-toc-resizer:hover,
+.helm-md-toc-resizer.is-dragging {
+  background-color: var(--hmd-accent-soft);
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-content > button.helm-md-toc-fab {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border: 1px solid var(--hmd-hairline) !important;
+  border-radius: var(--hmd-radius) !important;
+  background-color: var(--hmd-rail) !important;
+  color: var(--hmd-muted) !important;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-content > button.helm-md-toc-fab:hover {
+  color: var(--hmd-heading) !important;
+  background-color: var(--hmd-surface-2) !important;
+}
+
+/* =====================================================================
+   6. 简约学术正文元素（参考图平直克制排版、学术三线表、低噪层级）
+   ===================================================================== */
+
+/* 文档属性面板 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .metadata-container,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"][data-mode="preview"] .metadata-container {
+  margin-bottom: 1.4em;
+  padding: 9px 14px;
+  border: 1px solid var(--hmd-hairline);
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-surface);
+}
+
+/* 标题体系（利落现代无衬线、零下划线、零左侧竖条） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .inline-title,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .inline-title {
+  color: var(--hmd-heading);
+  letter-spacing: -0.015em;
+  border-bottom: none !important;
+  padding-bottom: 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(h1, h2, h3, h4, h5, h6),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(h1, h2, h3, h4, h5, h6) {
+  border-bottom: none !important;
+  border-left: none !important;
+  border-inline-start: none !important;
+  padding-left: 0;
+  padding-bottom: 0;
+  letter-spacing: -0.01em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view h1,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view h1 {
+  color: var(--hmd-heading);
+  margin-top: 1.05em;
+  margin-bottom: 0.55em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view h2,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view h2 {
+  color: var(--hmd-h2);
+  margin-top: 1.35em;
+  margin-bottom: 0.5em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view h3,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view h3 {
+  color: var(--hmd-h3);
+  margin-top: 1.15em;
+  margin-bottom: 0.42em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-header-1 { color: var(--hmd-heading); }
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-header-2 { color: var(--hmd-h2); }
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-header-3 { color: var(--hmd-h3); }
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-header-4 { color: var(--hmd-heading); }
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-header-5,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-header-6 { color: var(--hmd-muted); }
+
+/* 低噪标记高亮 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view mark,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-highlight,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view mark {
+  padding: 0.06em 0.3em;
+  border-radius: var(--hmd-radius-sm);
+  background-color: var(--hmd-highlight);
+  color: var(--hmd-heading);
+}
+
+/* 引用块（参考图平直浅底矩形块，克制低对比微灰边界，正文与边框严格留白对齐） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote {
+  margin: 1.15em 0;
+  padding: 14px 20px;
+  border: none !important;
+  border-inline-start: 3px solid var(--hmd-quote-edge) !important;
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-quote-bg);
+  color: var(--hmd-muted);
+  box-shadow: none;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote strong,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote strong {
+  color: var(--hmd-heading);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote > p:first-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote > p:first-child { margin-top: 0; }
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote > p:last-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote > p:last-child { margin-bottom: 0; }
+
+/* 实时预览 CM6 引用块：以 .helm-cm-quote 连续块为主，彻底消除引用内列表/公式/代码导致引用块断开 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote {
+  background-color: var(--hmd-quote-bg) !important;
+  color: var(--hmd-muted);
+  border: none !important;
+  border-inline-start: 3px solid var(--hmd-quote-edge) !important;
+  border-radius: 0 !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+  padding-inline-end: 18px !important;
+  box-sizing: border-box;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote:not(.helm-cm-quote-list):not(.HyperMD-list-line),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote:not(.helm-cm-quote):not(.HyperMD-list-line) {
+  text-indent: 0 !important;
+  padding-inline-start: 18px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-d2:not(.helm-cm-quote-list):not(.HyperMD-list-line),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote.HyperMD-quote-2:not(.helm-cm-quote):not(.HyperMD-list-line) {
+  padding-inline-start: 32px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-list,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.HyperMD-list-line,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote.HyperMD-list-line {
+  padding-inline-start: 36px !important;
+  text-indent: -16px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-list-d2,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote.HyperMD-list-line-2 {
+  padding-inline-start: 56px !important;
+  text-indent: -16px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-list-d3,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote.HyperMD-list-line-3 {
+  padding-inline-start: 76px !important;
+  text-indent: -16px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-list-d4,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote.HyperMD-list-line-4 {
+  padding-inline-start: 96px !important;
+  text-indent: -16px !important;
+}
+
+/* 当 Obsidian 原生解析器漏将引用内 "- " 转成圆点时，无冲突补齐圆点；若原生已渲染圆点（.HyperMD-list-line）则不重复绘制 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-quote-list-ul:not(.HyperMD-list-line) .helm-cm-qbullet-raw {
+  display: inline-block;
+  position: relative;
+  width: 0.75em;
+  color: transparent !important;
+  text-indent: 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-quote-list-ul:not(.HyperMD-list-line) .helm-cm-qbullet-raw::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--hmd-marker);
+  font-size: 1.12em;
+  line-height: inherit;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote .cm-formatting-list-ol,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote .helm-cm-qnum-raw,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote .cm-formatting-list-ol {
+  color: var(--hmd-marker);
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote .math-block,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote mjx-container,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote .math-block,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote mjx-container {
+  color: var(--hmd-text);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote .math-block,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote .math-block {
+  padding: 6px 0;
+  margin: 4px 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* 首尾圆角与上下留白：实时预览严格按连续块起止标记，避免中间某行断开产生额外缝隙 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-first,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote:not(.helm-cm-quote):first-child,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-quote):not(.helm-cm-quote) + .HyperMD-quote:not(.helm-cm-quote) {
+  padding-top: 12px !important;
+  border-top-left-radius: var(--hmd-radius) !important;
+  border-top-right-radius: var(--hmd-radius) !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote.helm-cm-quote-last,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote:not(.helm-cm-quote):last-child,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote:not(.helm-cm-quote):has(+ .cm-line:not(.HyperMD-quote):not(.helm-cm-quote)) {
+  padding-bottom: 12px !important;
+  border-bottom-left-radius: var(--hmd-radius) !important;
+  border-bottom-right-radius: var(--hmd-radius) !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote .cm-strong,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote .cm-strong {
+  color: var(--hmd-heading);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote::before,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote::before,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line.helm-cm-quote .cm-blockquote-border,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-quote .cm-blockquote-border,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-blockquote-border {
+  display: none !important;
+  border: none !important;
+  width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* 注释块 / 引用块与 Callout 内部富格式支持：无序/有序/待办列表、公式、代码块、表格、标题、嵌套引用 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) :is(ul, ol),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout :is(ul, ol),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) :is(ul, ol) {
+  margin: 0.45em 0;
+  padding-inline-start: 1.55em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) > :is(ul, ol):first-child,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout-content > :is(ul, ol):first-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) > :is(ul, ol):first-child {
+  margin-top: 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) > :is(ul, ol):last-child,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout-content > :is(ul, ol):last-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) > :is(ul, ol):last-child {
+  margin-bottom: 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) li,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout li,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) li {
+  margin-block: 0.25em;
+  color: var(--hmd-muted);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) li::marker,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout li::marker,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) li::marker {
+  color: var(--hmd-marker);
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) :is(.math-block, mjx-container),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout :is(.math-block, mjx-container),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) :is(.math-block, mjx-container) {
+  color: var(--hmd-text);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) .math-block,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout .math-block,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) .math-block {
+  margin: 0.65em 0;
+  padding: 6px 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) pre,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout pre,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) pre {
+  margin: 0.7em 0;
+  padding: 11px 14px;
+  background-color: var(--hmd-paper);
+  border: 1px solid var(--hmd-hairline);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) table,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout table,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) table {
+  margin: 0.85em 0;
+  font-size: 0.91em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) :is(h1, h2, h3, h4, h5, h6),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout :is(h1, h2, h3, h4, h5, h6),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0.65em;
+  margin-bottom: 0.35em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) > :is(h1, h2, h3, h4, h5, h6):first-child,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout-content > :is(h1, h2, h3, h4, h5, h6):first-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) hr,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout hr,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(blockquote, .callout) hr {
+  margin: 0.9em 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote blockquote,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote blockquote {
+  margin: 0.7em 0;
+  padding: 10px 15px;
+  background-color: var(--hmd-paper);
+  border-inline-start: 2px solid var(--hmd-quote-edge) !important;
+}
+
+/* Callout 注释框（克制微角、无亮色竖条） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .callout,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .callout {
+  margin: 1.2em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--hmd-hairline);
+  border-inline-start-width: 1px;
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-surface);
+  box-shadow: none;
+}
+
+/* 分割线（极淡全宽发丝线，前后留白均衡不过度撑开） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view hr,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view hr {
+  width: 100%;
+  height: 1px;
+  margin: 16px 0 14px !important;
+  border: none !important;
+  background-color: var(--hmd-hairline);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .el-hr,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view div:has(> hr:only-child),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .el-hr,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view div:has(> hr:only-child) {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(p, ul, ol, blockquote, pre, table):has(+ hr),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view div:has(+ :is(.el-hr, div:has(> hr:only-child))) > :is(p, ul, ol, blockquote, pre, table):last-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(p, ul, ol, blockquote, pre, table):has(+ hr),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view div:has(+ :is(.el-hr, div:has(> hr:only-child))) > :is(p, ul, ol, blockquote, pre, table):last-child {
+  margin-bottom: 6px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view hr + :is(h1, h2, h3, h4, h5, h6),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(.el-hr, div:has(> hr:only-child)) + div > :is(h1, h2, h3, h4, h5, h6):first-child,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view hr + :is(p, ul, ol, blockquote, pre, table, .callout, .math-block),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(.el-hr, div:has(> hr:only-child)) + div > :is(p, ul, ol, blockquote, pre, table, .callout, .math-block):first-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view hr + :is(h1, h2, h3, h4, h5, h6),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(.el-hr, div:has(> hr:only-child)) + div > :is(h1, h2, h3, h4, h5, h6):first-child,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view hr + :is(p, ul, ol, blockquote, pre, table, .callout, .math-block),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(.el-hr, div:has(> hr:only-child)) + div > :is(p, ul, ol, blockquote, pre, table, .callout, .math-block):first-child {
+  margin-top: 4px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(.el-hr, div:has(> hr:only-child)) + div,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(.el-hr, div:has(> hr:only-child)) + div {
+  margin-top: 0 !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .hr hr {
+  width: 100%;
+  height: 1px;
+  margin: 8px 0 !important;
+  border: none !important;
+  background-color: var(--hmd-hairline);
+}
+
+/* 学术三线表（booktabs：顶线 + 表头线 + 底线，零内部竖线，零塑料圆角外框） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view table,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget table,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view table {
+  width: 100%;
+  margin: 1.4em 0;
+  border-collapse: collapse;
+  border-spacing: 0;
+  border: none !important;
+  border-top: 1.5px solid var(--hmd-rule-strong) !important;
+  border-bottom: 1.5px solid var(--hmd-rule-strong) !important;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view thead th,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget thead th,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view thead th {
+  padding: 9px 12px;
+  border: none !important;
+  border-bottom: 1px solid var(--hmd-rule) !important;
+  background-color: transparent;
+  color: var(--hmd-heading);
+  font-weight: 600;
+  text-align: left;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view tbody td,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-table-widget tbody td,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view tbody td {
+  padding: 8px 12px;
+  border: none !important;
+  color: var(--hmd-text);
+  vertical-align: top;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view tbody tr:hover td,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view tbody tr:hover td {
+  background-color: var(--hmd-surface);
+}
+
+/* 代码块与行内代码（无粗边框，轻背景凸显代码词元） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :not(pre) > code,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-inline-code,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :not(pre) > code {
+  padding: 0.12em 0.42em;
+  border: none;
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-code-bg);
+  color: var(--hmd-code-ink);
+  font-size: 0.88em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view pre,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view pre {
+  margin: 1.2em 0;
+  padding: 13px 16px;
+  border: 1px solid var(--hmd-hairline);
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-surface);
+  line-height: 1.65;
+  box-shadow: none;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view pre > code,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view pre > code {
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  color: var(--hmd-text);
+  font-size: 0.88em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock {
+  background-color: var(--hmd-surface);
+  padding-inline: 14px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-begin {
+  border-top-left-radius: var(--hmd-radius);
+  border-top-right-radius: var(--hmd-radius);
+  padding-top: 7px !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .HyperMD-codeblock-end {
+  border-bottom-left-radius: var(--hmd-radius);
+  border-bottom-right-radius: var(--hmd-radius);
+  padding-bottom: 7px !important;
+}
+
+/* 标签（克制平直小标签，非塑料圆胶囊） */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view a.tag,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view a.tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--hmd-hairline);
+  border-radius: var(--hmd-radius-sm);
+  background-color: var(--hmd-surface);
+  color: var(--hmd-muted);
+  font-size: 0.83em;
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view a.tag:hover,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view a.tag:hover {
+  background-color: var(--hmd-accent-soft);
+  color: var(--hmd-accent);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hashtag-begin {
+  padding: 1px 0 1px 6px;
+  border-radius: var(--hmd-radius-sm) 0 0 var(--hmd-radius-sm);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-hashtag-end {
+  padding: 1px 6px 1px 0;
+  border-radius: 0 var(--hmd-radius-sm) var(--hmd-radius-sm) 0;
+}
+
+/* 列表、数学公式与嵌入文档 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(ul, ol),
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view :is(ul, ol) {
+  padding-inline-start: 1.55em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view li,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view li {
+  margin-block: 0.28em;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .math-block,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .math-block {
+  margin: 1.2em 0;
+  padding: 8px 0;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .markdown-embed,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .markdown-embed,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .markdown-embed {
+  margin: 1.2em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--hmd-hairline) !important;
+  border-inline-start: 1px solid var(--hmd-hairline) !important;
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-surface);
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view img,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 img,
+body[data-helm-md-style="reading"] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view img {
+  border-radius: var(--hmd-radius-sm);
+  border: 1px solid var(--hmd-hairline);
+  box-shadow: none;
+}
+
+/* =====================================================================
+   7. 常规 Markdown 友好语法增强（无空行 ---、中文标点加粗、上下标、脚注与按键）
+   ===================================================================== */
+
+/* 实时预览中压缩标准 --- 前后语法空行与分隔线后标题顶距，彻底消除分隔线后大空白 */
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active),
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+  line-height: 0 !important;
+  font-size: 0 !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) hr,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.hr:not(.cm-active) hr {
+  margin: 0 !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr:not(.cm-active), .helm-cm-setext-hr-line) .cm-widgetBuffer,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr:not(.cm-active), .helm-cm-setext-hr-line) .cm-widgetBuffer {
+  height: 0 !important;
+  line-height: 0 !important;
+  vertical-align: middle !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-blank-near-hr:not(.cm-active),
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-blank-near-hr:not(.cm-active),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:not(.cm-active):has(> br:only-child):has(+ .cm-line:is(.hr, .helm-cm-setext-hr-line)),
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:not(.cm-active):has(> br:only-child):has(+ .cm-line:is(.hr, .helm-cm-setext-hr-line)),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child),
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) {
+  height: 4px;
+  min-height: 4px;
+  line-height: 4px;
+  font-size: 4px;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-after-hr,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-after-hr,
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h),
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h),
+body[data-helm-md-style="both"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h),
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.hr, .helm-cm-setext-hr-line) + .cm-line:not(.cm-active):has(> br:only-child) + .cm-line:is(.HyperMD-header, .helm-cm-loose-h) {
+  padding-top: 0.12em !important;
+  margin-top: 0 !important;
+}
+
+/* 实时预览：紧贴正文写 --- 时，正文行还原为正常段落，不误变二级大标题 */
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-header,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-header-2 {
+  font-size: var(--font-text-size, 1em) !important;
+  font-weight: 400 !important;
+  line-height: var(--line-height-normal, 1.8) !important;
+  color: var(--hmd-text) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-body .cm-strong {
+  font-weight: var(--bold-weight, 650) !important;
+  color: var(--hmd-heading) !important;
+}
+
+/* 实时预览：紧贴正文写的 --- 行本身渲染为简洁分隔线（光标移入时柔和展示源码 ---） */
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-line {
+  font-size: 0 !important;
+  font-weight: 400 !important;
+  line-height: 0 !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+.helm-cm-hr-widget {
+  display: inline-block;
+  width: 100%;
+  padding: 0;
+  vertical-align: middle;
+  line-height: 0;
+}
+
+.helm-cm-hr-widget > hr {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 0 !important;
+  border: none !important;
+  background-color: var(--hmd-hairline);
+}
+
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw .cm-header,
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-setext-hr-raw .cm-formatting-header {
+  font-size: var(--font-text-size, 1em) !important;
+  font-weight: 400 !important;
+  line-height: 1.6 !important;
+  color: var(--hmd-faint) !important;
+  font-family: var(--font-monospace);
+}
+
+/* 实时预览：##无空格标题容错排版 */
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h2 {
+  font-size: var(--h2-size);
+  font-weight: var(--h2-weight);
+  line-height: var(--h2-line-height);
+  color: var(--hmd-h2);
+  padding-top: 0.55em;
+}
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h3 {
+  font-size: var(--h3-size);
+  font-weight: var(--h3-weight);
+  line-height: var(--h3-line-height);
+  color: var(--hmd-h3);
+  padding-top: 0.45em;
+}
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line.helm-cm-loose-h4 {
+  font-size: var(--h4-size);
+  font-weight: var(--h4-weight);
+  color: var(--hmd-heading);
+}
+body[data-helm-md-friendly="on"] .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-line:is(.helm-cm-loose-h5, .helm-cm-loose-h6) {
+  font-size: var(--h5-size);
+  font-weight: 600;
+  color: var(--hmd-muted);
+}
+.helm-cm-loose-hash {
+  color: var(--hmd-faint);
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+/* 友好行内语法（阅读视图与实时预览统一视觉） */
+.helm-cm-inline-strong,
+.helm-md-inline-strong {
+  font-weight: var(--bold-weight, 650);
+  color: var(--hmd-heading);
+}
+
+.helm-cm-inline-del,
+.helm-md-inline-del {
+  text-decoration: line-through;
+  color: var(--hmd-muted);
+  opacity: 0.82;
+}
+
+.helm-cm-inline-mark,
+.helm-md-inline-mark {
+  padding: 0.06em 0.3em;
+  border-radius: var(--hmd-radius-sm);
+  background-color: var(--hmd-highlight);
+  color: var(--hmd-heading);
+}
+
+.helm-cm-inline-u,
+.helm-md-inline-u,
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view u {
+  text-decoration: underline;
+  text-decoration-thickness: 1.25px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--hmd-rule);
+}
+
+.helm-cm-inline-sup,
+.helm-md-inline-sup,
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view sup {
+  font-size: 0.74em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+.helm-cm-inline-sub,
+.helm-md-inline-sub,
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view sub {
+  font-size: 0.74em;
+  line-height: 0;
+  vertical-align: sub;
+}
+
+/* 学术细节：键盘按键、文末脚注与已完成待办 */
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--hmd-rule);
+  border-radius: var(--hmd-radius);
+  background-color: var(--hmd-surface);
+  color: var(--hmd-text);
+  font-family: var(--font-monospace);
+  font-size: 0.83em;
+  line-height: 1.4;
+  box-shadow: none;
+}
+
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .footnotes {
+  margin-top: 2.2em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--hmd-hairline);
+  font-size: 0.88em;
+  color: var(--hmd-muted);
+}
+
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .footnotes > hr {
+  display: none;
+}
+
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .task-list-item.is-checked {
+  color: var(--hmd-faint);
+}
+
+/* =====================================================================
+   8. 拾光日记专属 Markdown 纸笺模式（在 Obsidian 原生标签页打开拾光笔记时自动启用）
+   ===================================================================== */
+.workspace-leaf-content[data-type="markdown"] > .helm-md-journal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 6px 16px;
+  background-color: var(--hmd-rail);
+  border-bottom: 1px solid var(--hmd-hairline);
+  flex: 0 0 auto;
+  user-select: none;
+}
+
+.helm-md-jb-left,
+.helm-md-jb-chips,
+.helm-md-jb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.helm-md-jb-chips {
+  flex-wrap: wrap;
+}
+
+.helm-md-jb-badge {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--hmd-accent);
+  letter-spacing: 0.04em;
+}
+
+.helm-md-jb-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hmd-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.helm-md-jb-sep {
+  display: inline-block;
+  width: 1px;
+  height: 12px;
+  margin: 0 4px;
+  background: var(--hmd-hairline);
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-chip,
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sticker-toggle,
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-back {
+  height: 23px !important;
+  min-height: 23px;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: var(--hmd-muted) !important;
+  font-size: 11.5px;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-chip:hover,
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sticker-toggle:hover,
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-back:hover {
+  background: var(--hmd-hover) !important;
+  color: var(--hmd-heading) !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-chip.is-active,
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sticker-toggle.is-active {
+  background: var(--hmd-accent-soft) !important;
+  color: var(--hmd-accent) !important;
+  font-weight: 600;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sticker-toggle {
+  border-color: var(--hmd-hairline) !important;
+  color: var(--hmd-accent) !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-back {
+  border-color: var(--hmd-hairline) !important;
+  background: var(--hmd-paper) !important;
+}
+
+/* 原生日记标签页快捷贴纸条 */
+.workspace-leaf-content[data-type="markdown"] > .helm-md-jb-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 7px 16px;
+  background-color: var(--hmd-surface);
+  border-bottom: 1px solid var(--hmd-hairline);
+  flex: 0 0 auto;
+  user-select: none;
+}
+
+.helm-md-jb-stabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 8px;
+  border-right: 1px solid var(--hmd-hairline);
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-stab {
+  height: 22px !important;
+  min-height: 22px;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px !important;
+  background: transparent !important;
+  color: var(--hmd-muted) !important;
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-stab.is-active {
+  background: var(--hmd-accent-soft) !important;
+  color: var(--hmd-accent) !important;
+  font-weight: 600;
+}
+
+.helm-md-jb-sitems {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px !important;
+  min-height: 26px;
+  padding: 0 5px !important;
+  margin: 0 !important;
+  border: 1px solid var(--hmd-hairline) !important;
+  border-radius: 3px !important;
+  background: var(--hmd-paper) !important;
+  color: var(--hmd-text) !important;
+  font-size: 14.5px;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--font-interface);
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sbtn:hover {
+  background: var(--hmd-accent-soft) !important;
+  border-color: var(--hmd-rule) !important;
+}
+
+.workspace-leaf-content[data-type="markdown"] button.helm-md-jb-sbtn.is-stamp {
+  padding: 0 8px !important;
+  font-size: 11.5px;
+  font-family: var(--font-interface), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+/* 拾光日记在原生标签页中的温润日记纸笺排版 */
+body.theme-light[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] {
+  --hmd-paper: #fbfaf6;
+  --background-primary: #fbfaf6;
+  --file-line-width: 740px;
+  --line-height-normal: 1.9;
+}
+
+body.theme-dark[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] {
+  --file-line-width: 740px;
+  --line-height-normal: 1.9;
+}
+
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-preview-sizer,
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-source-view.mod-cm6 .cm-sizer {
+  max-width: 740px;
+}
+
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-preview-view,
+body[data-helm-md-style] .workspace-leaf-content[data-type="markdown"][data-helm-journal-note="true"] .markdown-source-view.mod-cm6 .cm-scroller {
+  line-height: 1.9;
+  letter-spacing: 0.015em;
+}
