@@ -1,8 +1,8 @@
 const { localDay } = require("./helm-desk-model.js");
 const { fetchPolicies } = require("./helm-low-policy.js");
 const { fetchTechnology } = require("./helm-low-tech.js");
-const { LOW_NAME, CHANNELS, validLowRow, localReading } = require("./helm-low-brief.js");
-const { archiveTrend, validTrendFolder } = require("./helm-trend-archive.js");
+const { CHANNELS, validLowRow, localReading } = require("./helm-low-brief.js");
+const { archiveInto } = require("./helm-trend-archive.js");
 const { summarizeTrends } = require("./helm-trend-digest.js");
 
 const HOUR = 3600000;
@@ -89,7 +89,16 @@ class LowAltitude {
     this.retry = 0;
   }
   get snapshot() {
-    return this.cache && this.cache.folder === this.owner.state.folder ? this.cache : null;
+    const folder = this.owner.directory("low");
+    return folder && this.cache?.path.slice(0, this.cache.path.lastIndexOf("/")) === folder ? this.cache : null;
+  }
+  async moveDirectory(move) {
+    if (!this.cache || this.owner.closed || move(this.cache.path) === this.cache.path || await this.read() !== this.raw) return;
+    const next = { ...this.cache, folder: move(this.cache.folder), path: move(this.cache.path) };
+    const raw = JSON.stringify(next, null, 2) + "\n";
+    await this.owner.vault.adapter.write(this.config, raw);
+    this.raw = raw;
+    this.cache = next;
   }
   async read() {
     const adapter = this.owner.vault.adapter;
@@ -108,17 +117,18 @@ class LowAltitude {
   }
   async refresh(manual = false, now = Date.now()) {
     const owner = this.owner;
-    const { folder, auto, summarize } = owner.state;
+    const { auto, summarize } = owner.state;
+    const folder = owner.directory("low");
     if (owner.closed || this.busy || (!manual && !auto)) return;
     const previous = this.snapshot;
     if (!manual && (now < this.retry || (previous?.day === localDay(now) &&
         now - previous.at < (previous.warnings.length ? HOUR : 6 * HOUR)))) return;
     const check = async () => {
       if (owner.configError || this.configError) throw fail(owner.configError || this.configError);
-      if (!owner.available(folder) || !validTrendFolder(owner.plugin, folder + "/" + LOW_NAME)) {
+      if (!owner.available(folder)) {
         throw fail("请检查日报的归档目录和隐私设置。");
       }
-      if (owner.state.folder !== folder || owner.state.summarize !== summarize || (!manual && !owner.state.auto) ||
+      if (owner.directory("low") !== folder || owner.state.summarize !== summarize || (!manual && !owner.state.auto) ||
           await owner.readConfig() !== owner.raw || await this.read() !== this.raw || owner.closed) {
         throw fail("低空前沿设置已变化，请重新加载 Helm。");
       }
@@ -136,7 +146,7 @@ class LowAltitude {
       const next = await makeBulletin(results.map((r) => r.value), now, previous, summarize ? owner.plugin : null);
       await check();
       const rows = channels.flatMap((key) => next[key]);
-      const saved = await archiveTrend(owner.plugin, folder, "low", next.day, rows, now);
+      const saved = await archiveInto(owner.plugin, folder, "low", next.day, rows, now);
       await check();
       next.folder = folder;
       next.path = saved.path;

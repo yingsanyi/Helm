@@ -229,18 +229,28 @@ async function writeTaskDocument(plugin, path, mutator) {
 }
 
 function todoFilePath(plugin) {
+  if (plugin.moduleFolder) {
+    const folder = plugin.moduleFolder("todo");
+    if (folder === null) return "";
+    const prefix = folder ? folder + "/" : "";
+    const saved = plugin.settings?.todoFile;
+    return saved && saved.slice(0, saved.lastIndexOf("/") + 1) === prefix && isTaskPathAllowed(plugin, saved)
+      ? saved : prefix + "待办.md";
+  }
   if (plugin.settings?.todoFile) return plugin.settings.todoFile;
   const vault = plugin.app.vault;
   const primary = "00-Inbox/待办.md";
   if (vault.getAbstractFileByPath(primary)) return primary;
   if (vault.getAbstractFileByPath("待办.md")) return "待办.md";
-  return vault.getAbstractFileByPath("00-Inbox") ? primary : "待办.md";
+  return "";
 }
 
 // 单条输入、助手批量添加、旧设置迁移共用同一事务。并发新建失败时不覆盖已有文件。
 async function appendTodoItems(plugin, entries) {
+  if (!entries.length) return false;
+  if (plugin.ensureModuleFolder && await plugin.ensureModuleFolder("todo") === null) return false;
   const path = todoFilePath(plugin);
-  if (!isTaskPathAllowed(plugin, path) || !entries.length) return false;
+  if (!isTaskPathAllowed(plugin, path)) return false;
   const day = todoDayKey();
   const append = (source) => path === todoFilePath(plugin) ? insertTasks(source, day, entries) : null;
   const vault = plugin.app.vault;

@@ -1976,6 +1976,7 @@ class HelmMascotController {
     if (!clean) return false;
     const notesPlugin = this.plugin && this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
     if (notesPlugin && typeof notesPlugin.appendCard === "function") {
+      if (this.plugin.ensureModuleFolder && !await this.plugin.ensureModuleFolder("cards")) return false;
       const ok = await notesPlugin.appendCard(clean);
       if (ok) {
         this.setState("writing", { durationMs: 3200 });

@@ -7160,6 +7160,65 @@ body.theme-light .helm-view .cl-hm-todoico { background: rgba(95, 138, 74, 0.12)
   flex: 0 0 auto;
 }
 
+/* Shared by workbench, commands, settings and the bundled editors. */
+dialog.helm-binding {
+  --bind-ink: var(--helm-ink,var(--text-normal,#282a25));
+  --bind-muted: var(--helm-muted,var(--text-muted,#676d64));
+  --bind-paper: var(--helm-paper,var(--background-primary,#fffefa));
+  --bind-accent: var(--helm-accent,var(--interactive-accent,#386550));
+  width: min(458px,calc(100vw - 24px));
+  max-height: min(730px,calc(100dvh - 32px));
+  padding: 0; margin: auto; border: 1px solid var(--background-modifier-border,#e1e1db);
+  border-radius: 14px; color: var(--bind-ink); background: var(--bind-paper);
+  box-shadow: 0 18px 62px #191a142b; overscroll-behavior: contain; overflow: auto;
+}
+.helm-binding::backdrop { background: #181a1857; }
+.helm-binding .helm-binding-panel { padding: 20px 22px; }
+.helm-binding [hidden] { display: none !important; }
+.helm-binding header,.helm-binding footer,.helm-binding-row,.helm-binding-check {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.helm-binding h2 { margin: 0; font-size: 1.17rem; font-weight: 630; }
+.helm-binding h3 {
+  margin: 20px 0 4px; font-size: .8rem; color: var(--bind-accent); font-weight: 640;
+}
+.helm-binding p,.helm-binding .helm-binding-row span {
+  margin: 7px 0 0; font-size: .83rem; color: var(--bind-muted);
+  line-height: 1.56; overflow-wrap: anywhere; white-space: normal;
+}
+.helm-binding .helm-binding-row { padding: 11px 0; border-bottom: 1px solid var(--background-modifier-border,#e6e6de); }
+.helm-binding .helm-binding-row span { display: block; margin: 2px 0 0; }
+.helm-binding .helm-binding-row strong { font-size: .93rem; font-weight: 550; }
+.helm-binding button { flex: none; cursor: pointer; white-space: nowrap; }
+.helm-binding button.mod-cta { background: var(--bind-accent); color: var(--bind-paper); border: 0; }
+.helm-binding button.helm-binding-pick { background: var(--helm-wash,#e5ece3); color: var(--bind-accent); border: 0; box-shadow: none; }
+.helm-binding footer { justify-content: flex-end; margin-top: 18px; }
+.helm-binding .helm-binding-close,.helm-binding .helm-binding-option,.helm-binding-tabs button {
+  color: inherit; border: none; box-shadow: none; background: transparent;
+}
+.helm-binding .helm-binding-close { font-size: 22px; width: 30px; color: var(--bind-muted); }
+.helm-binding-tabs { display: flex; padding: 3px; border-radius: 8px; background: var(--background-secondary,#f1f1eb); margin: 16px 0 12px; }
+.helm-binding-tabs button { flex: 1 1 auto; height: 32px; color: var(--bind-muted); }
+.helm-binding-tabs button[aria-pressed=true] { background: var(--bind-paper); color: var(--bind-ink); box-shadow: 0 1px 3px #1112; }
+.helm-binding .helm-binding-input { width: 100%; height: 36px; padding: 6px 10px; border-radius: 7px; }
+.helm-binding-list { margin: 8px 0; max-height: min(226px,30dvh); overflow: auto; overscroll-behavior: contain; }
+.helm-binding .helm-binding-option {
+  display: flex; justify-content: space-between; text-align: left; padding: 8px 10px; width: 100%; min-height: 34px;
+  height: auto; gap: 12px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere;
+}
+.helm-binding-option small { flex: none; color: var(--bind-accent); }
+.helm-binding .helm-binding-option[aria-pressed=true] { background: color-mix(in srgb,var(--bind-accent) 14%,transparent); color: var(--bind-accent); }
+.helm-binding button:not(.mod-cta):hover { background: var(--background-modifier-hover,#62685312); }
+.helm-binding .helm-binding-check { margin-top: 13px; justify-content: flex-start; font-size: .88rem; }
+.helm-binding .helm-binding-error { color: var(--text-error,#a83b2b); }
+.helm-binding .helm-binding-preview { padding: 6px 0; }
+.helm-binding button:focus-visible { outline: 2px solid var(--bind-accent); outline-offset: -2px; }
+@media (max-width: 390px) {
+  .helm-binding .helm-binding-panel { padding: 14px; }
+  .helm-binding .helm-binding-row { gap: 7px; }
+  .helm-binding .helm-binding-row button { font-size: .8rem; padding: 4px 7px; }
+}
+
 
 /* ==================== helm-notes.css ==================== */
 /* Helm - 轻量卡片笔记插件样式

@@ -39,6 +39,7 @@ const { HELM_MARKDOWN_STYLES } = require("./helm-themes.js");
 const { openReport, openHistory, showReports, setupReports, updateReports } = require("./helm-trend-ui.js");
 const { showLow, refreshLow } = require("./helm-low-ui.js");
 const { folderKey, folderNode, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
+const { DOMAINS } = require("./helm-folder-bindings.js");
 
 const templates = [
   ["晨间启动", "日常", "## 今天最重要的一件事\n\n- [ ] \n\n## 等待反馈\n\n## 今日状态\n"],
@@ -194,7 +195,12 @@ class DeskDialogs extends DeskProjects {
     if (mod) return folderKey(this.view.moduleTargetFolder(mod));
     return this.draft?.mode?.startsWith("dir:") ? this.draft.mode : "收集箱";
   }
-  noteForm(title = "", body = "", domain = this.currentDestination(), onSaved) {
+  async noteForm(title = "", body = "", domain = this.currentDestination(), onSaved) {
+    if (this.plugin.ensureModuleFolder && Object.hasOwn(DOMAINS, domain)) {
+      const folder = await this.plugin.ensureModuleFolder(DOMAINS[domain]);
+      if (!folder || !this.active) return;
+      domain = folderKey(folder);
+    }
     this.form(
       "新建 Markdown 笔记",
       field("title", "标题", title) +
@@ -225,6 +231,7 @@ class DeskDialogs extends DeskProjects {
     );
   }
   async saveIdea(text) {
+    if (this.plugin.ensureModuleFolder && !await this.plugin.ensureModuleFolder("cards")) return false;
     if (!this.notes || !(await this.notes.appendCard(text, { silent: true })))
       throw failed("卡片未保存，请检查卡片库后重试。");
     this.choice = null;
@@ -556,7 +563,7 @@ class DeskDialogs extends DeskProjects {
       case "lowHistory":
         return openHistory(this, "low");
       case "trendSetup":
-        return setupReports(this, id === "low");
+        return setupReports(this, id);
       case "trendHub":
         return showReports(this);
       case "trendOpen":
@@ -571,6 +578,7 @@ class DeskDialogs extends DeskProjects {
           createMenu([
             ["assistant", "spark", "AI 助手"],
             ["journal", "book", "拾光日记"],
+            ["bindings", "folder", "目录绑定"],
             ["trendHub", "trends", "趋势日报"],
             ["books", "book", "在读文献架"],
             ["settings", "settings", "插件设置"],
@@ -614,6 +622,11 @@ class DeskDialogs extends DeskProjects {
         }, "选择文件");
       case "newNote":
         return this.noteForm("", "", id || undefined);
+      case "researchNote":
+        return this.noteForm("", "", "科研");
+      case "bindFolder":
+        if (id === "todo" || id === "cards") return this.plugin.ensureModuleFolder(id, true);
+        return;
       case "templates":
         return this.modal(
           "从模板新建",

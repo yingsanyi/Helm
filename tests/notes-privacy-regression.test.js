@@ -25,6 +25,7 @@ test("normal card reads retain private cards while AI suggestion reads filter th
   const plugin = Object.create(moduleValue.exports.prototype);
   const file = { name: "2026-12.md", path: "Cards/2026-12.md" };
   plugin.settings = { strictCardId: true };
+  plugin.helmHost = { cardFolderPath: () => "Cards" };
   plugin.listCardFiles = () => [file];
   plugin.app = {
     vault: {

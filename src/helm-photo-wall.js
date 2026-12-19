@@ -326,8 +326,29 @@ function mountPhotoWall(container, plugin, options = {}) {
       render();
       announce("已从墙上移除照片，原文件保留", undo);
     });
+  async function requestFolder() {
+    if (!await album.requestFolder(signal) || signal.aborted) return false;
+    // Keep the original preview open on cancel. Once bound, discard dialogs
+    // whose buttons and captions belonged to the previous album.
+    for (const dialog of all("dialog[open]")) dialog.close();
+    ready = true;
+    switchView("wall", true);
+    return true;
+  }
   function upload(path = "") {
     auto(false);
+    if (!album.bound()) return run(async () => {
+      const sample = path && current()?.frame != null;
+      if (!await requestFolder()) return;
+      if (path) {
+        // Never carry a replacement over to a different personal album.
+        if (!sample || !album.photos.some(p => p.path === path && p.frame != null)) {
+          return announce("已更换照片目录，请重新选择要替换的照片。");
+        }
+        preview(path);
+      }
+      upload(path);
+    });
     replacePath = path;
     $("importTitle").textContent = path ? "替换照片" : "添加照片";
     $("files").multiple = !path;
@@ -336,12 +357,13 @@ function mountPhotoWall(container, plugin, options = {}) {
     const extras = $("photoExtras");
     extras.replaceChildren();
     const hasSamples = album.photos.some((p) => p.frame != null);
+    const firstImport = hasSamples && album.photos.every((p) => p.frame != null);
     $("importStatus").textContent = path
       ? "新照片保留原挂位和收藏状态。原件与库内副本均保留。"
-      : "副本及索引以普通文件保存在当前 Vault 的照片墙目录中。" +
-        (hasSamples && !plugin.settings.sunPhotoFolder ? "首次导入默认移下示例照片。" : "");
+      : "副本及索引以普通文件保存在「" + plugin.settings.sunPhotoFolder + "」。" +
+        (firstImport ? "首次导入默认移下示例照片。" : "");
     if (!path && hasSamples) {
-      if (!plugin.settings.sunPhotoFolder) {
+      if (firstImport) {
         const label = element("label", "keep");
         const box = element("input");
         box.type = "checkbox";
@@ -364,8 +386,13 @@ function mountPhotoWall(container, plugin, options = {}) {
         )
       );
     }
-    if (!path && plugin.settings.sunPhotoFolder)
-      extras.append(button("从专用目录重新挂上", relink, "secondary"));
+    if (!path) extras.append(button("从专用目录重新挂上", () => run(async () => {
+      if (!await album.canImport()) {
+        if (!await requestFolder()) return;
+        upload();
+      }
+      relink();
+    }), "secondary"));
     openDialog($("upload"));
   }
   function relink() {
@@ -413,6 +440,10 @@ function mountPhotoWall(container, plugin, options = {}) {
     const keepSamples = !!($("upload").open && $("keepSamples")?.checked);
     return run(async () => {
       $("files").value = "";
+      if (!await album.canImport()) {
+        if (!await requestFolder()) return;
+        if (replace) return announce("已更换照片目录，请重新选择要替换的照片。");
+      }
       $("files").disabled = true;
       const progress = (i, count) => {
         const msg = "正在添加 " + i + " / " + count;
@@ -491,7 +522,7 @@ function mountPhotoWall(container, plugin, options = {}) {
   for (const dialog of all("dialog")) {
     dialog.onclose = () => {
       if (signal.aborted) return;
-      if (dialog === viewer) {
+      if (dialog === viewer && !viewer.open) {
         auto(false);
         $("enlarged").replaceChildren();
         if ($("find").open) searchRows();
@@ -646,11 +677,22 @@ function mountPhotoWall(container, plugin, options = {}) {
   motion?.addEventListener?.("change", reduce, { signal });
   const unsubscribe = plugin.deskStore?.subscribe?.(() => paintTheme(plugin.deskStore.state.theme));
   room.focus({ preventScroll: true });
-  const loaded = Promise.all([album.load(), atlas.decode(), studio.decode()])
-    .then(() => {
+  const loaded = Promise.all([album.load().then(() => true, () => false), atlas.decode(), studio.decode()])
+    .then(([valid]) => {
       if (signal.aborted) return;
-      ready = true;
-      render();
+      if (valid) {
+        ready = true;
+        render();
+      } else {
+        $("count").textContent = "目录不可用";
+        wall.hidden = true;
+        $("gallery").hidden = $("empty").hidden = false;
+        $("empty").append(
+          element("p", "", "照片目录或索引不可用。请检查文件，或重新绑定文件夹。已有文件均保留。"),
+          button("重新绑定文件夹", () => run(requestFolder))
+        );
+      }
+      if (!album.bound() && plugin.choosePhotoFolder) return run(requestFolder);
     })
     .catch(() => {
       if (signal.aborted) return;

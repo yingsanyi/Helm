@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const {
   PHOTO_FOLDER,
   PHOTO_INDEX,
+  bindPhotoFolder,
+  canBindPhotoFolder,
   createPhotoLibrary,
   imageType,
   parsePhotoIndex
@@ -39,6 +41,11 @@ const measure = async () => 1.2;
 const png = [137, 80, 78, 71, 13, 10, 26, 10];
 const photo = (name, bytes = png) => ({ name, arrayBuffer: async () => new Uint8Array(bytes).buffer });
 
+async function newAlbum(f, folder = PHOTO_FOLDER) {
+  await bindPhotoFolder(f.plugin, { folder, create: true });
+  return createPhotoLibrary(f.plugin);
+}
+
 const samples = Array.from({ length: 24 }, (_, frame) => ({
   path: "sample-" + String(frame + 1).padStart(2, "0") + ".webp",
   frame, name: "风景 " + frame, tags: "自然 景物", favorite: false, ratio: 1.25
@@ -46,6 +53,7 @@ const samples = Array.from({ length: 24 }, (_, frame) => ({
 
 function previewFixture() {
   const f = fixture();
+  f.plugin.choosePhotoFolder = async () => ({ folder: PHOTO_FOLDER, create: true });
   f.plugin.hostData = { existing: true };
   f.plugin.readHostData = async () => f.plugin.hostData;
   f.plugin.writeHostData = async () => { f.savedData = JSON.stringify(f.plugin.hostData); };
@@ -109,6 +117,7 @@ test("first personal import removes preview photos, later loads never merge prev
   await assert.rejects(lib.importFiles([photo("bad.png", [1])], measure), /格式/);
   assert.equal(lib.photos.length, 24);
   assert.equal(f.files.size, 0);
+  assert.equal(await lib.requestFolder(), true);
   await lib.importFiles([photo("花.png")], measure);
   assert.equal(lib.photos.length, 1);
   assert.equal(lib.photos[0].name, "花");
@@ -130,6 +139,7 @@ test("replacing a sample preserves the slot and favorites while hide/undo affect
   const replaced = samples[4].path;
   await lib.edit("favorite", replaced);
   await lib.edit("rename", samples[0].path, "夏天");
+  await lib.requestFolder();
   await lib.importFiles([photo("海边.png")], measure, { replace: replaced });
   const real = lib.photos[4];
   assert.equal(real.frame, undefined);
@@ -168,6 +178,7 @@ test("a mixed index validates every atlas reference and refuses injected sample 
   await assert.rejects(lib.load(), /索引/);
   delete f.plugin.hostData.sunAlbumSamples;
   await lib.load();
+  await lib.requestFolder();
   await lib.importFiles([photo("a.png")], measure, { keepSamples: true });
   assert.equal(lib.photos.length, 25);
   const valid = JSON.parse(f.index().text);
@@ -191,11 +202,177 @@ test("opening a blank photo wall and rejecting unsupported input never write to 
   assert.equal(f.files.size, 0);
 });
 
-test("new directory avoids occupied names, duplicate inputs get distinct relative paths and survive reopening", async () => {
+test("cancelled and dismissed photo pickers leave preview, default-named folders and settings untouched", async () => {
+  const f = previewFixture();
+  await f.vault.createFolder(PHOTO_FOLDER);
+  const lib = f.album();
+  await lib.load();
+  f.plugin.choosePhotoFolder = async () => null;
+  assert.equal(await lib.requestFolder(), false);
+  const controller = new AbortController();
+  f.plugin.choosePhotoFolder = async () => {
+    controller.abort();
+    return { folder: "Other", create: true };
+  };
+  assert.equal(await lib.requestFolder(controller.signal), false);
+  await assert.rejects(lib.importFiles([photo("a.png")], measure), /尚未绑定/);
+  assert.equal(lib.bound(), false);
+  assert.deepEqual(lib.photos, samples);
+  assert.deepEqual([...f.files.keys()], [PHOTO_FOLDER]);
+  assert.equal(f.saved(), 0);
+  assert.deepEqual(f.plugin.settings, {});
+});
+
+test("binding existing photos creates just an index and requires explicit relinking", async () => {
+  const f = fixture();
+  const folder = "Travel/Images";
+  await f.vault.createFolder("Travel");
+  await f.vault.createFolder(folder);
+  const file = await f.vault.createBinary(folder + "/山.png", Uint8Array.from(png).buffer);
+  await bindPhotoFolder(f.plugin, { folder, create: false });
+  assert.equal(f.files.size, 4);
+  const lib = createPhotoLibrary(f.plugin);
+  await lib.load();
+  assert.equal(lib.bound(), true);
+  assert.deepEqual(lib.photos, []);
+  assert.deepEqual(lib.unlinked(), ["山.png"]);
+  await lib.relink(["山.png"], measure);
+  const index = f.index();
+  const saved = index.text;
+  f.plugin.settings.sunPhotoFolder = "";
+  const preview = createPhotoLibrary(f.plugin, samples);
+  await preview.load();
+  f.plugin.readHostData = async () => ({});
+  f.plugin.choosePhotoFolder = async () => ({ folder, create: false });
+  assert.equal(await preview.requestFolder(), true);
+  assert.deepEqual(preview.photos, lib.photos);
+  assert.equal(f.index(), index);
+  assert.equal(index.text, saved);
+  assert.equal(f.files.get(file.path), file);
+});
+
+test("new nested paths protect old albums, permit explicit return and roll back failed setting changes", async () => {
+  const f = fixture();
+  f.plugin.settings.privacy = { excludedFolders: ["禁止访问"], autoLockMinutes: 15 };
+  const old = await newAlbum(f, "Old");
+  await old.importFiles([photo("a.png")], measure);
+  const index = f.index();
+  const saved = index.text;
+  const folder = "Projects/2026/Photos";
+  const create = f.vault.createFolder;
+  f.vault.createFolder = async (path) => {
+    assert.equal(f.plugin.settings.sunPhotoFolder, folder);
+    assert.deepEqual(f.plugin.settings.privacy.excludedFolders, ["禁止访问", "Old"]);
+    return create(path);
+  };
+  await bindPhotoFolder(f.plugin, { folder, create: true });
+  assert.ok(f.files.has("Projects"));
+  assert.ok(f.files.has("Projects/2026"));
+  assert.deepEqual(f.plugin.settings.photoFolderHistory, ["Old"]);
+  assert.equal(f.plugin.settings.privacy.autoLockMinutes, 15);
+  assert.equal(canBindPhotoFolder(f.plugin, "Old"), true);
+  assert.equal(canBindPhotoFolder(f.plugin, "Old/Child"), false);
+  assert.equal(old.bound(), false);
+  await assert.rejects(old.importFiles([photo("b.png")], measure), /别处更新/);
+  assert.deepEqual(parsePhotoIndex(f.index().text), []);
+  const previous = JSON.parse(JSON.stringify(f.plugin.settings));
+  const persist = f.plugin.persistSettings;
+  f.plugin.persistSettings = async () => {
+    assert.deepEqual(f.plugin.settings.photoFolderHistory, ["Old", folder]);
+    assert.deepEqual(f.plugin.settings.privacy.excludedFolders, ["禁止访问", "Old", folder]);
+    throw new Error("full");
+  };
+  await assert.rejects(bindPhotoFolder(f.plugin, { folder: "Old", create: false }), /未导入/);
+  assert.deepEqual(f.plugin.settings, previous);
+  f.plugin.persistSettings = persist;
+  await bindPhotoFolder(f.plugin, { folder: "Old", create: false });
+  assert.equal(f.index(), index);
+  assert.equal(index.text, saved);
+});
+
+test("a private folder, protected ancestor, file or invalid index cannot be adopted or overwritten", async () => {
+  const f = fixture();
+  f.plugin.settings.secureJournalFolder = "Private/Journal";
+  f.plugin.settings.privacy = { excludedFolders: ["NoAI"] };
+  f.plugin.settings.folderBindings = { cards: "Cards" };
+  f.vault.configDir = "Config";
+  await f.vault.createFolder("NoAI");
+  await f.vault.create("NoAI/" + PHOTO_INDEX, JSON.stringify({ kind: "helm-photo-wall", version: 1, photos: [] }));
+  await f.vault.create("File", "");
+  await f.vault.createFolder("Broken");
+  const malformed = await f.vault.create("Broken/" + PHOTO_INDEX, "{");
+  const before = [...f.files.keys()];
+  for (const folder of ["", "/", "A/../B", ".obsidian", "Private", "private/journal/Photos",
+    "Config/Photos", "NoAI", "NOAI/Photos", "A\\B"]) {
+    assert.equal(canBindPhotoFolder(f.plugin, folder), false);
+    for (const create of [true, false]) await assert.rejects(bindPhotoFolder(f.plugin, { folder, create }), /无法绑定/);
+  }
+  for (const folder of ["Missing", "File", "Broken"]) {
+    await assert.rejects(bindPhotoFolder(f.plugin, { folder, create: false }), /索引/);
+  }
+  await assert.rejects(newAlbum(f, "Cards/Photos"), /无法绑定/);
+  assert.equal(malformed.text, "{");
+  assert.deepEqual([...f.files.keys()], before);
+  assert.equal(f.saved(), 0);
+});
+
+test("missing configured directories and indexes need explicit recovery, stale pickers cannot change albums", async () => {
+  const f = fixture();
+  const lib = await newAlbum(f, "Album");
+  await lib.load();
+  f.files.delete("Album");
+  assert.equal(lib.bound(), false);
+  await assert.rejects(lib.load(), /索引/);
+  await assert.rejects(lib.importFiles([photo("a.png")], measure), /索引/);
+  assert.equal(f.files.has("Album"), false);
+  f.plugin.choosePhotoFolder = async () => null;
+  assert.equal(await lib.requestFolder(), false);
+  assert.equal(f.plugin.settings.sunPhotoFolder, "Album");
+  f.plugin.choosePhotoFolder = async () => ({ folder: "New", create: true });
+  assert.equal(await lib.requestFolder(), true);
+  assert.equal(lib.bound(), true);
+  f.files.delete(f.index().path);
+  assert.equal(lib.bound(), false);
+  await assert.rejects(lib.load(), /索引/);
+  assert.equal(f.index(), undefined);
+  f.plugin.choosePhotoFolder = async () => {
+    await bindPhotoFolder(f.plugin, { folder: "Third", create: true });
+    return { folder: "Stale", create: true };
+  };
+  await assert.rejects(lib.requestFolder(), /别处更新/);
+  assert.equal(f.plugin.settings.sunPhotoFolder, "Third");
+  assert.equal(f.files.has("Stale"), false);
+});
+
+test("an unreadable or malformed index prompts recovery, a concurrent valid edit stays a conflict", async () => {
+  const f = fixture();
+  const lib = await newAlbum(f);
+  await lib.load();
+  assert.equal(await lib.canImport(), true);
+  const index = f.index();
+  const valid = index.text;
+  index.text = "{";
+  assert.equal(await lib.canImport(), false);
+  await assert.rejects(bindPhotoFolder(f.plugin, { folder: PHOTO_FOLDER, create: false }), /索引不可用/);
+  assert.equal(index.text, "{");
+  index.text = valid + " ";
+  assert.equal(await lib.canImport(), true);
+  await assert.rejects(lib.importFiles([photo("新.png")], measure), /别处更新/);
+  f.vault.read = async () => { throw new Error("permission denied"); };
+  assert.equal(await lib.canImport(), false);
+  await assert.rejects(lib.importFiles([photo("新.png")], measure), /读取权限/);
+  assert.equal(f.files.size, 2);
+  assert.equal(f.saved(), 1);
+});
+
+test("only the chosen name is created, duplicate inputs get distinct relative paths and survive reopening", async () => {
   const f = fixture();
   await f.vault.createFolder(PHOTO_FOLDER);
   await f.vault.create(PHOTO_FOLDER + " 2", "留在原地");
-  const lib = createPhotoLibrary(f.plugin);
+  await assert.rejects(newAlbum(f), /无法绑定/);
+  await assert.rejects(newAlbum(f, PHOTO_FOLDER + " 2"), /无法绑定/);
+  assert.equal(f.files.size, 2);
+  const lib = await newAlbum(f, PHOTO_FOLDER + " 3");
   await lib.load();
   const imported = await lib.importFiles([
     photo("one/two/纪念.jpg"), photo("纪念.jpg"), photo("unsupported.png", [0])
@@ -222,7 +399,7 @@ test("new directory avoids occupied names, duplicate inputs get distinct relativ
 
 test("photo library stores order, display titles and favorites without mutating image copies", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   await lib.importFiles([photo("a.png"), photo("b.png")], measure);
   const [a, b] = lib.photos;
   const copy = f.files.get(PHOTO_FOLDER + "/" + a.path);
@@ -249,7 +426,7 @@ test("photo library stores order, display titles and favorites without mutating 
 
 test("concurrent edits, missing index and failed persistence cannot overwrite or recreate existing data", async () => {
   const f = fixture();
-  const original = createPhotoLibrary(f.plugin);
+  const original = await newAlbum(f);
   const other = createPhotoLibrary(f.plugin);
   await original.importFiles([photo("春.png")], measure);
   await other.load();
@@ -264,7 +441,7 @@ test("concurrent edits, missing index and failed persistence cannot overwrite or
   assert.equal(f.files.size, 2);
   const fresh = fixture();
   fresh.plugin.persistSettings = async () => { throw new Error("full"); };
-  await assert.rejects(createPhotoLibrary(fresh.plugin).importFiles([photo("x.png"), photo("y.png")], measure), /未导入/);
+  await assert.rejects(newAlbum(fresh), /未导入/);
   assert.equal(fresh.plugin.settings.sunPhotoFolder, "");
   assert.equal([...fresh.files.values()].filter((file) => file.bytes).length, 0);
 });
@@ -283,7 +460,8 @@ test("only supported raster signatures are admitted before the image decoder", (
 test("a moved album keeps photos accessible via the relative index and cannot write to its old location", async () => {
   const f = fixture();
   f.plugin.settings.secureJournalFolder = PHOTO_FOLDER;
-  const lib = createPhotoLibrary(f.plugin);
+  await assert.rejects(newAlbum(f), /无法绑定/);
+  const lib = await newAlbum(f, PHOTO_FOLDER + " 2");
   await lib.importFiles([photo("风".repeat(79) + " 景.png")], measure);
   assert.equal(lib.photos[0].name, "风".repeat(79));
   assert.equal(f.plugin.settings.sunPhotoFolder, PHOTO_FOLDER + " 2");
@@ -303,7 +481,7 @@ test("a moved album keeps photos accessible via the relative index and cannot wr
 
 test("failed index writes do not report success or delete a copied photo", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   f.vault.process = async () => { throw new Error("sync conflict"); };
   await assert.rejects(lib.importFiles([photo("夜色.png")], measure), /保留在专用目录/);
   assert.equal(lib.photos.length, 0);
@@ -313,7 +491,7 @@ test("failed index writes do not report success or delete a copied photo", async
 
 test("a binary read-back mismatch blocks indexing and is distinguished in mixed batches", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   let reads = 0;
   f.vault.readBinary = async (file) => {
     const copy = file.bytes.slice(0);
@@ -331,7 +509,7 @@ test("a binary read-back mismatch blocks indexing and is distinguished in mixed 
 
 test("a stale read after writing the index leaves the displayed list unchanged until a verified reload", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   await lib.importFiles([photo("山.png")], measure);
   const prior = f.index().text;
   f.vault.read = async () => prior;
@@ -344,16 +522,15 @@ test("a stale read after writing the index leaves the displayed list unchanged u
 
 test("new index must round-trip before settings or photo data are written", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
   f.vault.read = async () => "";
-  await assert.rejects(lib.importFiles([photo("山.png")], measure), /未能创建/);
+  await assert.rejects(newAlbum(f), /未能创建/);
   assert.equal(f.saved(), 0);
   assert.equal([...f.files.values()].filter((file) => file.bytes).length, 0);
 });
 
 test("a copy orphaned by index failure or manual removal can be explicitly rehung without another binary write", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   const process = f.vault.process;
   f.vault.process = async () => { throw new Error("no write"); };
   await assert.rejects(lib.importFiles([photo("悬挂.png")], measure), /未能核验/);
@@ -377,7 +554,7 @@ test("a copy orphaned by index failure or manual removal can be explicitly rehun
 test("explicit relinking only inspects direct album children and validates image bytes before indexing", async () => {
   const f = fixture();
   f.vault.getFiles = () => assert.fail("never enumerate the Vault");
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   await lib.importFiles([photo("窗.png")], measure);
   const bytes = Uint8Array.from(png).buffer;
   const existing = await f.vault.createBinary(PHOTO_FOLDER + "/山水.PNG", bytes);
@@ -403,7 +580,7 @@ test("explicit relinking only inspects direct album children and validates image
 
 test("index rejects foreign paths, duplicate entries, malformed data and private directory selection", async () => {
   const f = fixture();
-  const lib = createPhotoLibrary(f.plugin);
+  const lib = await newAlbum(f);
   await lib.importFiles([photo("冰.png")], measure);
   const valid = JSON.parse(f.index().text);
   const row = valid.photos[0];

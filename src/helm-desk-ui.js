@@ -112,7 +112,8 @@ function focusCard(d, state) {
     "waitHead"
   );
   return [
-    btn("tasks", count + " / " + d.tasks.length, "", "counter", "全部待办与反馈"),
+    d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "绑定待办", "todo", "counter", "选择待办笔记的保存目录") :
+      btn("tasks", count + " / " + d.tasks.length, "", "counter", "全部待办与反馈"),
     `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${wlist || (d.idea ? mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"))}</div>`,
     `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "专注", "", "mini dark", "专注计时")}${square("reset", "", "reset", "重置计时")}</div>`
   ];
@@ -132,7 +133,8 @@ function cardParts(d, id, size) {
           .slice(0, limit)
           .map((p) => projectRow(d, p))
           .join("") || btn("addProject", icon("plus") + "关联项目笔记", "", "emptyAction"),
-        btn("progress", icon("plus") + "记进展") + mini("projects", "项目看板", "", "textGreen")
+        (state.projects.length ? btn("progress", icon("plus") + "记进展") :
+          btn("researchNote", icon("plus") + "新建科研笔记")) + mini("projects", "项目看板", "", "textGreen")
       ];
     case 3:
       if (state.thirdCard !== "books") return trendCard(d);
@@ -150,7 +152,8 @@ function cardParts(d, id, size) {
       ];
     case 4:
       return [
-        idea ? small(idea.date.replaceAll("-", ".")) : small(""),
+        idea ? small(idea.date.replaceAll("-", ".")) : d.plugin.moduleFolder?.("cards") === null ?
+          btn("bindFolder", "绑定目录", "cards", "counter", "选择灵感与卡片的保存目录") : small(""),
         (idea
           ? btn("extend", escape(idea.text), idea.key, "quote") +
             `<div class="tags">${idea.tags
@@ -204,8 +207,8 @@ function cardParts(d, id, size) {
 function lowCard(d) {
   const service = d.plugin.trends;
   const low = service?.low;
-  const ready = !!service?.state?.folder;
-  const data = low?.snapshot;
+  const ready = service?.bound?.("low") ?? !!service?.state?.folder;
+  const data = ready ? low?.snapshot : null;
   const story = (channel, title, hint) => {
     const item = data?.[channel]?.[0];
     const date = item ? item.date.slice(5).replace("-", ".") : "";
@@ -215,7 +218,7 @@ function lowCard(d) {
         '<span class="lowHeadline">' + escape(headline) + '</span>', ready ? channel : "low", "lowStory " + channel,
       item ? item.date + " · " + item.source + " · " + item.title : hint);
   };
-  const status = !ready ? "归档设置" : low?.busy ? "更新中…" : low?.error ? "重试更新" :
+  const status = !ready ? (service?.directory?.("low") ? "重新绑定" : "绑定目录") : low?.busy ? "更新中…" : low?.error ? "重试更新" :
     data && data.day !== d.day ? data.day.slice(5).replace("-", ".") + " 更新" : "更新";
   return [
     '<div class="recentTools">' + square("lowSwap", "", "swap", "切换到理财微瞰") + "</div>",
@@ -230,16 +233,16 @@ function lowCard(d) {
 function trendCard(d) {
   const service = d.plugin.trends;
   const state = service?.state;
-  const configured = !!state?.folder;
   const sources = [["github", "GitHub 项目", "repository"], ["ai", "AI 论文", "spark"]];
   const rows = sources.map(([key, name, symbol]) => {
-    const snapshot = state?.[key];
+    const configured = service?.bound?.(key) ?? !!state?.folder;
+    const snapshot = configured ? state?.[key] : null;
     const top = snapshot?.preview?.[0];
     const stat = top ? snapshot.count + (key === "github" ? " 项" : " 篇") : "";
     const title = snapshot?.overview?.lead || (service?.busy ? service.stage || "正在获取…" : configured ?
       (top ? "打开日报查看资料，刷新可生成中文要点" : "打开日报查看更新") :
       key === "github" ? "探索热门开源项目" : "追踪热门 AI 论文");
-    const note = service?.errors?.[key] ? "未更新" : snapshot?.day && snapshot.day !== d.day ?
+    const note = !configured ? (service?.directory?.(key) ? "重新绑定" : "绑定目录") : service?.errors?.[key] ? "未更新" : snapshot?.day && snapshot.day !== d.day ?
       snapshot.day.slice(5).replace("-", "/") : stat;
     const headlines = configured ? trendHeadlines(snapshot, title) : [title];
     const slides = headlines.map((text, i) =>

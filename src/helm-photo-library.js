@@ -1,12 +1,18 @@
 const { createId } = require("./id-utils.js");
+const { normalizePath } = require("./privacy-boundary.js");
+const { allowed, ensurePath } = require("./helm-folder-bindings.js");
+const { samples: originalSamples } = require("./helm-photo-art.js");
 
 const PHOTO_FOLDER = "Helm 照片墙";
 const PHOTO_INDEX = "helm-photos.json";
 const KIND = "helm-photo-wall";
 const FORMATS = ["jpeg", "png", "gif", "webp", "avif"];
 const NEWER = "照片墙已在别处更新。请重新打开照片墙，再试一次。";
-const INVALID = "照片墙索引不可用。已停用写入，请检查专用目录及索引文件。";
+const INVALID = "照片墙索引不可用。已停用写入，请检查专用目录、索引文件及读取权限。";
+const UNBOUND = "照片墙尚未绑定文件夹。请选择已有文件夹或新建文件夹。";
+const BAD_FOLDER = "照片墙无法绑定此文件夹，请检查路径或选择其他文件夹。";
 const CREATE_FAILED = "未能创建照片墙专用目录。未导入照片，请检查写入权限。";
+const BIND_FAILED = "照片墙未能绑定此目录。未导入照片，请检查目录和插件设置的读写权限。";
 const BAD_COPY = "照片墙副本未通过回读核验，未加入索引。请检查专用目录。";
 const BAD_INDEX = "照片墙索引更新未能核验。请重新打开照片墙，检查挂位后再试。";
 const BAD_LINK = "照片墙只可关联专用目录中尚未挂上的有效图片。";
@@ -121,19 +127,47 @@ function encodeIndex(photos) {
   return JSON.stringify({ kind: KIND, version, photos }, null, 2) + "\n";
 }
 
-function folderOf(plugin) {
-  const folder = plugin.settings.sunPhotoFolder;
-  if (folder == null || folder === "") return "";
+function folderKey(folder) {
+  return normalizePath(folder).normalize("NFKC").toLowerCase();
+}
+
+function overlaps(folder, root) {
+  const target = folderKey(folder);
+  const path = folderKey(root);
+  return path && (target === path || target.startsWith(path + "/") || path.startsWith(target + "/"));
+}
+
+function validateFolder(plugin, folder) {
   // A user may rename or move the entire directory within the Vault.
   if (typeof folder !== "string" || /[\\:%\u0000-\u001f]/.test(folder) ||
       folder.split("/").some((part) => !part.trim() || part.startsWith(".") || part.trim() !== part)) {
     throw new Error(INVALID);
   }
-  const journal = plugin.settings.secureJournalFolder?.toLowerCase();
-  if (journal && (folder.toLowerCase() === journal || folder.toLowerCase().startsWith(journal + "/"))) {
+  if (overlaps(folder, plugin.settings.secureJournalFolder) || overlaps(folder, plugin.app.vault.configDir)) {
     throw new Error(INVALID);
   }
   return folder;
+}
+
+function folderOf(plugin) {
+  const folder = plugin.settings.sunPhotoFolder;
+  return folder == null || folder === "" ? "" : validateFolder(plugin, folder);
+}
+
+function canBindPhotoFolder(plugin, folder) {
+  try {
+    validateFolder(plugin, folder);
+    const { sunPhotoFolder, privacy, photoFolderHistory = [] } = plugin.settings;
+    if (sunPhotoFolder !== folder && overlaps(folder, sunPhotoFolder)) return false;
+    // Only exclusions added by a previous album switch may be reselected.
+    // A matching index in a user-excluded folder grants no access.
+    const retired = Array.isArray(photoFolderHistory) && photoFolderHistory.includes(folder);
+    return !(privacy?.excludedFolders || []).some((root) =>
+      overlaps(folder, root) && !(retired && folderKey(root) === folderKey(folder))
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function exists(vault, path) {
@@ -141,35 +175,80 @@ async function exists(vault, path) {
   return !!(vault.adapter && vault.adapter.exists && await vault.adapter.exists(path));
 }
 
-async function createPhotoFolder(plugin, initialPhotos) {
+function getFolder(vault, path) {
+  const dir = vault.getAbstractFileByPath(path);
+  if (dir?.path !== path || !Array.isArray(dir.children)) throw new Error(INVALID);
+  return dir;
+}
+
+// Binding is the only operation that can create an album or initialize an
+// index. Never infer a path from a preset name, even when that folder exists.
+async function savePhotoFolder(plugin, choice, catalog, initialPhotos) {
+  const { folder, create } = choice;
   const vault = plugin.app.vault;
-  let folder = PHOTO_FOLDER;
-  const journal = plugin.settings.secureJournalFolder?.toLowerCase();
-  for (let suffix = 2; folder.toLowerCase() === journal || await exists(vault, folder); suffix++) {
-    folder = PHOTO_FOLDER + " " + suffix;
+  const settings = plugin.settings;
+  const previous = settings.sunPhotoFolder || "";
+  if (typeof create !== "boolean" || !allowed(plugin, "photos", folder)) throw new Error(BAD_FOLDER);
+  const index = folder + "/" + PHOTO_INDEX;
+  if (create) {
+    if (await exists(vault, folder)) throw new Error(BAD_FOLDER);
+  } else {
+    getFolder(vault, folder);
   }
-  if (folderOf(plugin)) throw new Error(NEWER);
+  const hasIndex = !create && await exists(vault, index);
+  if (hasIndex) parsePhotoIndex(await readIndex(vault, folder), catalog);
+  if ((settings.sunPhotoFolder || "") !== previous) throw new Error(NEWER);
   // Reserve the path before the first Vault event so module auto-discovery
-  // can exclude it immediately. Do not adopt even an empty existing folder.
-  plugin.settings.sunPhotoFolder = folder;
+  // can exclude it immediately. Never move or rewrite an existing library.
+  const { privacy, photoFolderHistory } = settings;
+  const excluded = privacy?.excludedFolders || [];
+  const protect = previous && previous !== folder && !excluded.some(root => folderKey(root) === folderKey(previous));
+  if (protect) {
+    settings.privacy = { ...privacy, excludedFolders: [...excluded, previous] };
+    settings.photoFolderHistory = [...new Set([...(photoFolderHistory || []), previous])];
+  }
+  settings.sunPhotoFolder = folder;
   try {
-    await vault.createFolder(folder);
-    const initial = encodeIndex(initialPhotos);
-    await vault.create(folder + "/" + PHOTO_INDEX, initial);
-    if (await vault.read(getIndexFile(vault, folder)) !== initial) throw new Error(INVALID);
+    await ensurePath(plugin, "photos", choice);
+    if (!hasIndex) {
+      if (folderOf(plugin) !== folder || await exists(vault, index)) throw new Error(INVALID);
+      const initial = encodeIndex(initialPhotos);
+      await vault.create(index, initial);
+      if (await readIndex(vault, folder) !== initial) throw new Error(INVALID);
+    }
+    if (folderOf(plugin) !== folder) throw new Error(NEWER);
     await plugin.persistSettings();
   } catch {
-    plugin.settings.sunPhotoFolder = "";
-    throw new Error(CREATE_FAILED);
+    if (settings.sunPhotoFolder === folder) {
+      settings.sunPhotoFolder = previous;
+      if (protect) {
+        settings.privacy = privacy;
+        settings.photoFolderHistory = photoFolderHistory;
+      }
+    }
+    throw new Error(create ? CREATE_FAILED : BIND_FAILED);
   }
   return folder;
 }
 
+function bindPhotoFolder(plugin, choice) {
+  return queued(plugin, () => savePhotoFolder(plugin, choice, originalSamples, []))();
+}
+
 function getIndexFile(vault, folder) {
+  getFolder(vault, folder);
   const path = folder + "/" + PHOTO_INDEX;
   const file = vault.getAbstractFileByPath(path);
   if (!file || file.path !== path || Array.isArray(file.children)) throw new Error(INVALID);
   return file;
+}
+
+async function readIndex(vault, folder) {
+  try {
+    return await vault.read(getIndexFile(vault, folder));
+  } catch {
+    throw new Error(INVALID);
+  }
 }
 
 async function readPhoto(vault, file) {
@@ -199,7 +278,7 @@ function createPhotoLibrary(plugin, samples = []) {
     const next = folderOf(plugin);
     let text, parsed;
     if (next) {
-      text = await vault.read(getIndexFile(vault, next));
+      text = await readIndex(vault, next);
       parsed = parsePhotoIndex(text, catalog);
     } else {
       const metadata = catalog.size ? (await plugin.readHostData?.())?.sunAlbumSamples : undefined;
@@ -237,6 +316,43 @@ function createPhotoLibrary(plugin, samples = []) {
     return host;
   }
 
+  async function requestFolder(signal) {
+    const before = plugin.settings.sunPhotoFolder;
+    if (signal?.aborted) return false;
+    if (indexText && (before || "") !== folder) throw new Error(NEWER);
+    const choice = await plugin.choosePhotoFolder?.();
+    if (!choice || signal?.aborted) return false;
+    return queued(plugin, async () => {
+      if (signal?.aborted) return false;
+      if (before !== plugin.settings.sunPhotoFolder) throw new Error(NEWER);
+      if (!before && indexText && catalog.size) await checkPreview();
+      await savePhotoFolder(plugin, choice, catalog, !before && choice.create ? photos : []);
+      await load();
+      return true;
+    })();
+  }
+
+  function bound() {
+    try {
+      return !!folder && folderOf(plugin) === folder && !!getIndexFile(vault, folder);
+    } catch {
+      return false;
+    }
+  }
+
+  async function canImport() {
+    if (!bound()) return false;
+    try {
+      const current = await readIndex(vault, folder);
+      if (current !== indexText) parsePhotoIndex(current, catalog);
+      // A valid newer index still belongs to this album. The copy operation
+      // will report the conflict instead of offering to replace the binding.
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function commit(next) {
     const previous = indexText;
     if (!folder && catalog.size) {
@@ -269,7 +385,7 @@ function createPhotoLibrary(plugin, samples = []) {
         if (current !== previous || file.path !== folder + "/" + PHOTO_INDEX) throw new Error(NEWER);
         return text;
       });
-      const saved = await vault.read(getIndexFile(vault, folder));
+      const saved = await readIndex(vault, folder);
       if (saved !== text || folder !== folderOf(plugin)) throw new Error(BAD_INDEX);
       photos = parsePhotoIndex(saved, catalog);
       indexText = saved;
@@ -284,8 +400,7 @@ function createPhotoLibrary(plugin, samples = []) {
   function unlinked() {
     if (!folder) return [];
     if (folderOf(plugin) !== folder) throw new Error(NEWER);
-    const dir = vault.getAbstractFileByPath(folder);
-    if (dir?.path !== folder || !Array.isArray(dir.children)) throw new Error(INVALID);
+    const dir = getFolder(vault, folder);
     const linked = new Set(photos.map((p) => p.path.toLowerCase()));
     const candidates = [];
     for (const file of dir.children) {
@@ -328,11 +443,10 @@ function createPhotoLibrary(plugin, samples = []) {
     if (!Number.isFinite(ratio) || ratio <= 0) throw new Error("图片无法解码。");
     if (!folder) {
       if (catalog.size) await checkPreview();
-      if (!folderOf(plugin)) await createPhotoFolder(plugin, photos);
-      await load();
+      throw new Error(UNBOUND);
     }
-    if (!folder || folderOf(plugin) !== folder) throw new Error(NEWER);
-    const current = await vault.read(getIndexFile(vault, folder));
+    if (folderOf(plugin) !== folder) throw new Error(NEWER);
+    const current = await readIndex(vault, folder);
     if (current !== indexText) throw new Error(NEWER);
     for (let i = 0; i < 8; i++) {
       const path = createId("photo") + "." + format;
@@ -363,7 +477,7 @@ function createPhotoLibrary(plugin, samples = []) {
       try {
         added.push(await copy(file, measure));
       } catch (error) {
-        if ([INVALID, NEWER, CREATE_FAILED].includes(error.message)) throw error;
+        if ([INVALID, NEWER, UNBOUND].includes(error.message)) throw error;
         failures.push(error);
       }
     }
@@ -422,11 +536,13 @@ function createPhotoLibrary(plugin, samples = []) {
   }
 
   return {
-    load: queued(plugin, load), resource, unlinked,
+    load: queued(plugin, load), requestFolder, bound, canImport, resource, unlinked,
     importFiles: queued(plugin, importFiles), relink: queued(plugin, relink),
     edit: queued(plugin, edit), hideSamples: queued(plugin, hideSamples),
     get photos() { return photos; }
   };
 }
 
-module.exports = { PHOTO_FOLDER, PHOTO_INDEX, FORMATS, imageType, createPhotoLibrary, parsePhotoIndex };
+module.exports = {
+  PHOTO_FOLDER, PHOTO_INDEX, FORMATS, imageType, bindPhotoFolder, canBindPhotoFolder, createPhotoLibrary, parsePhotoIndex
+};

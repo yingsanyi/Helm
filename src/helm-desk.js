@@ -255,8 +255,10 @@ class SunDesk extends DeskDialogs {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!file) return "笔记已移动";
     if (this.app.metadataCache.getFileCache(file)?.frontmatter?.helm_trending === true) {
-      const report = /\/(GitHub|AI|低空前沿)(?: Trending)?\/\d{4}-(\d\d)-(\d\d)(?: \(\d+\))?\.md$/.exec(path);
-      if (report) return report[1] + " · " + report[2] + "/" + report[3];
+      const report = /\/\d{4}-(\d\d)-(\d\d)(?: \(\d+\))?\.md$/.exec(path);
+      const source = this.app.metadataCache.getFileCache(file)?.frontmatter?.source;
+      const title = { github: "GitHub", ai: "AI", low: "低空前沿" };
+      if (report && Object.hasOwn(title, source)) return title[source] + " · " + report[1] + "/" + report[2];
     }
     return file.basename;
   }
@@ -499,6 +501,7 @@ class SunDesk extends DeskDialogs {
       link("inbox", "收集箱", "inbox", "", this.view.inboxFiles?.().length) + link("history", "复盘与罗盘", "compass") +
       link("finance", "理财", "finance", "", isReviewDue(this.plugin) ? "有待复盘" : "");
     const studio =
+      link("bindings", "目录绑定", "folder") +
       link("notes", "灵感库", "bulb", "", this.view._cardCount) +
       link("canvas", "画布", "canvas", "", this.view.boardCount?.()) +
       link("journal", this.plugin.settings.secureJournalName || "拾光日记", "book") +
@@ -707,7 +710,7 @@ class SunDesk extends DeskDialogs {
   modes() {
     const menu = this.$("modeMenu");
     const options = folderOptions(this.view);
-    const research = suggestedFolder(options, "科研");
+    const research = this.plugin.moduleFolder ? this.plugin.moduleFolder("research") : suggestedFolder(options, "科研");
     menu.innerHTML = modes
       .map((m) =>
         btn(
@@ -753,7 +756,9 @@ class SunDesk extends DeskDialogs {
       mode = commands[m[1]];
       value = m[2].trim();
       if (mode === "科研") {
-        const target = suggestedFolder(folderOptions(this.view), mode);
+        const target = this.plugin.ensureModuleFolder ?
+          await this.plugin.ensureModuleFolder("research") : suggestedFolder(folderOptions(this.view), mode);
+        if (this.plugin.ensureModuleFolder && (!target || !this.active)) return;
         if (target) mode = folderKey(target);
         else {
           const original = draft.capture;
@@ -774,7 +779,9 @@ class SunDesk extends DeskDialogs {
     const original = draft.capture;
     if (mode === "待办") {
       if (!(await this.view.addTodoItem(value))) return;
-    } else if (mode === "灵感") await this.saveIdea(value);
+    } else if (mode === "灵感") {
+      if (await this.saveIdea(value) === false) return;
+    }
     else if (mode === "等待反馈") await this.addWaiting(value);
     else await this.createNote(value.split("\n")[0].slice(0, 50), value, mode, false);
     if (draft.capture === original) this.$("capture").value = draft.capture = "";
@@ -959,6 +966,10 @@ class SunDesk extends DeskDialogs {
             }
             return;
           }
+          case "bindings":
+            this.close();
+            this.hidePanels();
+            return this.plugin.openFolderBindings();
           case "module":
           case "inbox":
           case "notes":

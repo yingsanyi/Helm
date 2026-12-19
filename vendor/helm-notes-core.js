@@ -85,7 +85,7 @@ var ICON_MARK =
   '<path d="M3.5 21V10.5a8.5 8.5 0 0 1 17 0V21M2 21h20M3.5 13.3c6 0 10.6 2.8 14 7.7M11.5 15.1q3-2.9 9-3"/>' +
   '<circle cx="10" cy="8.65" r="2.3" fill="currentColor" stroke="none"/></g>';
 var DEFAULT_SETTINGS2 = {
-  folderPath: "00-Inbox/\u901F\u8BB0",
+  folderPath: "",
   quickTags: [],
   maxCards: 500,
   trash: [],
@@ -1915,8 +1915,14 @@ var CardsView = class extends ItemView2 {
     }
     this._refreshing = true;
     try {
+      const folder = this.plugin.folderPathSafe();
       const cards = await this.plugin.readAllCards();
       if (!this.state) return;
+      if (folder !== this.plugin.folderPathSafe()) {
+        this._dirty = true;
+        return;
+      }
+      this._loadedFolder = folder;
       this.state.cards = cards;
       this._loadedOnce = true;
       this.plugin.refreshRefs();
@@ -1940,7 +1946,7 @@ var CardsView = class extends ItemView2 {
    */
   applyFileCards(path, content) {
     if (!this.state) return;
-    if (!this._loadedOnce) {
+    if (!this._loadedOnce || this._loadedFolder !== this.plugin.folderPathSafe() || !this.plugin.isCardFilePath(path)) {
       this.refresh();
       return;
     }
@@ -2491,6 +2497,7 @@ var CardsView = class extends ItemView2 {
     const items = [
       { title: countLine, icon: "arrow-right", disabled: true },
       { separator: true },
+      ...this.plugin.folderMenuItems(),
       {
         title: this.state.selectMode ? "\u9000\u51FA\u591A\u9009" : "\u591A\u9009",
         icon: "list-checks",
@@ -2913,6 +2920,7 @@ var CardsView = class extends ItemView2 {
     this.renderSelectBar();
     if (!list.length) {
       const empty = el.createDiv({ cls: "qm-empty" });
+      if (this.plugin.renderFolderPrompt(empty)) return;
       if (this.state.cards.length === 0) {
         empty.createDiv({ text: "\u8FD8\u6CA1\u6709\u5361\u7247\u3002" });
         empty.createDiv({ text: "\u5728\u4E0A\u9762\u5199\u4E00\u53E5\uFF0CCtrl+Enter \u8BB0\u4E0B\u3002" });
@@ -3651,9 +3659,14 @@ var QuickMemoSettingTab = class extends PluginSettingTab2 {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.createEl("h3", { text: "Helm \u8BBE\u7F6E" });
-    new Setting2(containerEl).setName("\u5361\u7247\u6587\u4EF6\u5939").setDesc(
-      "\u5361\u7247\u6309\u6708\u5B58\u6210 YYYY-MM.md\u3002\u6587\u4EF6\u5939\u4E0D\u5B58\u5728\u4F1A\u81EA\u52A8\u521B\u5EFA\uFF1B\u5207\u6362\u65F6\u4F1A\u5148\u68C0\u67E5\u76EE\u6807\u6587\u4EF6\u5939\u91CC\u5DF2\u6709\u7684\u5E74\u6708\u6587\u4EF6\uFF0C\u53D1\u73B0\u4E0D\u50CF\u5361\u7247\u6587\u4EF6\uFF08\u6BD4\u5982\u65E5\u8BB0\u3001\u526A\u85CF\uFF09\u5C31\u62D2\u7EDD\u5207\u6362\uFF0C\u907F\u514D\u8BEF\u6539\u522B\u7684\u7B14\u8BB0\u3002"
-    ).addText((t) => {
+    const folderSetting = new Setting2(containerEl).setName("卡片文件夹").setDesc(
+      "卡片按月存为 YYYY-MM.md。请绑定当前仓库里的文件夹，切换前会检查已有的年月文件。"
+    );
+    if (this.plugin.helmHost) {
+      folderSetting.addButton((button) => button.setButtonText(this.plugin.folderPathSafe() || "绑定或新建文件夹").onClick(async () => {
+        if (await this.plugin.ensureCardFolder(true)) this.display();
+      }));
+    } else folderSetting.addText((t) => {
       t.setValue(this.plugin.settings.folderPath);
       const apply = async () => {
         const val = String(t.getValue() || "").trim().replace(/^\/+|\/+$/g, "");
@@ -3662,8 +3675,8 @@ var QuickMemoSettingTab = class extends PluginSettingTab2 {
           return;
         }
         const check = await this.plugin.validateFolderTarget(val);
-        if (!check.ok) {
-          new Notice2("\u672A\u5207\u6362\uFF1A" + check.reason, 8e3);
+        if (!check.ok || !(this.app.vault.getAbstractFileByPath(val) instanceof TFolder)) {
+          new Notice2("未切换：" + (check.reason || "请先在当前仓库新建该文件夹"), 8e3);
           t.setValue(this.plugin.settings.folderPath);
           return;
         }
@@ -3735,6 +3748,8 @@ var QuickMemoPlugin = class extends Plugin2 {
   buildRefIndex() {
     const items = [];
     if (!this.app || !this.app.metadataCache) return /* @__PURE__ */ new Map();
+    const folder = this.folderPathSafe();
+    if (!folder) return new Map();
     let files = [];
     try {
       files = this.app.vault.getMarkdownFiles() || [];
@@ -3747,7 +3762,7 @@ var QuickMemoPlugin = class extends Plugin2 {
       nameCount.set(b, (nameCount.get(b) || 0) + 1);
     }
     for (const f of files) {
-      if (this.isCardFilePath(f.path)) continue;
+      if (this.isCardFilePath(f.path, folder)) continue;
       let cache = null;
       try {
         cache = this.app.metadataCache.getFileCache(f);
@@ -3768,7 +3783,7 @@ var QuickMemoPlugin = class extends Plugin2 {
             dest = null;
           }
           if (!dest || !dest.path) continue;
-          if (!this.isCardFilePath(dest.path)) continue;
+          if (!this.isCardFilePath(dest.path, folder)) continue;
           const base = qmBaseName(dest.path);
           items.push({
             sourcePath: f.path,
@@ -3998,7 +4013,9 @@ var QuickMemoPlugin = class extends Plugin2 {
       // 用 J 而不是 K：Mod+K 是核心命令「插入 Markdown 链接」的默认键，
       // 在编辑器里会同时插入 []() 并弹出速记窗，属于硬冲突。
       hotkeys: [{ modifiers: ["Mod"], key: "J" }],
-      callback: () => new CaptureModal(this.app, this).open()
+      callback: async () => {
+        if (await this.ensureCardFolder()) new CaptureModal(this.app, this).open();
+      }
     });
     this.addCommand({
       id: "insert-card",
@@ -4117,7 +4134,7 @@ var QuickMemoPlugin = class extends Plugin2 {
   async loadSettings() {
     const data = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS2, data || {});
-    if (data && data.filePath && !data.folderPath) {
+    if (data && data.filePath && data.folderPath == null) {
       const old = String(data.filePath);
       const idx = old.lastIndexOf("/");
       this.settings.folderPath = idx > 0 ? old.slice(0, idx) : DEFAULT_SETTINGS2.folderPath;
@@ -4205,13 +4222,44 @@ var QuickMemoPlugin = class extends Plugin2 {
   }
   /* ---------------- 路径 ---------------- */
   folderPathSafe() {
+    // 宿主负责识别已绑定的旧库和失效路径，不能用子插件的旧配置兜底。
+    if (this.helmHost) return this.helmHost.cardFolderPath();
     const raw = String(this.settings.folderPath || "").replace(/^\/+|\/+$/g, "");
-    return raw === "." ? "" : raw;
+    if (!raw || raw === "." || raw.includes("..")) return "";
+    return this.app.vault.getAbstractFileByPath(raw) instanceof TFolder ? raw : "";
+  }
+  async ensureCardFolder(change = false) {
+    const current = this.folderPathSafe();
+    if (current && !change) return current;
+    if (!this.helmHost) {
+      new Notice2("请在设置中绑定当前仓库的卡片文件夹。");
+      return null;
+    }
+    const path = await this.helmHost.ensureModuleFolder("cards", change);
+    return path && path === this.folderPathSafe() ? path : null;
+  }
+  folderMenuItems() {
+    if (!this.helmHost) return [];
+    return [{
+      title: this.folderPathSafe() ? "更换卡片文件夹" : "绑定或新建卡片文件夹",
+      icon: "folder-open",
+      onClick: () => this.ensureCardFolder(true)
+    }];
+  }
+  renderFolderPrompt(el) {
+    if (this.folderPathSafe()) return false;
+    if (!this.helmHost) {
+      el.createDiv({ text: "请在设置中绑定当前仓库的卡片文件夹。" });
+      return true;
+    }
+    el.createDiv({ text: "请选择当前仓库中的文件夹，卡片将按月保存。" });
+    const button = el.createEl("button", { cls: "qm-mini-btn is-primary", text: "绑定或新建文件夹" });
+    button.onclick = () => this.ensureCardFolder();
+    return true;
   }
   monthPath(m) {
     const folder = this.folderPathSafe();
-    const name = m.format("YYYY-MM") + ".md";
-    return folder ? folder + "/" + name : name;
+    return folder ? folder + "/" + m.format("YYYY-MM") + ".md" : "";
   }
   /**
    * 写入前的路径断言：只允许改「当前文件夹下、按月命名」的文件，
@@ -4246,7 +4294,7 @@ var QuickMemoPlugin = class extends Plugin2 {
       try {
         content = await this.app.vault.cachedRead(f);
       } catch (e) {
-        continue;
+        return { ok: false, reason: "无法读取 " + f.name + "，请检查文件后重试" };
       }
       if (!qmLooksLikeCardFile(content)) {
         return { ok: false, reason: f.name + " \u91CC\u6709\u5361\u7247\u4EE5\u5916\u7684\u5185\u5BB9\uFF0C\u50CF\u662F\u522B\u7684\u7B14\u8BB0" };
@@ -4254,24 +4302,11 @@ var QuickMemoPlugin = class extends Plugin2 {
     }
     return { ok: true };
   }
-  async ensureFolder(dir) {
-    const parts = String(dir || "").split("/").filter(Boolean);
-    let cur = "";
-    for (const p of parts) {
-      cur = cur ? cur + "/" + p : p;
-      if (!this.app.vault.getAbstractFileByPath(cur)) {
-        try {
-          await this.app.vault.createFolder(cur);
-        } catch (e) {
-        }
-      }
-    }
-  }
   async ensureFileAt(path) {
+    // 只创建已绑定文件夹里的月文件。文件夹只能由用户在选择器里新建。
+    if (!this.isCardFilePath(path)) throw new Error("请先绑定对应的卡片文件夹");
     const exist = this.app.vault.getAbstractFileByPath(path);
     if (exist instanceof TFile) return exist;
-    const idx = path.lastIndexOf("/");
-    if (idx > 0) await this.ensureFolder(path.slice(0, idx));
     try {
       return await this.app.vault.create(path, "");
     } catch (e) {
@@ -4282,18 +4317,19 @@ var QuickMemoPlugin = class extends Plugin2 {
   }
   /* ---------------- 读取 ---------------- */
   listCardFiles() {
-    const folder = this.app.vault.getAbstractFileByPath(this.settings.folderPath);
+    const path = this.folderPathSafe();
+    if (!path) return [];
+    const folder = this.app.vault.getAbstractFileByPath(path);
     if (!(folder instanceof TFolder)) return [];
     return folder.children.filter((f) => f instanceof TFile && MONTH_FILE_RE.test(f.name)).sort((a, b) => a.name < b.name ? -1 : 1);
   }
-  isCardFilePath(path) {
-    const folder = this.folderPathSafe();
+  isCardFilePath(path, folder = this.folderPathSafe()) {
     if (!folder) return false;
     const p = String(path || "");
-    if (p.indexOf(folder + "/") !== 0) return false;
-    return MONTH_FILE_RE.test(p.split("/").pop() || "");
+    return p.startsWith(folder + "/") && MONTH_FILE_RE.test(p.slice(folder.length + 1));
   }
   async readAllCards() {
+    const folder = this.folderPathSafe();
     const files = this.listCardFiles();
     const opts = { strict: this.settings.strictCardId !== false };
     const chunks = await Promise.all(
@@ -4311,6 +4347,7 @@ var QuickMemoPlugin = class extends Plugin2 {
         return content ? parseCards(content, f.path, opts) : [];
       })
     );
+    if (folder !== this.folderPathSafe()) return [];
     const all = [];
     for (const c of chunks) all.push(...c);
     return sortCards(all);
@@ -4333,22 +4370,20 @@ var QuickMemoPlugin = class extends Plugin2 {
   }
   /** 快速记录弹窗用：面板已加载就直接用内存里的，避免每次开弹窗都读盘 */
   async cardsForSuggest() {
+    const folder = this.folderPathSafe();
+    if (!folder) return [];
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_QM)) {
       const v = leaf.view;
-      if (v && v._loadedOnce && v.state && Array.isArray(v.state.cards)) return this.filterPrivateCards(v.state.cards);
+      if (v && v._loadedOnce && v._loadedFolder === folder && v.state && Array.isArray(v.state.cards)) return this.filterPrivateCards(v.state.cards);
     }
     return this.filterPrivateCards(await this.readAllCards());
   }
   /* ---------------- 写入 ---------------- */
   async mutateFile(path, fn) {
-    const folder = this.folderPathSafe();
-    const name = String(path).split("/").pop();
-    if (!folder || String(path).indexOf(folder + "/") !== 0 || !MONTH_FILE_RE.test(name)) {
-      throw new Error("\u62D2\u7EDD\u5199\u5165\u975E\u5361\u7247\u6587\u4EF6\uFF1A" + path);
-    }
     const file = await this.ensureFileAt(path);
     let written = null;
     await this.app.vault.process(file, (data) => {
+      if (!this.checkManagedFile(file).ok) throw new Error("卡片文件夹已更改，请重试");
       const res = fn(String(data || ""));
       const next = typeof res === "string" ? res : data;
       if (next !== data) written = next;
@@ -4522,7 +4557,11 @@ var QuickMemoPlugin = class extends Plugin2 {
     let written = null;
     let reason = "";
     let usedTime = "";
-    const target = await this.ensureFileAt(item.filePath);
+    const target = this.app.vault.getAbstractFileByPath(item.filePath);
+    if (!this.checkManagedFile(target, item.date).ok) {
+      new Notice2("原卡片文件不在当前文件夹中，请重新检查。");
+      return false;
+    }
     await this.app.vault.process(target, (data) => {
       const guard = this.checkManagedFile(this.app.vault.getAbstractFileByPath(item.filePath), item.date);
       if (!guard.ok) {
@@ -4577,7 +4616,11 @@ var QuickMemoPlugin = class extends Plugin2 {
     let written = null;
     let reason = "";
     const removed = [];
-    const target = await this.ensureFileAt(item.filePath);
+    const target = this.app.vault.getAbstractFileByPath(item.filePath);
+    if (!this.checkManagedFile(target, item.date).ok) {
+      new Notice2("原卡片文件不在当前文件夹中，请重新检查。");
+      return false;
+    }
     await this.app.vault.process(target, (data) => {
       const guard = this.checkManagedFile(this.app.vault.getAbstractFileByPath(item.filePath), item.date);
       if (!guard.ok) {
@@ -4764,15 +4807,16 @@ var QuickMemoPlugin = class extends Plugin2 {
   }
   /* ---------------- 增 ---------------- */
   async appendCard(text, opts) {
-    const now = moment();
-    const date = now.format("YYYY-MM-DD");
-    const time = now.format("HH:mm");
-    const path = this.monthPath(now);
     const bodyLines = qmBodyLines(text);
     if (!bodyLines.length) {
       new Notice2("\u5199\u70B9\u4EC0\u4E48\u518D\u8BB0\u4E0B\u5427");
       return false;
     }
+    if (!await this.ensureCardFolder()) return false;
+    const now = moment();
+    const date = now.format("YYYY-MM-DD");
+    const time = now.format("HH:mm");
+    const path = this.monthPath(now);
     let madeId = "";
     try {
       await this.mutateFile(path, (content) => {
@@ -5028,22 +5072,26 @@ var QuickMemoPlugin = class extends Plugin2 {
     }, 1200);
   }
   async warmCards() {
+    const folder = this.folderPathSafe();
     try {
-      this._cardCache = await this.readAllCards();
+      const cards = await this.readAllCards();
+      if (folder !== this.folderPathSafe()) return;
+      this._cardCacheFolder = folder;
+      this._cardCache = cards;
     } catch (e) {
       this._cardCache = this._cardCache || [];
     }
   }
   /** 面板打开时用的数据：没预热过就现读一次，绝不给一个空列表 */
   async suggestCardsAsync(query) {
-    if (!this._cardCache || !this._cardCache.length) await this.warmCards();
+    if (this._cardCacheFolder !== this.folderPathSafe() || !this._cardCache || !this._cardCache.length) await this.warmCards();
     return this.suggestCards(query);
   }
   /**
    * 打开选卡片面板。记下此刻的光标位置：面板是模态的，
    * 打开后编辑器会失焦，等选定再读光标可能已经是别处的了。
    */
-  openCardPicker() {
+  async openCardPicker() {
     const ed = this.currentEditor();
     let from = null;
     let to = null;
@@ -5056,7 +5104,7 @@ var QuickMemoPlugin = class extends Plugin2 {
         to = null;
       }
     }
-    new CardPickerModal(this.app, this, { editor: ed, from, to }).open();
+    if (await this.ensureCardFolder()) new CardPickerModal(this.app, this, { editor: ed, from, to }).open();
   }
   /** 当前笔记的标签，用来给候选加权（同一主题的卡片更容易被想起来） */
   currentNoteTags() {
@@ -5090,6 +5138,7 @@ var QuickMemoPlugin = class extends Plugin2 {
    * 口径：字面命中为主，不装语义——写卡片和写文章用的是同一批词。
    */
   suggestCards(query) {
+    if (this._cardCacheFolder !== this.folderPathSafe()) return [];
     const cards = this._cardCache || [];
     if (!cards.length) return [];
     const raw = String(query || "").trim();
@@ -5808,6 +5857,7 @@ var QuickMemoPlugin = class extends Plugin2 {
     await this.saveSettings(false);
   }
   async restoreTrash(uid) {
+    if (!await this.ensureCardFolder()) return;
     const i = this.settings.trash.findIndex((t) => t.uid === uid);
     if (i === -1) {
       new Notice2("\u8FD9\u6761\u8BB0\u5F55\u5DF2\u7ECF\u4E0D\u5728\u300C\u6700\u8FD1\u5220\u9664\u300D\u91CC\u4E86");
@@ -5816,6 +5866,10 @@ var QuickMemoPlugin = class extends Plugin2 {
     const entry = this.settings.trash[i];
     if (!entry.filePath) {
       new Notice2("\u65E0\u6CD5\u6062\u590D\uFF1A\u8FD9\u6761\u8BB0\u5F55\u91CC\u6CA1\u6709\u6587\u4EF6\u8DEF\u5F84");
+      return;
+    }
+    if (!this.isCardFilePath(entry.filePath)) {
+      new Notice2("请先切换到这张卡片原来的文件夹，再恢复。");
       return;
     }
     const file = await this.ensureFileAt(entry.filePath);
@@ -5874,12 +5928,14 @@ var QuickMemoPlugin = class extends Plugin2 {
     }
   }
   async openCurrentMonthFile() {
+    if (!await this.ensureCardFolder()) return;
     const path = this.monthPath(moment());
     const file = await this.ensureFileAt(path);
     const leaf = this.app.workspace.getLeaf(false);
     await leaf.openFile(file);
   }
   async activateView() {
+    if (!await this.ensureCardFolder()) return;
     const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_QM);
     if (existing.length) {
       this.app.workspace.revealLeaf(existing[0]);

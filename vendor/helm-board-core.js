@@ -274,9 +274,8 @@ function firstNumber(values) {
   }
   return null;
 }
-var GALLERY_FOLDER = "\u753B\u5E03";
 var DEFAULT_GALLERY_SETTINGS = {
-  boardFolder: GALLERY_FOLDER
+  boardFolder: ""
 };
 var DEFAULT_CONTEXT_POLICY = {
   safetyTokens: 1024,
@@ -405,14 +404,15 @@ function blankBoardData() {
 }
 async function nextBoardPath(app, folder) {
   const dir = folder.replace(/^\/+|\/+$/g, "");
+  if (!dir) throw new Error("请先选择画布文件夹");
   const adapter = app.vault.adapter;
   const base = "\u672A\u547D\u540D";
   let name = `${base}.${BOARD_EXTENSION}`;
   let index = 1;
-  let path = dir ? `${dir}/${name}` : name;
+  let path = dir + "/" + name;
   while (await adapter.exists(path)) {
     name = `${base} ${index}.${BOARD_EXTENSION}`;
-    path = dir ? `${dir}/${name}` : name;
+    path = dir + "/" + name;
     index += 1;
   }
   return path;
@@ -563,12 +563,11 @@ function stamp(time) {
   return `${day} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 function isBoardPath(path, folder) {
-  if (!path.toLowerCase().endsWith(`.${BOARD_EXTENSION}`))
-    return false;
-  if (!folder)
-    return true;
-  const prefix = folder.replace(/^\/+|\/+$/g, "");
-  return !prefix || path.startsWith(`${prefix}/`);
+  const root = boardRootFolder(folder);
+  return !!root && path.startsWith(root + "/") && path.toLowerCase().endsWith("." + BOARD_EXTENSION);
+}
+function isBoardGroupKey(key) {
+  return key.split("/").every((part) => part && part !== "." && part !== ".." && !part.includes("\\"));
 }
 async function listBoardItems(app, folder) {
   var _a;
@@ -608,10 +607,6 @@ async function listBoardItems(app, folder) {
     });
   }
   return items;
-}
-async function createBoardItem(app, folder) {
-  const path = await nextBoardPath(app, folder);
-  return app.vault.create(path, JSON.stringify(blankBoardData(), null, 2));
 }
 function listSignature(items, sort) {
   return [
@@ -754,13 +749,26 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
     }
     new import_obsidian3.Notice(`\u753B\u5E03\u96C6${stage}\u5931\u8D25\uFF1A${message}`);
   }
+  syncFolder() {
+    const folder = this.plugin.helmFolder;
+    if (folder !== this.folder) {
+      this.folder = folder;
+      this.signature = "";
+      this.items = [];
+      this.dragPaths = null;
+      this.selected.clear();
+    }
+    return folder;
+  }
   async loadItems() {
+    const folder = this.syncFolder();
     let items = [];
     try {
-      items = await listBoardItems(this.app, this.plugin.helmFolder);
+      if (folder) items = await listBoardItems(this.app, folder);
     } catch (e) {
       new import_obsidian3.Notice("\u8BFB\u53D6\u753B\u5E03\u5217\u8868\u5931\u8D25");
     }
+    if (folder !== this.plugin.helmFolder) return;
     items = [...items].sort((a, b) => {
       if (this.sortMode === "name")
         return a.title.localeCompare(b.title, "zh-CN");
@@ -781,6 +789,14 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
     const scroll = scrolled ? scrolled.scrollTop : 0;
     this.clearRoot(root);
     root.classList.add("cl-root");
+    if (!this.syncFolder()) {
+      const empty = node("div", "vw-empty");
+      empty.appendChild(simpleButton("绑定或新建画布文件夹", "vw-primary is-large", async () => {
+        if (await this.plugin.ensureBoardFolder()) await this.loadItems();
+      }));
+      root.appendChild(empty);
+      return;
+    }
     const frame = node("div", "nvg-frame");
     const toolbar = node("div", "nvg-top");
     toolbar.appendChild(this.buildHead());
@@ -946,7 +962,8 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
   }
   async createBoardIn(groupKey) {
     const root = boardRootFolder(this.plugin.helmFolder);
-    const folder = groupKey ? root ? root + "/" + groupKey : groupKey : root;
+    if (!root || (groupKey && !isBoardGroupKey(groupKey))) return;
+    const folder = groupKey ? root + "/" + groupKey : root;
     try {
       await this.plugin.createGalleryBoardIn(folder);
       await this.loadItems();
@@ -983,7 +1000,7 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
     title.textContent = searching ? "\u6CA1\u6709\u5339\u914D\u7684\u753B\u5E03" : "\u8FD8\u6CA1\u6709\u753B\u5E03";
     const hint = document.createElement("p");
     hint.className = "vw-empty-hint";
-    hint.textContent = searching ? "\u6362\u4E2A\u5173\u952E\u8BCD\u8BD5\u8BD5\uFF0C\u641C\u7D22\u8303\u56F4\u5305\u62EC\u753B\u5E03\u540D\u79F0\u548C\u753B\u5E03\u4E0A\u7684\u6587\u5B57\u3002" : "\u65B0\u5EFA\u7684\u753B\u5E03\u4F1A\u5B58\u8FDB\u300C\u753B\u5E03\u300D\u6587\u4EF6\u5939\uFF0C\u548C\u6587\u4EF6\u6811\u5B8C\u5168\u540C\u6B65\u3002";
+    hint.textContent = searching ? "换个关键词试试，搜索范围包括画布名称和画布上的文字。" : "新画布将保存在仓库的「" + boardRootFolder(this.plugin.helmFolder) + "」文件夹中。";
     const button = document.createElement("button");
     button.className = "vw-primary is-large";
     if (searching) {
@@ -1165,6 +1182,11 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
   /** 顶栏 ⋯ 只放全局动作；排序与多选在第二行各有一处入口，不重复。 */
   showMoreMenu(event) {
     const menu = new import_obsidian3.Menu();
+    if (this.plugin.helmHost) {
+      menu.addItem((item) => item.setTitle("更换画布文件夹").setIcon("folder-open").onClick(async () => {
+        if (await this.plugin.ensureBoardFolder(true)) await this.loadItems();
+      }));
+    }
     menu.addItem((item) => item.setTitle("\u65B0\u5EFA\u5206\u7EC4\u2026").setIcon("folder-plus").onClick(() => {
       void this.createGroup();
     }));
@@ -1210,19 +1232,22 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
     apply();
     window.requestAnimationFrame(apply);
   }
-  createGroup() {
-    const root = boardRootFolder(this.plugin.helmFolder);
+  async createGroup() {
+    const root = await this.plugin.ensureBoardFolder();
+    if (!root) return;
     new RenameModal(this.app, "", (value) => {
       void this.createGroupFolder(root, value);
     }, "\u65B0\u5EFA\u5206\u7EC4", "\u65B0\u5EFA").open();
   }
   async createGroupFolder(root, value) {
+    if (!root || root !== this.plugin.helmFolder) return;
     const name = String(value || "").trim().replace(/[\\/:*?"<>|]/g, "").trim();
     if (!name) {
       new import_obsidian3.Notice("\u5206\u7EC4\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A");
       return;
     }
-    const path = root ? root + "/" + name : name;
+    if (!isBoardGroupKey(name)) return;
+    const path = root + "/" + name;
     try {
       if (this.app.vault.getAbstractFileByPath(path)) {
         new import_obsidian3.Notice("\u540C\u540D\u5206\u7EC4\u5DF2\u5B58\u5728");
@@ -1261,7 +1286,8 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
   async deleteGroup(group) {
     if (!group || !group.key) return;
     const root = boardRootFolder(this.plugin.helmFolder);
-    const path = root ? root + "/" + group.key : group.key;
+    if (!root || root !== this.folder || !isBoardGroupKey(group.key)) return;
+    const path = root + "/" + group.key;
     const folder = this.app.vault.getAbstractFileByPath(path);
     if (!folder) {
       new import_obsidian3.Notice("分组文件夹不存在");
@@ -1292,6 +1318,8 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
       const listing = await this.app.vault.adapter.list(path);
       remaining = [...listing.files || [], ...listing.folders || []];
     } catch (e) {
+      new import_obsidian3.Notice("无法检查分组目录，已取消删除分组");
+      return;
     }
     if (remaining.length) {
       await this.loadItems();
@@ -1299,7 +1327,8 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
       return;
     }
     try {
-      await this.app.vault.adapter.rmdir(path, true);
+      if (root !== this.plugin.helmFolder) return;
+      await this.app.vault.adapter.rmdir(path, false);
       this.signature = "";
       await this.loadItems();
       new import_obsidian3.Notice(moved ? `分组已删除，${moved} 块画布已移到未分组` : "分组已删除");
@@ -1513,10 +1542,13 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
     }, "\u91CD\u547D\u540D\u767D\u677F").open();
   }
   async renameBoardFile(file, value) {
-    if (!value || value === file.basename)
+    if (!isBoardPath(file.path, this.plugin.helmFolder)) return;
+    if (!value || value === file.basename) return;
+    if (/[\\/]/.test(value)) {
+      new import_obsidian3.Notice("画布名称不能包含路径分隔符");
       return;
-    const folder = file.parent ? file.parent.path : "";
-    const nextPath = (folder && folder !== "/" ? folder + "/" : "") + value + "." + (file.extension || BOARD_EXTENSION);
+    }
+    const nextPath = file.path.slice(0, file.path.lastIndexOf("/") + 1) + value + "." + (file.extension || BOARD_EXTENSION);
     try {
       await this.app.fileManager.renameFile(file, nextPath);
       await this.loadItems();
@@ -1527,6 +1559,7 @@ var BoardGalleryView = class extends import_obsidian3.ItemView {
   async deleteBoards(files, exitMulti = false) {
     let removed = 0;
     for (const file of files) {
+      if (!isBoardPath(file.path, this.plugin.helmFolder)) continue;
       try {
         await this.app.fileManager.trashFile(file);
         removed += 1;
@@ -1686,7 +1719,8 @@ function boardGroupBoards(items, rootFolder, extraKeys) {
 /** 画布根目录下已有的子文件夹（含嵌套），用于把「新建但还没有画布」的分组也显示出来。 */
 function boardFolderGroupKeys(app, rootFolder) {
   const root = boardRootFolder(rootFolder);
-  const base = root ? app.vault.getAbstractFileByPath(root) : app.vault.getRoot();
+  if (!root) return [];
+  const base = app.vault.getAbstractFileByPath(root);
   const out = [];
   if (!base || !Array.isArray(base.children)) return [];
   const walk = (folder, prefix) => {
@@ -1707,22 +1741,17 @@ function isFavoriteBoard(settings, path) {
 /** 把画布移到分组文件夹；重名自动加后缀。返回是否真的移动了。 */
 async function moveBoardToFolder(app, file, rootFolder, groupKey) {
   const root = boardRootFolder(rootFolder);
-  const target = groupKey ? root ? root + "/" + groupKey : groupKey : root;
-  if (boardFolderKey(file) === target) return false;
-  if (target) {
-    try {
-      await app.vault.createFolder(target);
-    } catch (e) {
-    }
-  }
+  if (!isBoardPath(file.path, root) || (groupKey && !isBoardGroupKey(groupKey))) return false;
+  const target = groupKey ? root + "/" + groupKey : root;
+  if (boardFolderKey(file) === target || !Array.isArray(app.vault.getAbstractFileByPath(target)?.children)) return false;
   const ext = file.extension;
   const base = file.basename;
   let name = base + "." + ext;
-  let path = target ? target + "/" + name : name;
+  let path = target + "/" + name;
   let index = 1;
   while (app.vault.getAbstractFileByPath(path)) {
     name = base + "-" + index + "." + ext;
-    path = target ? target + "/" + name : name;
+    path = target + "/" + name;
     index += 1;
   }
   await app.fileManager.renameFile(file, path);
@@ -2609,23 +2638,8 @@ var ConfirmModal = class extends import_obsidian9.Modal {
     this.contentEl.empty();
   }
 };
-var import_obsidian10 = require("obsidian");
 var DATE_HEADING = /^##[ \t]+(\d{4}-\d{2}-\d{2})[ \t]*$/;
 var CARD_BODY_LINE = /^(\d{1,2}:\d{2})[ \t]+/;
-async function resolveCardFolder(app, fallback) {
-  const adapter = app.vault.adapter;
-  const configPath = ".obsidian/plugins/helm/data.json";
-  try {
-    if (await adapter.exists(configPath)) {
-      const raw = JSON.parse(await adapter.read(configPath));
-      if (typeof raw.folderPath === "string" && raw.folderPath.trim()) {
-        return raw.folderPath.trim().replace(/^\/+|\/+$/g, "");
-      }
-    }
-  } catch (error) {
-  }
-  return (fallback || "00-Inbox/\u901F\u8BB0").replace(/^\/+|\/+$/g, "");
-}
 function pad(value) {
   return String(value).padStart(2, "0");
 }
@@ -2699,19 +2713,17 @@ function insertIntoDateSection(lines, date, cardLines) {
   out.splice(insertAt, 0, ...block);
   return out;
 }
-async function appendCard(app, folder, content) {
+async function appendCard(plugin, folder, content) {
   var _a;
+  const app = plugin.app;
   const text = content.replace(/\r\n/g, "\n").trim();
-  if (!text)
+  if (!folder || folder !== plugin.cardFolder || !text)
     return null;
   const now = /* @__PURE__ */ new Date();
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const monthPath = `${folder}/${now.getFullYear()}-${pad(now.getMonth() + 1)}.md`;
   try {
-    if (folder && !await app.vault.adapter.exists(folder)) {
-      await app.vault.createFolder(folder).catch(() => void 0);
-    }
     let file = app.vault.getAbstractFileByPath(monthPath);
     if (!file) {
       const blockId2 = uniqueBlockId([]);
@@ -2726,12 +2738,13 @@ ${cardLines2.join("\n")}
         return null;
       return { file: monthPath, blockId: blockId2 };
     }
-    const original = await app.vault.read(file);
-    const lines = original.split("\n");
-    const blockId = uniqueBlockId(lines);
-    const cardLines = buildCardLines(text, time, blockId);
-    const next = insertIntoDateSection(lines, date, cardLines).join("\n");
-    await app.vault.modify(file, next);
+    let blockId;
+    await app.vault.process(file, (original) => {
+      if (folder !== plugin.cardFolder || file.path !== monthPath) throw new Error("卡片文件夹已更改");
+      const lines = original.split("\n");
+      blockId = uniqueBlockId(lines);
+      return insertIntoDateSection(lines, date, buildCardLines(text, time, blockId)).join("\n");
+    });
     const meta = await readCard(app, { file: monthPath, blockId, linkpath: "" });
     if (meta.stale)
       return null;
@@ -2745,26 +2758,15 @@ ${cardLines2.join("\n")}
   }
 }
 async function createNoteFromText(app, folder, content, title = "\u672A\u547D\u540D") {
-  const dir = folder.replace(/^\/+|\/+$/g, "");
+  const dir = boardRootFolder(folder);
+  if (!dir) return null;
   const base = title.trim() || "\u672A\u547D\u540D";
   try {
-    if (dir && !await app.vault.adapter.exists(dir)) {
-      await app.vault.createFolder(dir).catch(() => void 0);
-    }
-    const firstPath = dir ? `${dir}/${base}.md` : `${base}.md`;
-    const existing = app.vault.getAbstractFileByPath(firstPath);
-    if (existing instanceof import_obsidian10.TFile) {
-      const head = (await app.vault.read(existing)).slice(0, 32);
-      if (head.startsWith("\u6765\u6E90\uFF1A")) {
-        await app.vault.modify(existing, content);
-        return existing;
-      }
-    }
-    let index = existing ? 1 : 0;
+    let index = 0;
     let path = "";
     do {
       const name = index === 0 ? `${base}.md` : `${base} ${index}.md`;
-      path = dir ? `${dir}/${name}` : name;
+      path = dir + "/" + name;
       index += 1;
     } while (await app.vault.adapter.exists(path));
     return await app.vault.create(path, content);
@@ -3468,7 +3470,7 @@ var MEDIA_EXT = /* @__PURE__ */ new Set([
   "pdf"
 ]);
 var MAX_RESULTS = 40;
-async function searchInsertItems(app, cardFolderSetting, query, filter) {
+async function searchInsertItems(app, cardFolder, query, filter) {
   var _a, _b;
   const q = query.trim().toLowerCase();
   if (!q && !filter) {
@@ -3498,9 +3500,9 @@ async function searchInsertItems(app, cardFolderSetting, query, filter) {
     }
     return out;
   }
-  const cardFolder = await resolveCardFolder(app, cardFolderSetting);
+  if (filter === "card" && !cardFolder) return [];
   const markdownFiles = app.vault.getMarkdownFiles();
-  const isCardFile = (path) => !cardFolder || path.startsWith(`${cardFolder}/`);
+  const isCardFile = (path) => cardFolder && path.startsWith(cardFolder + "/") && /^\d{4}-\d{2}\.md$/.test(path.slice(cardFolder.length + 1));
   if (filter !== "note") {
     for (const file of markdownFiles.filter((item) => isCardFile(item.path))) {
       const refs = await listCardsInFile(app, file.path);
@@ -5322,18 +5324,22 @@ var _BoardView = class _BoardView2 extends import_obsidian16.TextFileView {
       new import_obsidian16.Notice("\u6E90\u7B14\u8BB0\u4E0D\u5B58\u5728");
       return;
     }
-    const baseName2 = source.basename;
-    const path = `${baseName2}-${node2.blockId}.md`;
-    const embed = `![[${node2.file.replace(/\.md$/, "")}#^${node2.blockId}]]
-`;
+    if (!node2.blockId || /[\\/]/.test(node2.blockId)) return;
+    const name = source.basename + "-" + node2.blockId + ".md";
+    const embed = "![[" + node2.file.replace(/\.md$/, "") + "#^" + node2.blockId + "]]\n";
     try {
-      let file = this.app.vault.getAbstractFileByPath(path);
-      if (!file) {
-        file = await this.app.vault.create(path, embed);
-      } else {
-        const current = await this.app.vault.read(file);
-        if (current.trim() !== embed.trim()) {
-          await this.app.vault.modify(file, embed);
+      // 复用旧版生成的根目录预览，不覆盖同名笔记。
+      let file = this.app.vault.getAbstractFileByPath(name);
+      if (!(file instanceof import_obsidian16.TFile) || (await this.app.vault.read(file)).trim() !== embed.trim()) {
+        const folder = await this.plugin.ensureModuleFolder("work");
+        if (!folder) return;
+        const path = folder + "/" + name;
+        file = this.app.vault.getAbstractFileByPath(path);
+        if (!file) {
+          file = await this.app.vault.create(path, embed);
+        } else if (!(file instanceof import_obsidian16.TFile) || (await this.app.vault.read(file)).trim() !== embed.trim()) {
+          new import_obsidian16.Notice("同名笔记已存在，无法创建卡片预览");
+          return;
         }
       }
       const leaf = this.app.workspace.getLeaf(mode === "window" ? "window" : "tab");
@@ -5642,7 +5648,7 @@ var _BoardView = class _BoardView2 extends import_obsidian16.TextFileView {
     return cleaned.slice(0, 15).trim() || "\u672A\u547D\u540D";
   }
   async convertCardToNote(node2) {
-    var _a, _b;
+    var _b;
     if (node2.type !== "card")
       return;
     const current = this.nodeMap.get(node2.id);
@@ -5670,7 +5676,8 @@ source: "${link}"
 
 ${text}
 `;
-    const folder = (_a = this.plugin.settings.boardFolder) != null ? _a : "";
+    const folder = await this.plugin.ensureModuleFolder("work");
+    if (!folder) return;
     const file = await createNoteFromText(this.app, folder, content, title);
     if (!file) {
       new import_obsidian16.Notice("\u8F6C\u6362\u5931\u8D25\uFF1A\u65E0\u6CD5\u521B\u5EFA\u7B14\u8BB0");
@@ -5706,8 +5713,9 @@ ${text}
       new import_obsidian16.Notice("\u5185\u5BB9\u4E3A\u7A7A\uFF0C\u65E0\u6CD5\u8F6C\u6362");
       return;
     }
-    const folder = await resolveCardFolder(this.app, this.plugin.settings.cardFolder);
-    const result = await appendCard(this.app, folder, text);
+    const folder = await this.plugin.ensureModuleFolder("cards");
+    if (!folder) return;
+    const result = await appendCard(this.plugin, folder, text);
     if (!result) {
       new import_obsidian16.Notice("\u8F6C\u6362\u5931\u8D25\uFF1A\u5199\u5165\u5361\u7247\u6587\u4EF6\u540E\u6821\u9A8C\u672A\u901A\u8FC7");
       return;
@@ -5749,7 +5757,7 @@ ${text}
     return node2;
   }
   async convertToNote(node2) {
-    var _a, _b;
+    var _b;
     const current = this.nodeMap.get(node2.id);
     if (!current || current.type !== "text")
       return;
@@ -5758,7 +5766,9 @@ ${text}
       new import_obsidian16.Notice("\u5185\u5BB9\u4E3A\u7A7A\uFF0C\u65E0\u6CD5\u8F6C\u6362");
       return;
     }
-    const file = await createNoteFromText(this.app, (_a = this.plugin.settings.boardFolder) != null ? _a : "", text);
+    const folder = await this.plugin.ensureModuleFolder("work");
+    if (!folder) return;
+    const file = await createNoteFromText(this.app, folder, text);
     if (!file) {
       new import_obsidian16.Notice("\u8F6C\u6362\u5931\u8D25\uFF1A\u65E0\u6CD5\u521B\u5EFA\u7B14\u8BB0\u6587\u4EF6");
       return;
@@ -8064,20 +8074,15 @@ ${head.content}` }, ...recent.slice(1)] : [{ role: "user", content: block }, ...
       void this.insertAIText(text, this.aiTargets);
       this.closeAiPanel();
     });
-    noteBtn.addEventListener("click", () => {
-      var _a2;
+    noteBtn.addEventListener("click", async () => {
       const text = currentAnswer();
       if (!text)
         return;
-      void createNoteFromText(
-        this.app,
-        (_a2 = this.plugin.settings.boardFolder) != null ? _a2 : "",
-        text,
-        "AI \u6574\u7406"
-      ).then((file) => {
-        if (file)
-          new import_obsidian16.Notice(`\u5DF2\u4FDD\u5B58\u4E3A ${file.basename}`);
-      });
+      const folder = await this.plugin.ensureModuleFolder("work");
+      if (!folder) return;
+      const file = await createNoteFromText(this.app, folder, text, "AI 整理");
+      if (!file) return;
+      new import_obsidian16.Notice("已保存为 " + file.basename);
       this.closeAiPanel();
     });
     overwriteBtn.addEventListener("click", () => {
@@ -8631,6 +8636,7 @@ ${head.content}` }, ...recent.slice(1)] : [{ role: "user", content: block }, ...
   }
   async openInsertPanel(world, fromId, fromSide, filter) {
     this.closeInsertPanel();
+    if (filter === "card" && !this.plugin.cardFolder && !await this.plugin.ensureModuleFolder("cards")) return;
     const rect = this.root.getBoundingClientRect();
     const boxWidth = 320;
     const screenX = world.x * this.scale + this.tx;
@@ -8709,7 +8715,7 @@ ${head.content}` }, ...recent.slice(1)] : [{ role: "user", content: block }, ...
       const mine = ++token;
       const found = await searchInsertItems(
         this.app,
-        this.plugin.settings.cardFolder,
+        this.plugin.cardFolder,
         query,
         filter
       );
@@ -8763,7 +8769,6 @@ ${head.content}` }, ...recent.slice(1)] : [{ role: "user", content: block }, ...
     window.setTimeout(() => input.focus(), 20);
   }
   async applyInsert(item, world, fromId, fromSide) {
-    var _a;
     let created = null;
     if (item.kind === "text") {
       created = await this.createTextNode(world);
@@ -8771,7 +8776,8 @@ ${head.content}` }, ...recent.slice(1)] : [{ role: "user", content: block }, ...
       if (item.file) {
         created = await this.addFileNode(item.file, world);
       } else {
-        const folder = (_a = this.plugin.settings.boardFolder) != null ? _a : "";
+        const folder = await this.plugin.ensureModuleFolder("work");
+        if (!folder) return;
         const file = await createNoteFromText(this.app, folder, "", "\u672A\u547D\u540D");
         if (file)
           created = await this.addFileNode(file.path, world);
@@ -10634,14 +10640,15 @@ var HelmBoardSettingTab = class extends import_obsidian20.PluginSettingTab {
     );
     this.divider(containerEl);
     new import_obsidian20.Setting(containerEl).setName("\u767D\u677F").setHeading();
-    new import_obsidian20.Setting(containerEl).setName("\u767D\u677F\u4FDD\u5B58\u4F4D\u7F6E").setDesc("\u65B0\u5EFA\u767D\u677F\u65F6\u628A\u6587\u4EF6\u5B58\u5230\u8FD9\u4E2A\u6587\u4EF6\u5939\uFF1B\u7559\u7A7A\u8868\u793A\u5E93\u6839\u76EE\u5F55\u3002\u6BCF\u6B21\u65B0\u5EFA\u90FD\u4F1A\u751F\u6210\u4E00\u4E2A\u72EC\u7ACB\u6587\u4EF6\u3002").addText(
-      (text) => text.setPlaceholder("\u7559\u7A7A = \u5E93\u6839\u76EE\u5F55").setValue(this.plugin.settings.boardFolder).onChange(async (value) => {
+    new import_obsidian20.Setting(containerEl).setName("画布与笔记目录").setDesc("填写库内已有的文件夹路径。").addText(
+      (text) => text.setValue(this.plugin.helmFolder).onChange(async (value) => {
         this.plugin.settings.boardFolder = value.trim();
+        this.plugin.settings.helm.boardFolder = value.trim();
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian20.Setting(containerEl).setName("\u5361\u7247\u7B14\u8BB0\u76EE\u5F55").setDesc("\u4ECE\u767D\u677F\u8F6C\u6210\u5361\u7247\u65F6\u5199\u5230\u8FD9\u91CC\u3002\u7559\u7A7A\u5219\u81EA\u52A8\u8BFB Helm \u7684\u8BBE\u7F6E\uFF0C\u8BFB\u4E0D\u5230\u7528 00-Inbox/\u901F\u8BB0\u3002").addText(
-      (text) => text.setPlaceholder("\u7559\u7A7A = \u8DDF\u968F Helm").setValue(this.plugin.settings.cardFolder).onChange(async (value) => {
+    new import_obsidian20.Setting(containerEl).setName("卡片笔记目录").setDesc("填写库内已有的文件夹路径。").addText(
+      (text) => text.setValue(this.plugin.cardFolder).onChange(async (value) => {
         this.plugin.settings.cardFolder = value.trim();
         await this.plugin.saveSettings();
       })
@@ -10854,49 +10861,6 @@ var HelmBoardSettingTab = class extends import_obsidian20.PluginSettingTab {
   }
 };
 var SVG_NS2 = "http://www.w3.org/2000/svg";
-var LEGACY_GALLERY_FOLDER = "\u767D\u677F";
-var RenameBoardFolderModal = class extends import_obsidian21.Modal {
-  constructor(app, from, to, count2, onResult) {
-    super(app);
-    this.from = from;
-    this.to = to;
-    this.count = count2;
-    this.onResult = onResult;
-  }
-  onOpen() {
-    const el = this.contentEl;
-    while (el.firstChild)
-      el.removeChild(el.firstChild);
-    const heading2 = document.createElement("h2");
-    heading2.textContent = `\u628A\u300C${this.from}\u300D\u6539\u540D\u4E3A\u300C${this.to}\u300D\uFF1F`;
-    const detail = document.createElement("p");
-    detail.textContent = this.count ? `\u91CC\u9762\u7684 ${this.count} \u4E2A\u6587\u4EF6\u4F1A\u4E00\u8D77\u79FB\u52A8\uFF0C\u5185\u5BB9\u4E0D\u53D8\u3002\u4E5F\u53EF\u4EE5\u4FDD\u7559\u65E7\u6587\u4EF6\u5939\uFF0C\u7A0D\u540E\u81EA\u5DF1\u6574\u7406\u3002` : "\u8FD9\u4E2A\u6587\u4EF6\u5939\u662F\u7A7A\u7684\uFF0C\u6539\u540D\u4E0D\u4F1A\u5F71\u54CD\u4EFB\u4F55\u5185\u5BB9\u3002";
-    const row = document.createElement("div");
-    row.className = "helm-rename-actions";
-    const cancel = document.createElement("button");
-    cancel.textContent = "\u6682\u65F6\u4E0D\u6539";
-    cancel.addEventListener("click", () => {
-      this.close();
-      this.onResult(false);
-    });
-    const confirm = document.createElement("button");
-    confirm.className = "mod-cta";
-    confirm.textContent = "\u6539\u540D\u5E76\u7EE7\u7EED";
-    confirm.addEventListener("click", () => {
-      this.close();
-      this.onResult(true);
-    });
-    row.appendChild(cancel);
-    row.appendChild(confirm);
-    el.appendChild(heading2);
-    el.appendChild(detail);
-    el.appendChild(row);
-  }
-  onClose() {
-    while (this.contentEl.firstChild)
-      this.contentEl.removeChild(this.contentEl.firstChild);
-  }
-};
 function svgEl(tag, attrs) {
   const el = document.createElementNS(SVG_NS2, tag);
   for (const [key, value] of Object.entries(attrs))
@@ -10996,51 +10960,28 @@ var HelmBoardPlugin = class extends import_obsidian21.Plugin {
       }
     });
   }
-  /** Single folder used by the wall. Users can change it in data.json. */
+  // 内置版由宿主统一选择目录，独立版仅使用已有的显式配置。
   get helmFolder() {
-    var _a;
-    return ((_a = this.settings.helm) == null ? void 0 : _a.boardFolder) || "\u753B\u5E03";
+    if (this.helmHost) return this.helmHost.canvasFolderPath();
+    return boardRootFolder(this.settings.helm?.boardFolder || this.settings.boardFolder);
   }
-  async ensureBoardFolder() {
-    const path = this.helmFolder;
-    const existing = this.app.vault.getAbstractFileByPath(path);
-    if (existing instanceof import_obsidian21.TFolder)
-      return;
-    if (existing) {
-      new import_obsidian21.Notice(`\u300C${path}\u300D\u5DF2\u662F\u4E00\u4E2A\u6587\u4EF6\uFF0C\u4E0D\u80FD\u4F5C\u4E3A\u753B\u5E03\u6587\u4EF6\u5939\u3002`);
-      return;
-    }
-    const legacy = this.app.vault.getAbstractFileByPath(LEGACY_GALLERY_FOLDER);
-    if (legacy instanceof import_obsidian21.TFolder && path !== LEGACY_GALLERY_FOLDER) {
-      const confirmed = await new Promise((resolve) => {
-        new RenameBoardFolderModal(
-          this.app,
-          LEGACY_GALLERY_FOLDER,
-          path,
-          legacy.children.length,
-          resolve
-        ).open();
-      });
-      if (confirmed) {
-        try {
-          await this.app.vault.rename(legacy, path);
-          return;
-        } catch (error) {
-          new import_obsidian21.Notice(error instanceof Error ? error.message : "\u6587\u4EF6\u5939\u6539\u540D\u5931\u8D25");
-        }
-      }
-    }
-    try {
-      await this.app.vault.createFolder(path);
-    } catch (error) {
-      new import_obsidian21.Notice(error instanceof Error ? error.message : "\u521B\u5EFA\u753B\u5E03\u6587\u4EF6\u5939\u5931\u8D25");
-    }
+  get cardFolder() {
+    if (this.helmHost) return this.helmHost.cardFolderPath();
+    return boardRootFolder(this.settings.cardFolder);
   }
-  /** Ribbon / command entry: make the folder exist, then open or focus the
-   *  one board wall on the right. Never creates a second one. */
+  async ensureModuleFolder(id, change = false) {
+    if (this.helmHost) return this.helmHost.ensureModuleFolder(id, change);
+    const path = id === "canvas" ? this.helmFolder : id === "cards" ? this.cardFolder : boardRootFolder(this.settings.boardFolder);
+    if (path && this.app.vault.getAbstractFileByPath(path) instanceof import_obsidian21.TFolder) return path;
+    new import_obsidian21.Notice("请先在设置中选择已有文件夹");
+    return null;
+  }
+  async ensureBoardFolder(change = false) {
+    const folder = await this.ensureModuleFolder("canvas", change);
+    return folder && folder === this.helmFolder ? folder : null;
+  }
   async openBoardGallery() {
-    var _a, _b, _c;
-    await this.ensureBoardFolder();
+    if (!await this.ensureBoardFolder()) return;
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_GALLERY);
     const existing = leaves[0];
     if (existing) {
@@ -11064,25 +11005,21 @@ var HelmBoardPlugin = class extends import_obsidian21.Plugin {
       );
     }
   }
-  /** Create from inside the wall, so the file always lands in its folder. */
   async createGalleryBoard() {
-    await this.ensureBoardFolder();
-    const file = await createBoardItem(this.app, this.helmFolder);
-    await this.openBoardFile(file.path);
-    this.refreshHelm();
+    return this.createGalleryBoardIn("");
   }
-  /** 新建画布到指定分组文件夹（空字符串表示画布根目录）。 */
   async createGalleryBoardIn(folder) {
-    const target = String(folder || "").replace(/^\/+|\/+$/g, "");
-    if (target) {
-      try {
-        await this.app.vault.createFolder(target);
-      } catch (e) {
-      }
-    } else {
-      await this.ensureBoardFolder();
+    const root = await this.ensureBoardFolder();
+    if (!root) return;
+    const target = boardRootFolder(folder) || root;
+    if (target !== root && (!target.startsWith(root + "/") || !isBoardGroupKey(target) ||
+        !(this.app.vault.getAbstractFileByPath(target) instanceof import_obsidian21.TFolder))) {
+      new import_obsidian21.Notice("画布分组已变更，请重新选择");
+      return;
     }
-    const file = await createBoardItem(this.app, target || this.helmFolder);
+    const path = await nextBoardPath(this.app, target);
+    if (root !== this.helmFolder) return;
+    const file = await this.app.vault.create(path, JSON.stringify(blankBoardData(), null, 2));
     await this.openBoardFile(file.path);
     this.refreshHelm();
   }
@@ -11101,14 +11038,7 @@ var HelmBoardPlugin = class extends import_obsidian21.Plugin {
     }).open();
   }
   async createBoard() {
-    var _a;
-    const folder = (_a = this.settings.boardFolder) != null ? _a : "";
-    const path = await nextBoardPath(this.app, folder);
-    const file = await this.app.vault.create(
-      path,
-      JSON.stringify(blankBoardData(), null, 2)
-    );
-    await this.openBoardFile(file.path);
+    return this.createGalleryBoard();
   }
   async openBoardFile(path) {
     var _a;

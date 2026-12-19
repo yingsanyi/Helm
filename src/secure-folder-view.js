@@ -28,8 +28,6 @@ const {
 
 const DEFAULT_SECURE_MODULE_NAME = "拾光";
 const FOLDER_VERIFIER_TEXT = "Helm secure folder access verifier v1";
-const CARD_FOLDER = "00-Inbox/速记";
-
 function normalizeFolderPath(value) {
   return String(value || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
@@ -38,20 +36,6 @@ function pathIsInside(pathValue, folderValue) {
   const path = normalizeFolderPath(pathValue).toLocaleLowerCase();
   const folder = normalizeFolderPath(folderValue).toLocaleLowerCase();
   return !!folder && (path === folder || path.startsWith(folder + "/"));
-}
-
-function vaultFolders(app) {
-  const root = app && app.vault && app.vault.getRoot && app.vault.getRoot();
-  const folders = [];
-  const visit = (folder) => {
-    for (const child of (folder && folder.children) || []) {
-      if (!child || !Array.isArray(child.children)) continue;
-      if (child.path && !String(child.path).split("/").some((part) => part.startsWith("."))) folders.push(child);
-      visit(child);
-    }
-  };
-  visit(root);
-  return folders.sort((left, right) => String(left.path).localeCompare(String(right.path), undefined, { sensitivity: "base" }));
 }
 
 function makeButton(parent, label, className, onClick, title) {
@@ -68,50 +52,6 @@ function formatCharsShort(n) {
   const num = Number(n) || 0;
   if (num >= 10000) return (num / 10000).toFixed(1).replace(/\.0$/, "") + "万";
   return num.toLocaleString();
-}
-
-class SecureFolderPickerModal extends Modal {
-  constructor(app, currentPath, onSelect) {
-    super(app);
-    this.currentPath = normalizeFolderPath(currentPath);
-    this.onSelect = onSelect;
-  }
-  onOpen() {
-    this.modalEl.addClass("helm-folder-picker-modal");
-    this.contentEl.empty();
-    this.contentEl.createEl("h3", { text: "关联本地文件夹" });
-    this.contentEl.createEl("p", { text: "选择 Vault 中已有的文件夹。文件原地保留，Helm 不会改写或加密文件内容。" });
-    const search = this.contentEl.createEl("input", {
-      cls: "helm-folder-picker-search",
-      attr: { type: "search", placeholder: "筛选文件夹", autocomplete: "off" }
-    });
-    const list = this.contentEl.createDiv({ cls: "helm-folder-picker-list" });
-    const folders = vaultFolders(this.app).filter((folder) => {
-      const path = normalizeFolderPath(folder.path);
-      const cards = String(CARD_FOLDER || "").replace(/^\/+|\/+$/g, "");
-      return !cards || (!pathIsInside(path, cards) && !pathIsInside(cards, path));
-    });
-    const paint = () => {
-      list.empty();
-      const query = search.value.trim().toLocaleLowerCase();
-      const matches = folders.filter((folder) => String(folder.path).toLocaleLowerCase().includes(query));
-      if (!matches.length) {
-        list.createDiv({ cls: "helm-folder-picker-empty", text: folders.length ? "没有匹配的文件夹" : "Vault 中没有可关联的文件夹" });
-        return;
-      }
-      for (const folder of matches) {
-        const path = normalizeFolderPath(folder.path);
-        makeButton(list, path, "helm-folder-picker-item" + (path.toLocaleLowerCase() === this.currentPath.toLocaleLowerCase() ? " is-current" : ""), () => {
-          this.close();
-          this.onSelect(path);
-        });
-      }
-    };
-    search.addEventListener("input", paint);
-    paint();
-    window.setTimeout(() => search.focus(), 0);
-  }
-  onClose() { this.contentEl.empty(); }
 }
 
 class FolderPasswordModal extends Modal {
@@ -400,7 +340,7 @@ class SecureFolderView {
     const folder = this.folderPath();
     const folderRow = panel.createDiv({ cls: "helm-folder-locked-folder" });
     folderRow.createSpan({ text: folder ? (this.pendingFolderPath && this.pendingFolderPath !== this.plugin.settings.secureJournalFolder ? "已选择新目录" : "已关联日记目录：" + folder) : "尚未关联文件夹" });
-    makeButton(folderRow, folder ? "更换目录" : "选择文件夹", "", () => this.pickFolder());
+    makeButton(folderRow, folder ? "更换目录" : "绑定或新建文件夹", "", () => this.pickFolder());
     const hasVerifier = !!this.plugin.settings.secureJournalFolderVerifier;
     const password = panel.createEl("input", {
       cls: "helm-private-password",
@@ -438,10 +378,9 @@ class SecureFolderView {
     window.setTimeout(() => password.focus(), 0);
   }
 
-  pickFolder() {
-    new SecureFolderPickerModal(this.app, this.folderPath(), (path) => {
-      void this.selectFolder(path);
-    }).open();
+  async pickFolder() {
+    const path = await this.plugin.ensureModuleFolder("journal", true);
+    if (path && this.containerEl.isConnected) await this.selectFolder(path);
   }
 
   async selectFolder(path) {

@@ -134,10 +134,11 @@ function stamp(time) {
   return `${day} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 function isBoardPath(path, folder) {
-  if (!path.toLowerCase().endsWith(`.${BOARD_EXTENSION}`)) return false;
-  if (!folder) return true;
-  const prefix = folder.replace(/^\/+|\/+$/g, "");
-  return !prefix || path.startsWith(`${prefix}/`);
+  const root = boardRootFolder(folder);
+  return !!root && path.startsWith(root + "/") && path.toLowerCase().endsWith("." + BOARD_EXTENSION);
+}
+function isBoardGroupKey(key) {
+  return key.split("/").every((part) => part && part !== "." && part !== ".." && !part.includes("\\"));
 }
 async function listBoardItems(app, folder) {
   const files = app.vault.getFiles().filter((file) => isBoardPath(file.path, folder)).sort((a, b) => b.stat.mtime - a.stat.mtime);
@@ -292,7 +293,8 @@ function boardGroupBoards(items, rootFolder, extraKeys) {
 /** 画布根目录下已有的子文件夹（含嵌套），用于把「新建但还没有画布」的分组也显示出来。 */
 function boardFolderGroupKeys(app, rootFolder) {
   const root = boardRootFolder(rootFolder);
-  const base = root ? app.vault.getAbstractFileByPath(root) : app.vault.getRoot();
+  if (!root) return [];
+  const base = app.vault.getAbstractFileByPath(root);
   const out = [];
   if (!base || !Array.isArray(base.children)) return [];
   const walk = (folder, prefix) => {
@@ -313,22 +315,17 @@ function isFavoriteBoard(settings, path) {
 /** 把画布移到分组文件夹；重名自动加后缀。返回是否真的移动了。 */
 async function moveBoardToFolder(app, file, rootFolder, groupKey) {
   const root = boardRootFolder(rootFolder);
-  const target = groupKey ? (root ? root + "/" + groupKey : groupKey) : root;
-  if (boardFolderKey(file) === target) return false;
-  if (target) {
-    try {
-      await app.vault.createFolder(target);
-    } catch (e) {
-    }
-  }
+  if (!isBoardPath(file.path, root) || (groupKey && !isBoardGroupKey(groupKey))) return false;
+  const target = groupKey ? root + "/" + groupKey : root;
+  if (boardFolderKey(file) === target || !Array.isArray(app.vault.getAbstractFileByPath(target)?.children)) return false;
   const ext = file.extension;
   const base = file.basename;
   let name = base + "." + ext;
-  let path = target ? target + "/" + name : name;
+  let path = target + "/" + name;
   let index = 1;
   while (app.vault.getAbstractFileByPath(path)) {
     name = base + "-" + index + "." + ext;
-    path = target ? target + "/" + name : name;
+    path = target + "/" + name;
     index += 1;
   }
   await app.fileManager.renameFile(file, path);
@@ -542,13 +539,26 @@ var HelmGalleryPanel2 = class {
     }
     new Notice2(`\u753B\u5E03\u96C6${stage}\u5931\u8D25\uFF1A${message}`);
   }
+  syncFolder() {
+    const folder = this.helm.helmFolder;
+    if (folder !== this.folder) {
+      this.folder = folder;
+      this.signature = "";
+      this.items = [];
+      this.dragPaths = null;
+      this.selected.clear();
+    }
+    return folder;
+  }
   async loadItems() {
+    const folder = this.syncFolder();
     let items = [];
     try {
-      items = await listBoardItems(this.app, this.helm.helmFolder);
+      if (folder) items = await listBoardItems(this.app, folder);
     } catch {
       new Notice2("\u8BFB\u53D6\u753B\u5E03\u5217\u8868\u5931\u8D25");
     }
+    if (folder !== this.helm.helmFolder) return;
     items = [...items].sort((a, b) => {
       if (this.sortMode === "name") return a.title.localeCompare(b.title, "zh-CN");
       if (this.sortMode === "modified") return b.mtime - a.mtime;
@@ -565,6 +575,14 @@ var HelmGalleryPanel2 = class {
     const scroll = scrolled ? scrolled.scrollTop : 0;
     this.clearRoot(root);
     root.classList.add("cl-root");
+    if (!this.syncFolder()) {
+      const empty = node("div", "vw-empty");
+      empty.appendChild(simpleButton("绑定或新建画布文件夹", "vw-primary is-large", async () => {
+        if (await this.helm.ensureBoardFolder()) await this.loadItems();
+      }));
+      root.appendChild(empty);
+      return;
+    }
     const frame = node("div", "nvg-frame");
     const toolbar = node("div", "nvg-top");
     toolbar.appendChild(this.buildHead());
@@ -714,7 +732,8 @@ var HelmGalleryPanel2 = class {
   }
   async createBoardIn(groupKey) {
     const root = boardRootFolder(this.helm.helmFolder);
-    const folder = groupKey ? (root ? root + "/" + groupKey : groupKey) : root;
+    if (!root || (groupKey && !isBoardGroupKey(groupKey))) return;
+    const folder = groupKey ? root + "/" + groupKey : root;
     try {
       await this.helm.createGalleryBoardIn(folder);
       await this.loadItems();
@@ -919,6 +938,11 @@ var HelmGalleryPanel2 = class {
   showMoreMenu(event) {
     const menu = new Menu2();
     menu.dom?.classList?.add("helm-menu");
+    if (this.helm.helmHost) {
+      menu.addItem((item) => item.setTitle("更换画布文件夹").setIcon("folder-open").onClick(async () => {
+        if (await this.helm.ensureBoardFolder(true)) await this.loadItems();
+      }));
+    }
     menu.addItem((item) => item.setTitle("\u65B0\u5EFA\u5206\u7EC4\u2026").setIcon("folder-plus").onClick(() => {
       void this.createGroup();
     }));
@@ -964,19 +988,22 @@ var HelmGalleryPanel2 = class {
     apply();
     window.requestAnimationFrame(apply);
   }
-  createGroup() {
-    const root = boardRootFolder(this.helm.helmFolder);
+  async createGroup() {
+    const root = await this.helm.ensureBoardFolder();
+    if (!root) return;
     new RenameBoardModal2(this.app, "", (value) => {
       void this.createGroupFolder(root, value);
     }, "\u65B0\u5EFA\u5206\u7EC4", "\u65B0\u5EFA").open();
   }
   async createGroupFolder(root, value) {
+    if (!root || root !== this.helm.helmFolder) return;
     const name = String(value || "").trim().replace(/[\\/:*?"<>|]/g, "").trim();
     if (!name) {
       new Notice2("\u5206\u7EC4\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A");
       return;
     }
-    const path = root ? root + "/" + name : name;
+    if (!isBoardGroupKey(name)) return;
+    const path = root + "/" + name;
     try {
       if (this.app.vault.getAbstractFileByPath(path)) {
         new Notice2("\u540C\u540D\u5206\u7EC4\u5DF2\u5B58\u5728");
@@ -1015,7 +1042,8 @@ var HelmGalleryPanel2 = class {
   async deleteGroup(group) {
     if (!group || !group.key) return;
     const root = boardRootFolder(this.helm.helmFolder);
-    const path = root ? root + "/" + group.key : group.key;
+    if (!root || root !== this.folder || !isBoardGroupKey(group.key)) return;
+    const path = root + "/" + group.key;
     const folder = this.app.vault.getAbstractFileByPath(path);
     if (!folder) {
       new Notice2("分组文件夹不存在");
@@ -1046,6 +1074,8 @@ var HelmGalleryPanel2 = class {
       const listing = await this.app.vault.adapter.list(path);
       remaining = [...listing.files || [], ...listing.folders || []];
     } catch (e) {
+      new Notice2("无法检查分组目录，已取消删除分组");
+      return;
     }
     if (remaining.length) {
       await this.loadItems();
@@ -1053,7 +1083,8 @@ var HelmGalleryPanel2 = class {
       return;
     }
     try {
-      await this.app.vault.adapter.rmdir(path, true);
+      if (root !== this.helm.helmFolder) return;
+      await this.app.vault.adapter.rmdir(path, false);
       this.signature = "";
       await this.loadItems();
       new Notice2(moved ? `分组已删除，${moved} 块画布已移到未分组` : "分组已删除");
@@ -1252,9 +1283,13 @@ var HelmGalleryPanel2 = class {
     }).open();
   }
   async renameBoardFile(file, value) {
+    if (!isBoardPath(file.path, this.helm.helmFolder)) return;
     if (!value || value === file.basename) return;
-    const folder = file.parent ? file.parent.path : "";
-    const nextPath = (folder && folder !== "/" ? folder + "/" : "") + value + "." + (file.extension || BOARD_EXTENSION);
+    if (/[\\/]/.test(value)) {
+      new Notice2("画布名称不能包含路径分隔符");
+      return;
+    }
+    const nextPath = file.path.slice(0, file.path.lastIndexOf("/") + 1) + value + "." + (file.extension || BOARD_EXTENSION);
     try {
       await this.app.fileManager.renameFile(file, nextPath);
       await this.loadItems();
@@ -1265,6 +1300,7 @@ var HelmGalleryPanel2 = class {
   async deleteBoards(files, exitMulti = false) {
     let removed = 0;
     for (const file of files) {
+      if (!isBoardPath(file.path, this.helm.helmFolder)) continue;
       try {
         await this.app.fileManager.trashFile(file);
         removed += 1;

@@ -754,6 +754,7 @@ var HelmNotesPanel2 = class {
       this.renderPlan = null;
       this.renderCursor = 0;
       const empty = this.listWrap.createDiv({ cls: "qm-empty" });
+      if (this.helm.renderFolderPrompt?.(empty)) return;
       empty.setText(
         this.cards.length ? "\u6CA1\u6709\u5339\u914D\u7684\u5361\u7247\u3002\u6362\u4E2A\u8BCD\uFF0C\u6216\u8005\u6E05\u9664\u7B5B\u9009\u3002" : "\u8FD8\u6CA1\u6709\u5361\u7247\u3002\u5728\u4E0A\u9762\u5199\u70B9\u4EC0\u4E48\uFF0CCtrl+Enter \u8BB0\u4E0B\u3002"
       );
@@ -1610,6 +1611,7 @@ var HelmNotesPanel2 = class {
     const items = [
       { title: countLine, icon: "arrow-right", disabled: true },
       { separator: true },
+      ...(this.helm.folderMenuItems?.() || []),
       {
         title: this.selectMode ? "\u9000\u51FA\u591A\u9009" : "\u591A\u9009",
         icon: "list-checks",
@@ -2137,7 +2139,7 @@ var HelmNotesPanel2 = class {
       this.hostView.openHelm();
       return;
     }
-    this.app.commands.executeCommandById("helm:open-cards");
+    this.app.commands.executeCommandById("helm-notes:open-cards");
   }
 };
 module.exports = { HelmNotesPanel: HelmNotesPanel2 };

@@ -1,12 +1,13 @@
 const { localDay } = require("./helm-desk-model.js");
 const { fetchTrend } = require("./helm-trend-sources.js");
-const { archiveTrend, validTrendFolder } = require("./helm-trend-archive.js");
+const { archiveInto, validTrendFolder } = require("./helm-trend-archive.js");
+const { REPORTS } = require("./helm-folder-bindings.js");
 const { overview } = require("./helm-trend-brief.js");
 const { summarizeTrends } = require("./helm-trend-digest.js");
 const { LowAltitude } = require("./helm-low-altitude.js");
 
 const SOURCES = ["github", "ai"];
-const NAMES = { github: "GitHub Trending", ai: "AI Trending" };
+const NAMES = REPORTS;
 const message = (text) => Object.assign(new Error(text), { deskMessage: text });
 
 function trendSnapshot(day, at, path, items, digest) {
@@ -60,6 +61,10 @@ class TrendService {
       if (data?.version !== 1 || typeof data.folder !== "string" || typeof data.auto !== "boolean") {
         throw Error("unknown trend settings");
       }
+      if (data.paths !== undefined && (!data.paths || typeof data.paths !== "object" || Array.isArray(data.paths) ||
+          Object.entries(data.paths).some(([key, path]) => !Object.hasOwn(REPORTS, key) || typeof path !== "string" || !path))) {
+        throw Error("invalid archive paths");
+      }
       for (const key of SOURCES) {
         const item = data[key];
         if (!item) continue;
@@ -87,6 +92,62 @@ class TrendService {
     return !!folder && validTrendFolder(this.plugin, folder) &&
       Array.isArray(this.vault.getAbstractFileByPath(folder)?.children);
   }
+  directory(source) {
+    if (!Object.hasOwn(REPORTS, source)) return "";
+    if (this.state.paths) return this.state.paths[source] || "";
+    // Preserve old explicitly configured layouts, but never create an absent
+    // directory on startup just because a release added another source.
+    const base = this.state.folder;
+    const path = base && base + "/" + REPORTS[source];
+    return path && (this.state[source] || (source === "low" && this.low.cache?.folder === base) ||
+      this.vault.getAbstractFileByPath(path)) ? path : "";
+  }
+  paths() {
+    return Object.fromEntries(Object.keys(REPORTS).map((key) => [key, this.directory(key)]).filter(([, path]) => path));
+  }
+  bound(source) {
+    return this.available(this.directory(source));
+  }
+  async bindDirectory(key, path, { auto, summarize }) {
+    if (this.busy || this.low.busy) throw message("日报正在更新，请稍后再试。");
+    const paths = this.paths();
+    if (!Object.hasOwn(REPORTS, key) || !this.available(path) ||
+        Object.entries(paths).some(([k, p]) => k !== key && p.toLowerCase() === path.toLowerCase())) {
+      throw message("请为每种日报选择不同的可用目录，以免同日文件重名。");
+    }
+    this.busy = true;
+    try {
+      const next = { ...this.state, paths: { ...paths, [key]: path }, auto: !!auto, summarize: !!summarize };
+      if (paths[key] !== path) delete next[key];
+      await this.persist(next);
+      delete this.retry[key];
+      delete this.errors[key];
+      if (key === "low") {
+        this.low.retry = 0;
+        this.low.error = this.low.configError || "";
+      }
+    } finally {
+      this.busy = false;
+      this.notify();
+    }
+  }
+  async moveDirectory(from, to) {
+    const move = (p) => p === from || p?.startsWith(from + "/") ? to + p.slice(from.length) : p;
+    const paths = this.paths();
+    const next = { ...this.state, paths, folder: move(this.state.folder) };
+    let changed = next.folder !== this.state.folder;
+    for (const [key, path] of Object.entries(paths)) {
+      const dest = move(path);
+      if (dest === path || !this.available(dest)) continue;
+      paths[key] = dest;
+      if (next[key]) next[key] = { ...next[key], path: move(next[key].path) };
+      changed = true;
+    }
+    if (!changed) return;
+    await this.persist(next);
+    await this.low.moveDirectory(move);
+    this.notify();
+  }
   async configure(folder, auto, create, summarize = this.state.summarize === true) {
     if (this.busy || this.low.busy) throw message("正在刷新日报，请稍后再试。");
     if (this.configError) throw message(this.configError);
@@ -102,7 +163,14 @@ class TrendService {
         }
       }
       if (!this.available(folder)) throw message("未找到这个文件夹，请重新选择或新建。");
-      const next = { ...this.state, folder, auto: !!auto, summarize: !!summarize };
+      const paths = {};
+      for (const [key, name] of Object.entries(REPORTS)) {
+        const path = folder + "/" + name;
+        if (!validTrendFolder(this.plugin, path)) throw message("归档子目录不可用。");
+        if (!this.vault.getAbstractFileByPath(path)) await this.vault.createFolder(path);
+        paths[key] = path;
+      }
+      const next = { ...this.state, folder, paths, auto: !!auto, summarize: !!summarize };
       if (folder !== this.state.folder) {
         for (const source of SOURCES) delete next[source];
       }
@@ -118,22 +186,24 @@ class TrendService {
   }
   async checkUpdates(now = Date.now()) {
     if (this.closed || this.busy || this.low.busy || !this.state.auto) return;
-    await this.low.refresh(false, now);
+    if (this.directory("low")) await this.low.refresh(false, now);
     await this.refresh(false, now);
   }
   // Run once per local day while Obsidian is open. A failed source is retried
   // independently; never synthesize a historical ranking for days spent offline.
-  async refresh(manual = false, now = Date.now()) {
+  async refresh(manual = false, now = Date.now(), only = "") {
     if (this.closed || this.busy || (!manual && !this.state.auto)) return;
     if (this.configError) throw message(this.configError);
-    const folder = this.state.folder;
-    if (!this.available(folder)) {
-      if (manual) throw message("日报文件夹不可用，请重新选择保存位置。");
-      return;
-    }
     const day = localDay(now);
-    const pending = SOURCES.filter((key) => manual ||
-      (this.state[key]?.day !== day && (!this.retry[key] || this.retry[key] <= now)));
+    const paths = this.paths();
+    const pending = SOURCES.filter((key) => {
+      if (!paths[key] || (only && key !== only)) return false;
+      if (!this.available(paths[key])) {
+        this.errors[key] = "原归档目录不可用，请重新绑定。";
+        return false;
+      }
+      return manual || (this.state[key]?.day !== day && (!this.retry[key] || this.retry[key] <= now));
+    });
     if (!pending.length) return;
     this.busy = true;
     this.stage = "获取榜单…";
@@ -142,19 +212,20 @@ class TrendService {
     try {
       const batches = await Promise.allSettled(pending.map((key) => fetchTrend(key, this.requestUrl)));
       for (const [index, key] of pending.entries()) {
+        const folder = paths[key];
         if (this.closed) break;
         try {
           const batch = batches[index];
           if (batch.status === "rejected") throw batch.reason;
-          if (!this.available(folder) || await this.readConfig() !== this.raw || this.closed) throw message("归档位置已变化，请重新加载设置。");
+          if (this.directory(key) !== folder || !this.available(folder) || await this.readConfig() !== this.raw || this.closed) throw message("归档位置已变化，请重新加载设置。");
           const items = batch.value;
           const useModel = this.state.summarize === true;
           this.stage = useModel ? (key === "github" ? "提炼项目要点…" : "解读论文…") : "生成中文概览…";
           this.notify();
           const digest = await summarizeTrends(useModel ? this.plugin : null, key, items, this.state[key]?.digest);
           if (this.closed) break;
-          if (!this.available(folder) || await this.readConfig() !== this.raw) throw message("归档位置已变化，本次未写入。");
-          const result = await archiveTrend(this.plugin, folder, key, day, items, now, digest);
+          if (this.directory(key) !== folder || !this.available(folder) || await this.readConfig() !== this.raw) throw message("归档位置已变化，本次未写入。");
+          const result = await archiveInto(this.plugin, folder, key, day, items, now, digest);
           if (this.closed) break;
           const entry = trendSnapshot(day, now, result.path, items, digest);
           await this.persist({ ...this.state, [key]: entry });

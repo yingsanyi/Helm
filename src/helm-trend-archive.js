@@ -13,7 +13,7 @@ function blocked(plugin, path) {
   const settings = plugin.settings || {};
   const excluded = [
     plugin.app?.vault?.configDir, settings.secureJournalFolder, settings.sunPhotoFolder,
-    plugin.canvasFolderPath?.() || "画布", "00-Inbox/速记",
+    plugin.canvasFolderPath?.() ?? "画布", plugin.cardFolderPath?.() ?? "00-Inbox/速记",
     ...(settings.hiddenModuleFolders || []), ...(settings.privacy?.excludedFolders || []),
     ...(plugin.getPrivacyExcludedFolders?.() || [])
   ];
@@ -314,12 +314,14 @@ function checkEditors(workspace, path, source) {
   if (!openEditorsMatchSource(leaves, path, source)) throw conflict();
 }
 
-async function write(plugin, directory, source, day, rows, clock, brief) {
+async function write(plugin, directory, source, day, rows, clock, brief, bound) {
   const vault = plugin.app.vault;
   const owner = "<!-- helm-trend:v1 " + source + " " + day + " -->";
   const header = "---\nhelm_trending: true\nsource: " + source + "\ndate: " + day + "\n---\n";
   const initial = header + "\n# " + sources[source] + " · " + day + "\n\n" + owner + "\n\n## 我的手记\n\n";
-  await ensureDirectory(plugin, directory);
+  if (bound) {
+    if (vault.getAbstractFileByPath(directory) !== bound) throw conflict();
+  } else await ensureDirectory(plugin, directory);
   const root = vault.getAbstractFileByPath(directory);
   const check = () => {
     assertFolder(plugin, directory);
@@ -366,21 +368,26 @@ async function write(plugin, directory, source, day, rows, clock, brief) {
 }
 
 async function archiveTrend(plugin, folder, source, day, items, at, brief) {
+  assertFolder(plugin, folder);
+  return archiveInto(plugin, folder + "/" + sources[source], source, day, items, at, brief, true);
+}
+
+async function archiveInto(plugin, directory, source, day, items, at, brief, create = false) {
   if (typeof source !== "string" || !Object.hasOwn(sources, source) || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
       !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
       !Number.isFinite(at) || !Number.isFinite(new Date(at).getTime()) || !Array.isArray(items)) {
     throw failure("归档日期、时间或来源无效。");
   }
-  assertFolder(plugin, folder);
-  const directory = folder + "/" + sources[source];
   assertFolder(plugin, directory);
   const vault = plugin.app.vault;
+  const bound = create ? null : vault.getAbstractFileByPath(directory);
+  if (!create && !Array.isArray(bound?.children)) throw failure("归档目录不存在，请重新绑定。");
   const job = (queues.get(vault) || Promise.resolve()).then(async () => {
     const rows = source === "low" ? await prepareLow(items, day) : await prepare(source, items);
-    return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8), brief);
+    return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8), brief, bound);
   });
   queues.set(vault, job.catch(() => {}));
   return job;
 }
 
-module.exports = { archiveTrend, validTrendFolder };
+module.exports = { archiveTrend, archiveInto, validTrendFolder };

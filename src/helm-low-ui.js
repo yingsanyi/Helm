@@ -15,18 +15,18 @@ function itemMarkup(channel, row, day) {
 function showLow(desk, channel) {
   const service = desk.plugin.trends;
   const low = service.low;
-  const data = low.snapshot;
+  const ready = service.bound("low");
+  const data = ready ? low.snapshot : null;
   const current = desk.$("modalContent");
   const active = desk.dialog.open && current.querySelector(".lowHub");
   const chosen = channel === undefined && active ? active.dataset.channel : channel;
   const filter = Object.hasOwn(CHANNELS, chosen) ? chosen : "";
-  const ready = !!service.state.folder;
   const stamp = data ? "采集于 " + data.day + " " + time(data.at) : "无人机与低空经济";
   const notice = [service.configError, low.error, ...(data?.warnings || [])].filter(Boolean).map(escape).join("\n");
   const tabs = Object.entries({ "": "全部", ...CHANNELS }).map(([key, label]) =>
     mini("lowHub", label, key, key === filter ? "solid" : "mini")).join("");
   const title = '<div class="trendHead"><span>' + escape(stamp) + '</span>' +
-    mini("trendSetup", "归档设置", "low") +
+    mini("trendSetup", ready ? "归档设置" : "绑定或新建文件夹", "low") +
     (!ready ? "" : low.busy ? '<small role="status">' + escape(low.stage) + '</small>' :
       mini("lowRefresh", "立即更新", "", "solid")) + '</div>';
   const body = '<div class="lowHub" data-channel="' + filter + '">' + title +
@@ -40,7 +40,7 @@ function showLow(desk, channel) {
         "<small>" + rows.length + " 条</small></h3>" +
         (rows.map((item) => itemMarkup(key, item, data.day)).join("") || empty("本期暂无该类资讯。")) + "</section>";
     }).join("") : empty(ready ? (low.busy ? "正在整理低空动态…" : "点「立即更新」获取第一份低空前沿。") :
-      "在「归档设置」中选择文件夹，即可与趋势日报共用更新和中文摘要设置。")) + "</div>";
+      "选择本仓库的低空资讯目录后再获取资料。更新和中文摘要开关与趋势日报共用。")) + "</div>";
   if (active) {
     const top = current.scrollTop;
     current.innerHTML = body;

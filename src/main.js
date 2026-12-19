@@ -137,7 +137,8 @@ var ENCRYPTED_FILE_VIEW_TYPE = "helm-encrypted-file-view";
 var QM_VIEW_TYPE = "helm-cards-view";
 var PLUGIN_ICON_ID = HelmBundle && HelmBundle.ICON_ID || "helm-mark";
 var PLUGIN_ICON_SVG = HelmBundle && HelmBundle.ICON_MARK || "";
-var CARD_FOLDER = "00-Inbox/\u901F\u8BB0";
+var FolderBindings = require("./helm-folder-bindings.js");
+var { chooseFolder, openBindings } = require("./helm-folder-picker.js");
 var BOARD_EXT = "helm";
 var ENCRYPTED_EXT = "helm-enc";
 var LEGACY = {
@@ -1509,8 +1510,7 @@ async function nvBuildSearchDocs(view) {
   const modules = view.getModules();
   const notesPlugin = (plugin && plugin.childPlugins && plugin.childPlugins[NOTES_ID]) ||
     (app.plugins && app.plugins.plugins && app.plugins.plugins[LEGACY.notesId]);
-  const cardFolder = String((notesPlugin && notesPlugin.settings && notesPlugin.settings.folderPath) || CARD_FOLDER)
-    .replace(/^\/+|\/+$/g, "");
+  const cardFolder = plugin.cardFolderPath();
 
   const addNote = (file) => {
     if (!visibleDeskNote(view.plugin, file) || seen.has(file.path)) return;
@@ -1591,11 +1591,10 @@ async function nvBuildSearchDocs(view) {
     }
   }));
 
-  const rootFolder = String((plugin && plugin.helmFolder) || "").replace(/^\/+|\/+$/g, "");
+  const rootFolder = plugin.canvasFolderPath();
   const boards = app.vault.getFiles().filter((file) => {
     if (String(file.extension || "").toLowerCase() !== BOARD_EXT || view.isSecureJournalPath(file.path)) return false;
-    if (!rootFolder) return true;
-    return String(file.path || "").startsWith(rootFolder + "/");
+    return !!rootFolder && String(file.path || "").startsWith(rootFolder + "/");
   });
   for (const file of boards) {
     let text = "";
@@ -2020,7 +2019,7 @@ var HelmView = class extends ItemView {
     this.registerEvent(this.app.vault.on("rename", () => syncBoardNavSoon()));
     // 卡片笔记徽标：在卡片页由面板读完后自己推数；
     // 停在画布页时用快速记录写进来的卡片没人管，这里补一次（其它页面会整页重绘）。
-    const inCardFolder = (path) => String(path || "").indexOf(CARD_FOLDER + "/") === 0;
+    const inCardFolder = (path) => this.plugin.isCardPath(path);
     const syncCardNavSoon = (file, oldPath) => {
       if (this.active !== "canvas") return;
       if (!inCardFolder(file && file.path) && !inCardFolder(oldPath)) return;
@@ -2146,7 +2145,7 @@ var HelmView = class extends ItemView {
   getModules() {
     const list = this.plugin.settings.modules;
     // 关联目录及其子目录只从专用私密模块进入。
-    return Array.isArray(list) ? list.filter((mod) => !this.plugin.isSecureJournalPath(this.moduleTargetFolder(mod)) && !this.plugin.isPhotoPath(this.moduleTargetFolder(mod))) : [];
+    return Array.isArray(list) ? list.filter((mod) => !this.isModuleFolderIgnored(this.moduleTargetFolder(mod))) : [];
   }
   contentFiles() {
     return (this._contentFiles.length ? this._contentFiles : this.app.vault.getMarkdownFiles().filter(isContentFile)).filter((file) => !this.plugin.isSecureJournalPath(file.path));
@@ -2157,7 +2156,7 @@ var HelmView = class extends ItemView {
    * 不再按顶层文件夹白名单过滤，避免文件在文件树里一挪位置就“消失”。 */
   vaultFiles() {
     return this.app.vault.getMarkdownFiles().filter(
-      (file) => !isIgnoredPath(file.path) && !file.path.startsWith(CARD_FOLDER + "/") && !this.plugin.isSecureJournalPath(file.path)
+      (file) => !isIgnoredPath(file.path) && !this.plugin.isCardPath(file.path) && !this.plugin.isSecureJournalPath(file.path)
     );
   }
   moduleKeys(mod) {
@@ -2264,16 +2263,14 @@ var HelmView = class extends ItemView {
     const dir = String(path || "").replace(/^\/+|\/+$/g, "");
     if (!dir) return true;
     if (this.plugin.isSecureJournalPath(dir) || this.plugin.isPhotoPath(dir)) return true;
-    if (dir === CARD_FOLDER) return true;
+    if (this.plugin.isCardPath(dir)) return true;
     if (this.isCanvasModuleFolder(dir)) return true;
     if (isToolFolder(dir)) return true;
     return this.isHiddenModuleFolder(dir);
   }
-  /* 画布文件夹归白板工作区使用，不再作为模块出现在导航里。
-   * 路径跟随画布子插件的设置，默认「画布」。 */
+  /* 只有已绑定的画布专用目录归白板工作区使用。 */
   isCanvasModuleFolder(path) {
-    const folder = this.plugin.canvasFolderPath();
-    return String(path || "").replace(/^\/+|\/+$/g, "").toLowerCase() === folder.toLowerCase();
+    return inDeskFolder(path, this.plugin.settings.folderBindings?.canvas);
   }
   /* 文件夹 → 模块：优先复用 settings 里的配置（名称/图标/颜色），
    * 没有配置时生成一个临时模块（id = dir:路径），文件树里的文件夹也能直接进入。 */
@@ -2473,7 +2470,7 @@ var HelmView = class extends ItemView {
     const lower = file.path.toLowerCase();
     if (lower.includes(".volis.") || lower.includes(".helm.")) return false;
     if (isIgnoredPath(file.path)) return false;
-    if (file.path.startsWith(CARD_FOLDER + "/")) return false;
+    if (this.plugin.isCardPath(file.path)) return false;
     return true;
   }
   inboxFiles() {
@@ -3421,20 +3418,16 @@ var HelmView = class extends ItemView {
     if (this.notes) this.notes.destroy();
   }
   getBoardFiles() {
-    return this.app.vault.getFiles().filter((f) => f.extension === BOARD_EXT && !this.plugin.isSecureJournalPath(f.path)).sort((a, b) => b.stat.mtime - a.stat.mtime);
+    const folder = this.plugin.canvasFolderPath();
+    return folder ? this.app.vault.getFiles().filter((f) => f.extension === BOARD_EXT && f.path.startsWith(folder + "/") &&
+      !excludedDeskPath(this.plugin, f.path)).sort((a, b) => b.stat.mtime - a.stat.mtime) : [];
   }
   // 导航栏「画布」徽标。切页时整页重绘，数字自然会跟上；
   // 但在画布集里增删画布走的是局部刷新，导航不会重绘，
   // 所以这里单独把徽标补一次，否则要切走再切回来才同步。
   // 口径跟画布集保持一致：只数画布文件夹里的 .helm，散在别处的旧文件不算。
   boardCount() {
-    const board = this.plugin.childPlugins && this.plugin.childPlugins[BOARD_ID];
-    const folder = String(board && board.helmFolder || "").replace(/^\/+|\/+$/g, "");
-    const prefix = folder ? folder + "/" : "";
-    return this.app.vault.getFiles().filter((f) => {
-      if (f.extension !== BOARD_EXT || this.plugin.isSecureJournalPath(f.path)) return false;
-      return !prefix || f.path.startsWith(prefix);
-    }).length;
+    return this.getBoardFiles().length;
   }
   syncBoardNavCount() {
     this.sunDesk?.updateBadge("canvas", this.boardCount());
@@ -3459,7 +3452,7 @@ var HelmView = class extends ItemView {
   getCardFiles() {
     const notes = this.plugin.childPlugins?.[NOTES_ID];
     if (notes?.listCardFiles) return notes.listCardFiles().slice().sort((a, b) => b.name.localeCompare(a.name));
-    return this.app.vault.getFiles().filter((f) => f.extension === "md" && f.path.startsWith(CARD_FOLDER + "/")).sort((a, b) => b.stat.mtime - a.stat.mtime);
+    return this.app.vault.getFiles().filter((f) => f.extension === "md" && this.plugin.isCardPath(f.path)).sort((a, b) => b.stat.mtime - a.stat.mtime);
   }
   parseCards(text, file) {
     const lines = text.split(/\r?\n/);
@@ -3992,7 +3985,7 @@ var HelmView = class extends ItemView {
     resumeHead.createDiv({ cls: "cl-hm-sub", text: "\u6700\u8FD1\u7F16\u8F91" });
     const resumeGrid = resumeCard.createDiv({ cls: "cl-hm-resumes" });
     const officeDocuments = this.app.vault.getFiles().filter((file) => isOfficePreviewableFile(file) && !excludedDeskPath(this.plugin, file.path));
-    const recentFiles = [...this._contentFiles, ...boards, ...officeDocuments].filter((file) => !/^未命名笔记/.test(file.basename)).filter((file) => !file.path.startsWith(CARD_FOLDER + "/")).sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 4);
+    const recentFiles = [...this._contentFiles, ...boards, ...officeDocuments].filter((file) => !/^未命名笔记/.test(file.basename)).filter((file) => !this.plugin.isCardPath(file.path)).sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 4);
     if (!recentFiles.length) {
       resumeGrid.createDiv({ cls: "cl-hm-empty", text: "\u8FD8\u6CA1\u6709\u53EF\u7EE7\u7EED\u7684\u5185\u5BB9\u3002" });
     }
@@ -4087,13 +4080,14 @@ var HelmView = class extends ItemView {
     this.fillHomeBoards(boardEls);
     this.fillHomeCards(noteWrap, noteCard);
   }
-  /* 待办笔记路径：默认 00-Inbox/待办.md；没有 00-Inbox 就退回库根目录 */
+  /* 使用本仓库确认的待办路径。 */
   todoFilePath() {
     return todoFilePath(this.plugin);
   }
 
   async readTodoDoc() {
     const path = this.todoFilePath();
+    if (!path) return { path: "", exists: false, text: "" };
     const file = this.app.vault.getAbstractFileByPath(path);
     const blocked = { path, exists: !!file, text: "", blocked: true };
     if (!isTaskPathAllowed(this.plugin, path)) return blocked;
@@ -4134,12 +4128,14 @@ var HelmView = class extends ItemView {
   }
 
   async addTodoItem(content) {
+    if (await this.plugin.ensureModuleFolder("todo") === null) return false;
     const ok = await appendTodoItems(this.plugin, [{ text: content }]);
     if (!ok) new Notice("待办未保存，请检查笔记状态和日期标题后重试。");
     return ok;
   }
 
   async openTodoNote() {
+    if (await this.plugin.ensureModuleFolder("todo") === null) return;
     const file = this.app.vault.getAbstractFileByPath(this.todoFilePath());
     if (!file) {
       new Notice("还没有待办笔记，在卡片里加一条就会自动创建。");
@@ -4154,6 +4150,7 @@ var HelmView = class extends ItemView {
 
   /* 早期版本把待办存在 data.json，这里一次性搬到今天的节里 */
   async migrateLegacyTodos(list) {
+    if (!this.todoFilePath()) return false;
     if (!this.plugin._todoMigration) {
       this.plugin._todoMigration = appendTodoItems(this.plugin, list.filter((item) => item && item.text))
         .finally(() => { this.plugin._todoMigration = null; });
@@ -4415,7 +4412,8 @@ var HelmView = class extends ItemView {
   }
   async fillTasks(container) {
     const app = this.app;
-    let files = this._contentFiles.filter((f) => f.path.startsWith("00-Inbox/")).sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 15);
+    const taskFile = this.todoFilePath();
+    let files = this._contentFiles.filter((f) => f.path === taskFile);
     if (!files.length) {
       files = [...this._contentFiles].sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 15);
     }
@@ -5722,6 +5720,12 @@ var HelmSettingTab = class extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("helm-preferences");
+    new Setting(containerEl).setName("目录绑定")
+      .setDesc("为当前仓库选择笔记、卡片、画布、拾光与资讯的保存位置。")
+      .addButton((button) => button.setButtonText("管理目录").onClick(async () => {
+        await this.plugin.openFolderBindings();
+        if (containerEl.isConnected) this.display();
+      }));
     new Setting(containerEl).setName("\u5E38\u89C4").setHeading();
     new Setting(containerEl).setName("\u79C1\u5BC6\u9875\u9762\u540D\u79F0").setDesc("\u663E\u793A\u5728\u5DE5\u4F5C\u53F0\u4FA7\u680F\u548C\u9875\u9762\u9876\u90E8\u3002\u5EFA\u8BAE\u4F7F\u7528\u4E2D\u6027\u4EE3\u53F7\u3002\u540D\u79F0\u4FDD\u5B58\u5728 Helm \u63D2\u4EF6\u8BBE\u7F6E\u4E2D\uFF0C\u8BBF\u95EE\u9501\u53EA\u9650\u4E8E\u754C\u9762\u3002").addText(
       (text) => text.setPlaceholder(DEFAULT_SECURE_MODULE_NAME).setValue(this.plugin.settings.secureJournalName || "").onChange(async (value) => {
@@ -5956,13 +5960,12 @@ var HelmSettingTab = class extends PluginSettingTab {
       text: "\u6587\u4EF6\u79FB\u5165\u6A21\u5757\u6587\u4EF6\u5939\u540E\u4F1A\u81EA\u52A8\u79BB\u5F00\u6536\u4EF6\u7BB1\u3002\u8BE5\u7B56\u7565\u4FDD\u7559\u4E3A\u53EF\u5207\u6362\u63A5\u53E3\uFF0C\u540E\u7EED\u89C4\u5219\u53EF\u4EE5\u7EE7\u7EED\u6269\u5C55\u3002"
     });
     new Setting(containerEl).setName("\u5361\u7247\u7B14\u8BB0").setHeading();
-    new Setting(containerEl).setName("\u5361\u7247\u5B58\u653E\u4F4D\u7F6E").setDesc(
-      "\u6240\u6709\u5361\u7247\u548C\u4ECE\u753B\u5E03\u8F6C\u6362\u7684\u5361\u7247\u90FD\u5199\u5165\u8FD9\u4E2A\u6587\u4EF6\u5939\u3002\u56FA\u5B9A\u8DEF\u5F84\u53EF\u4EE5\u907F\u514D\u5361\u7247\u6563\u843D\u3001\u88AB\u7B97\u8FDB\u6A21\u5757\uFF0C\u6216\u5728\u4E0D\u540C\u8BBE\u5907\u4E0A\u5206\u6210\u4E24\u5904\u3002"
-    ).addText((text) => text.setValue(CARD_FOLDER).setDisabled(true));
-    containerEl.createEl("p", {
-      cls: "cl-settings-hint",
-      text: "\u8BE5\u76EE\u5F55\u4E0D\u4F1A\u51FA\u73B0\u5728\u6A21\u5757\u5BFC\u822A\u91CC\uFF0C\u4E5F\u4E0D\u4F1A\u8FDB\u5165\u6536\u4EF6\u7BB1\u3002\u628A\u5361\u7247\u6587\u4EF6\u79FB\u51FA\u8FD9\u4E2A\u76EE\u5F55\uFF0C\u5B83\u5C31\u4F1A\u53D8\u6210\u666E\u901A\u7B14\u8BB0\u3002"
-    });
+    new Setting(containerEl).setName("卡片存放位置")
+      .setDesc(this.plugin.cardFolderPath() || "未绑定 · 首次保存灵感时选择卡片专用目录。")
+      .addButton((button) => button.setButtonText("选择目录").onClick(async () => {
+        await this.plugin.ensureModuleFolder("cards", true);
+        if (containerEl.isConnected) this.display();
+      }));
     renderNotesAiSettings(containerEl, this.plugin);
     new Setting(containerEl).setName("\u753B\u5E03").setHeading();
     const board = this.plugin.childPlugins && this.plugin.childPlugins[BOARD_ID];
@@ -5973,21 +5976,11 @@ var HelmSettingTab = class extends PluginSettingTab {
       });
       return;
     }
-    let boardFolderTimer = null;
-    new Setting(containerEl).setName("\u753B\u5E03\u6587\u4EF6\u5939").setDesc("\u65B0\u5EFA\u753B\u5E03\u65F6\u4FDD\u5B58\u5230\u8FD9\u4E2A\u6587\u4EF6\u5939\uFF0C\u9ED8\u8BA4\u300C\u753B\u5E03\u300D\u3002\u4FEE\u6539\u540E\u8BE5\u6587\u4EF6\u5939\u4E0D\u4F1A\u4F5C\u4E3A\u6A21\u5757\u51FA\u73B0\u3002").addText(
-      (text) => text.setPlaceholder("\u753B\u5E03").setValue(board.settings.helm && board.settings.helm.boardFolder || "").onChange((value) => {
-        if (boardFolderTimer) window.clearTimeout(boardFolderTimer);
-        boardFolderTimer = window.setTimeout(async () => {
-          board.settings.helm = board.settings.helm || {};
-          board.settings.helm.boardFolder = value.trim();
-          await board.saveSettings();
-          if (this.plugin.syncModulesFromVault()) {
-            await this.plugin.persistSettings();
-          }
-          this.plugin.refreshAll();
-        }, 600);
-      })
-    );
+    new Setting(containerEl).setName("画布文件夹").setDesc(this.plugin.canvasFolderPath() || "未绑定 · 首次使用时选择画布专用目录。")
+      .addButton((button) => button.setButtonText("选择目录").onClick(async () => {
+        await this.plugin.ensureModuleFolder("canvas", true);
+        if (containerEl.isConnected) this.display();
+      }));
     new Setting(containerEl).setName("\u8282\u70B9\u89D2\u6807").setDesc("\u5728\u753B\u5E03\u5361\u7247\u8282\u70B9\u4E0A\u663E\u793A\u65E5\u671F\u89D2\u6807\uFF0C\u53EA\u5F71\u54CD\u753B\u5E03\u663E\u793A\uFF0C\u4E0D\u6539\u52A8\u5361\u7247\u6B63\u6587\u3002").addToggle(
       (toggle) => toggle.setValue(!!board.settings.showBadge).onChange(async (value) => {
         board.settings.showBadge = value;
@@ -7088,6 +7081,8 @@ module.exports = class HelmPlugin extends Plugin {
     const saved = await this.readHostData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
     this.settings.sunPhotoFolder = normalizeFolderPath(saved.sunPhotoFolder);
+    this.settings.photoFolderHistory = Array.isArray(saved.photoFolderHistory) ? saved.photoFolderHistory.filter(FolderBindings.safePath) : [];
+    this.settings.folderBindings = FolderBindings.restoreBindings(saved, this.app.vault);
     this.deskStore = new DeskStore(this, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
     this.trends = new TrendService(this, requestUrl);
     await this.trends.load();
@@ -7295,6 +7290,7 @@ module.exports = class HelmPlugin extends Plugin {
         new Notice("\u5DF2\u89C4\u8303\u5316 " + fixes + " \u5904 Markdown \u8BED\u6CD5\uFF08\u5206\u9694\u7EBF / \u6807\u9898\u7A7A\u683C\uFF09\u3002");
       }
     });
+    this.addCommand({ id: "folder-bindings", name: "管理目录绑定", callback: () => this.openFolderBindings() });
     this.addRibbonIcon(PLUGIN_ICON_ID, "\u6253\u5F00 Helm", () => this.activateView());
     this.addCommand({
       id: "open-helm",
@@ -7355,6 +7351,7 @@ module.exports = class HelmPlugin extends Plugin {
       callback: () => {
         const leaf = this.currentHelmLeaf();
         if (leaf && leaf.view && leaf.view.quickCapture) leaf.view.quickCapture();
+        else this.app.commands.executeCommandById(NOTES_ID + ":quick-capture");
       }
     });
     this.addCommand({
@@ -7488,6 +7485,7 @@ module.exports = class HelmPlugin extends Plugin {
     this.helmSettingTab = new HelmSettingTab(this.app, this);
     this.addSettingTab(this.helmSettingTab);
     await this.loadBundledPlugins();
+    FolderBindings.syncChildren(this);
     if (this.syncModulesFromVault()) await this.persistSettings();
     this._ttObserver = new MutationObserver((mutations) => {
       for (let i = 0; i < mutations.length; i++) {
@@ -7638,6 +7636,19 @@ module.exports = class HelmPlugin extends Plugin {
     );
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
+        if (Array.isArray(file.children)) {
+          const moved = (p) => inDeskFolder(p, oldPath) ? file.path + p.slice(oldPath.length) : p;
+          const history = this.settings.photoFolderHistory;
+          const photoMoved = history.some((p) => moved(p) !== p);
+          if (photoMoved) {
+            this.settings.photoFolderHistory = history.map(moved);
+            this.settings.privacy.excludedFolders = this.settings.privacy.excludedFolders.map((p) => history.includes(p) ? moved(p) : p);
+          }
+          if (FolderBindings.moveBindings(this, oldPath, file.path) || photoMoved) {
+            void this.persistSettings().catch(() => new Notice("目录变化未保存，请检查目录绑定。"));
+          }
+          void this.trends.moveDirectory(oldPath, file.path).catch(() => new Notice("资讯目录已变化，请重新绑定。"));
+        }
         if (inDeskFolder(this.settings.sunPhotoFolder, oldPath)) {
           this.settings.sunPhotoFolder = file.path + this.settings.sunPhotoFolder.slice(oldPath.length);
           void this.persistSettings();
@@ -7723,6 +7734,7 @@ module.exports = class HelmPlugin extends Plugin {
   }
   onunload() {
     this.cancelBlurLockTimer();
+    for (const dialog of this.bindingDialogs || []) dialog.oncancel?.({ preventDefault() {} });
     this.lockSensitiveSessions("");
     this.unloadBundledPlugins();
     if (this.markdownChrome) {
@@ -7961,7 +7973,7 @@ module.exports = class HelmPlugin extends Plugin {
       this.app.workspace.revealLeaf(leaves[0]);
       return;
     }
-    if (!this.settings.helmSidebarOpen) return;
+    if (!this.settings.helmSidebarOpen || !this.cardFolderPath()) return;
     this.openHelmSidebar();
   }
   syncHelmSidebarState() {
@@ -8040,6 +8052,7 @@ module.exports = class HelmPlugin extends Plugin {
   async loadBundledPlugins() {
     this.bundled = [];
     await this.migrateLegacySettings();
+    this.settings.folderBindings = FolderBindings.restoreBindings(this.hostData, this.app.vault);
     for (const spec of BUNDLED_PLUGINS) {
       await this.loadBundledPlugin(spec);
     }
@@ -8111,6 +8124,7 @@ module.exports = class HelmPlugin extends Plugin {
       manifest.dir = this.manifest.dir || this.app.vault.configDir + "/plugins/helm";
       const child = new PluginClass(this.app, manifest);
       this.attachChildSettings(child, spec.id);
+      child.helmHost = this;
       const noElement = () => document.createElement("div");
       child.addRibbonIcon = noElement;
       child.addStatusBarItem = noElement;
@@ -8142,11 +8156,74 @@ module.exports = class HelmPlugin extends Plugin {
       }
     }
   }
-  /* 画布文件夹路径：跟随画布子插件的设置，未加载时按默认「画布」。 */
+  moduleFolder(key) {
+    return FolderBindings.boundPath(this, key);
+  }
+  cardFolderPath() {
+    return this.moduleFolder("cards") || "";
+  }
+  isCardPath(path) {
+    return inDeskFolder(path, this.settings.folderBindings?.cards);
+  }
   canvasFolderPath() {
-    const board = this.childPlugins && this.childPlugins[BOARD_ID];
-    const folder = String(board && board.helmFolder || "\u753B\u5E03").replace(/^\/+|\/+$/g, "");
-    return folder || "\u753B\u5E03";
+    return this.moduleFolder("canvas") || "";
+  }
+  choosePhotoFolder() {
+    return chooseFolder(this, "photos", true);
+  }
+  async openFolderBindings(reportsOnly = false) {
+    if (this.bindingPanel) return this.bindingPanel;
+    this.bindingPanel = openBindings(this, reportsOnly);
+    try {
+      await this.bindingPanel;
+    } finally {
+      this.bindingPanel = null;
+      if (this.bindingsChanged) {
+        this.bindingsChanged = false;
+        void this.trends.checkUpdates().catch(() => {});
+      }
+    }
+  }
+  async ensureModuleFolder(key, change = false) {
+    if (!Object.hasOwn(FolderBindings.MODULES, key)) return null;
+    const current = this.moduleFolder(key);
+    if (!change && current !== null) return current;
+    // A confirmation belongs to one pending action. Don't attach a second
+    // write to an unrelated command's open picker.
+    if (this.pickingFolder) return null;
+    this.pickingFolder = true;
+    let path;
+    try {
+      path = await chooseFolder(this, key);
+    } finally {
+      this.pickingFolder = false;
+    }
+    if (path === null || key === "journal") return path;
+    if (key === "cards") {
+      this.childPlugins?.[NOTES_ID]?.notifyViews?.();
+      for (const { view } of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+        if (view.active === "notes") view.notes?.refresh();
+        else void view.recountCardNav?.();
+      }
+    }
+    if (key === "canvas") {
+      this.childPlugins?.[BOARD_ID]?.refreshHelm?.();
+      for (const { view } of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+        if (view.active === "canvas") view.gallery?.refresh();
+        view.syncBoardNavCount?.();
+      }
+    }
+    if (Object.hasOwn(FolderBindings.REPORTS, key)) {
+      if (this.bindingPanel) this.bindingsChanged = true;
+      else if (this.trends.state.auto) {
+        const task = key === "low" ? this.trends.low.refresh() : this.trends.refresh(false, Date.now(), key);
+        void task.catch(() => new Notice("资讯未能更新，请检查归档设置。"));
+      }
+    }
+    if (this.syncModulesFromVault()) await this.persistSettings();
+    this.refreshNavs();
+    this.deskStore.notify();
+    return path;
   }
   /* 按文件树顺序重排模块配置：
    *   - 同一层级按文件夹在文件树里的先后排，子模块紧跟父模块；
@@ -8189,7 +8266,8 @@ module.exports = class HelmPlugin extends Plugin {
     const secureFolder = normalizeFolderPath(this.settings.secureJournalFolder);
     const beforeCount = (this.settings.modules || []).length;
     this.settings.modules = (this.settings.modules || []).filter(
-      (mod) => keyOf(mod.folder) !== canvasKey && !this.isPhotoPath(mod.folder) && !pathIsInside(mod.folder, secureFolder)
+      (mod) => !String(mod.id || "").startsWith("dir:") ||
+        (keyOf(mod.folder) !== canvasKey && !this.isCardPath(mod.folder) && !this.isPhotoPath(mod.folder) && !pathIsInside(mod.folder, secureFolder))
     );
     let changed = this.settings.modules.length !== beforeCount;
     // 同一文件夹只留一条：用户配置的（非 dir:）优先，自动同步的 dir: 让位。
@@ -8225,7 +8303,7 @@ module.exports = class HelmPlugin extends Plugin {
     root.children.filter((child) => child && Array.isArray(child.children)).filter((child) => {
       const path = String(child.path || "");
       if (!path || path.split("/").some((part) => part.startsWith("."))) return false;
-      if (keyOf(path) === canvasKey || this.isPhotoPath(path) || pathIsInside(path, secureFolder)) return false;
+      if (keyOf(path) === canvasKey || this.isCardPath(path) || this.isPhotoPath(path) || pathIsInside(path, secureFolder)) return false;
       return !isToolFolder(path);
     }).forEach((folder) => {
       const path = normalize(folder.path);
@@ -8274,6 +8352,14 @@ module.exports = class HelmPlugin extends Plugin {
     data.modules = this.settings.modules;
     data.workspaceName = this.settings.workspaceName;
     data.sunPhotoFolder = this.settings.sunPhotoFolder || "";
+    data.photoFolderHistory = this.settings.photoFolderHistory || [];
+    data.folderBindings = { ...this.settings.folderBindings };
+    if (this.settings.todoFile) data.todoFile = this.settings.todoFile;
+    if (data[NOTES_ID] && data.folderBindings.cards) data[NOTES_ID].folderPath = data.folderBindings.cards;
+    if (data[BOARD_ID] && data.folderBindings.canvas) {
+      data[BOARD_ID].helm ||= {};
+      data[BOARD_ID].helm.boardFolder = data.folderBindings.canvas;
+    }
     data.classicHome = !!this.settings.classicHome;
     data.theme = normalizeHelmTheme(data.sunDesk?.theme ?? this.currentTheme());
     data.markdownStyle = this.currentMarkdownStyle();

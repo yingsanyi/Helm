@@ -1,9 +1,5 @@
-const { SOURCES, NAMES } = require("./helm-trends.js");
-const { LOW_NAME } = require("./helm-low-brief.js");
-const { showLow, refreshLow } = require("./helm-low-ui.js");
-const { hasTrendModel } = require("./helm-trend-digest.js");
+const { SOURCES } = require("./helm-trends.js");
 const { validTrendFolder } = require("./helm-trend-archive.js");
-const { folderOptions } = require("./helm-vault-tree.js");
 const { visibleNote } = require("./helm-desk-model.js");
 const { btn, mini, icon, escape, time, empty } = require("./helm-desk-ui.js");
 
@@ -38,10 +34,9 @@ function renderTakeaways(source, snapshot) {
 
 function openReport(desk, source) {
   const service = desk.plugin.trends;
-  const { folder } = service.state;
   const path = (source === "low" ? service.low.snapshot : service.state[source])?.path || "";
-  const dir = folder + "/" + (source === "low" ? LOW_NAME : NAMES[source]);
-  if (!folder || (!SOURCES.includes(source) && source !== "low") || !validTrendFolder(desk.plugin, dir) ||
+  const dir = service.directory(source);
+  if (!service.bound(source) || !validTrendFolder(desk.plugin, dir) ||
       !path.startsWith(dir + "/") || !/^\d{4}-\d\d-\d\d(?: \(\d+\))?\.md$/.test(path.slice(dir.length + 1))) {
     return desk.toast("原归档位置已变化，请检查日报设置。");
   }
@@ -57,7 +52,7 @@ function openReport(desk, source) {
 
 function openHistory(desk, source) {
   if (!SOURCES.includes(source) && source !== "low") return;
-  const dir = desk.plugin.trends.state.folder + "/" + (source === "low" ? LOW_NAME : NAMES[source]);
+  const dir = desk.plugin.trends.directory(source);
   if (!validTrendFolder(desk.plugin, dir)) return desk.toast("归档目录不可用");
   const mod = desk.view.moduleForFolder(dir);
   if (!mod) return desk.toast("首次更新后可查看历史日报");
@@ -68,13 +63,17 @@ function openHistory(desk, source) {
 function showReports(desk) {
   const service = desk.plugin.trends;
   const { state, busy, errors = {} } = service;
-  const title = '<div class="trendHead"><span>' + escape(state.folder || "尚未选择归档位置") + "</span>" +
+  const ready = SOURCES.some((key) => service.bound(key));
+  const title = '<div class="trendHead"><span>' + (ready ? state.auto ? "每日自动归档" : "手动更新" : "尚未选择归档位置") + "</span>" +
     mini("trendSetup", "归档设置") +
-    (state.folder ? busy ? '<small role="status">' + escape(service.stage || "正在更新…") + '</small>' :
+    (ready ? busy ? '<small role="status">' + escape(service.stage || "正在更新…") + '</small>' :
       mini("trendRefresh", "立即更新", "", "solid") : "") + "</div>";
   const sections = SOURCES.map((source) => {
     const snapshot = state[source];
     const title = source === "github" ? "GitHub 项目" : "AI 论文";
+    if (!service.bound(source)) return '<section class="trendSection"><h3>' + title + '</h3>' +
+      empty(service.directory(source) ? "原归档目录不可用，请重新绑定。" : "绑定后才能获取并保存此类日报。") +
+      mini("trendSetup", "绑定或新建文件夹", source, "textGreen") + "</section>";
     const unit = source === "github" ? " 项" : " 篇";
     const updated = snapshot ? escape(snapshot.day) + " " + time(snapshot.at) + " · " + snapshot.count + unit : "";
     const info = errors[source] ? '<p class="trendWarning">' + escape(errors[source]) + "</p>" : "";
@@ -105,53 +104,17 @@ function updateReports(desk) {
     const added = saved.reduce((n, item) => n + item.added, 0);
     const updated = saved.reduce((n, item) => n + item.updated, 0);
     const summary = saved.length ? "新增 " + added + " 项 · 更新 " + updated + " 项" : "本次未能更新";
-    desk.toast(summary + (saved.length < 2 ? "，未更新的来源保留上期内容" : ""));
+    desk.toast(summary + (saved.length < SOURCES.filter((key) => service.bound(key)).length ? "，未更新的来源保留上期内容" : ""));
   });
 }
 
-function setupReports(desk, fromLow = false) {
+async function setupReports(desk, source = "") {
   const service = desk.plugin.trends;
-  const { folder, auto } = service.state;
-  if (service.busy || service.low?.busy) return desk.toast("正在更新，请稍后设置");
   if (service.configError) return desk.toast(service.configError);
-  const options = folderOptions(desk.view).filter((f) => f.path && validTrendFolder(desk.plugin, f.path));
-  const suggestion = options.some((f) => f.path === "Daily") ? "Daily/趋势日报" : "趋势日报";
-  const existing = [folder, suggestion, "趋势日报"].find((path) => options.some((f) => f.path === path));
-  const choices = options.map((item) => `<option value="${escape(item.path)}"${item.path === existing ? " selected" : ""}>${escape(item.label)}</option>`);
-  const el = desk.form("趋势日报 · 归档设置",
-    '<label class="field">保存位置<select name="folder"><option value="">＋ 新建文件夹…</option>' + choices.join("") +
-    '</select></label><label class="field" data-new-folder>新文件夹路径<input name="trendPath" value="' + escape(suggestion) + '" autocomplete="off"></label>' +
-    '<p class="trendHint" data-example></p><label class="trendAuto"><input type="checkbox" name="auto"' +
-    (folder && !auto ? "" : " checked") + '>自动更新趋势日报与低空前沿</label>' +
-    '<p class="trendHint">Obsidian 运行时，榜单每日更新，低空前沿每日首次启动及约每 6 小时检查一次。按本地日期归档，更换目录不会移动旧文件。</p>' +
-    '<label class="trendAuto"><input type="checkbox" name="summarize"' +
-    (service.state.summarize === true ? " checked" : "") + '>用画布模型生成全部中文要点</label>' +
-    '<p class="trendHint">' + (hasTrendModel(desk.plugin) ? "" : "当前画布模型不可用。") +
-    "只发送公开榜单和低空资讯的编号、标题和摘要，不发送私人笔记或批注。模型调用可能产生费用，未变化的摘要会复用。关闭或调用失败时提供本地统计或主题分类。</p>",
-    async (v) => {
-      await service.configure(v.folder || v.trendPath, !!v.auto, !v.folder, !!v.summarize);
-      if (desk.active && el.isConnected) {
-        if (fromLow) {
-          showLow(desk);
-          refreshLow(desk);
-        } else {
-          showReports(desk);
-          updateReports(desk);
-        }
-      }
-      return false;
-    }, "保存并更新");
-  const select = el.querySelector("select");
-  const input = el.querySelector('[name="trendPath"]');
-  function update() {
-    el.querySelector("[data-new-folder]").hidden = !!select.value;
-    input.required = !select.value;
-    const dir = select.value || input.value.trim();
-    el.querySelector("[data-example]").textContent = dir ?
-      [NAMES.github, NAMES.ai, LOW_NAME].map((title) => dir + "/" + title + "/" + desk.day + ".md").join("\n") : "";
-  }
-  select.onchange = input.oninput = update;
-  update();
+  if (source === "low" || SOURCES.includes(source)) {
+    await desk.plugin.ensureModuleFolder(source, true);
+  } else await desk.plugin.openFolderBindings(true);
+  if (desk.active) desk.board();
 }
 
 module.exports = { openReport, openHistory, showReports, setupReports, updateReports };
