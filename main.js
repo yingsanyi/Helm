@@ -70477,7 +70477,6 @@ var require_helm_desk_ui = __commonJS({
     var { moduleCard } = require_helm_module_counts();
     var { signal, trendHeadlines, trendLabel } = require_helm_trend_flow();
     var { localDay, daysFrom, PHASES, readingWeek, CARDS: CARDS2 } = require_helm_desk_model();
-    var { makeTaskRef } = require_helm_tasks();
     var { isReviewDue } = require_helm_investment_data();
     var { icon } = Art;
     var escape = (text) => String(text ?? "").replace(
@@ -70544,29 +70543,44 @@ var require_helm_desk_ui = __commonJS({
         (item.done ? "\u53D6\u6D88\u5B8C\u6210 " : "\u5B8C\u6210 ") + itemLabel(item)
       );
     }
+    var TASK_ROWS = 5;
     function focusCard(d, state, size2) {
       const focus = d.focus;
-      const count = d.tasks.filter((t) => t.done).length;
-      const matching = (t) => focus && focus.ref?.day === d.day && focus.path === d.doc?.path && makeTaskRef(t.day, t)?.fingerprint === focus.ref.fingerprint;
-      let list = "";
-      if (focus)
-        list = `<div class="chosen">${square("choose", "", "focus", "\u66F4\u6362\u4ECA\u65E5\u91CD\u70B9")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "\u6253\u5F00\u539F\u6587")}</div>`;
-      else list = mini("choose", d.brokenFocus ? "\u91CD\u65B0\u9009\u62E9\u91CD\u70B9" : "\u9009\u62E9\u4ECA\u65E5\u91CD\u70B9", "", "mini pick-focus");
-      const visible = d.tasks.filter((t) => !matching(t)).sort((a, b) => Number(a.done) - Number(b.done));
-      list += visible.slice(0, size2 === "S" ? 1 : 2).map((t) => taskButton(t, d.tasks.indexOf(t))).join("");
-      if (!visible.length) list += mini("addTask", "\uFF0B \u6DFB\u52A0\u5F85\u529E", "", "ghost");
+      const pinned = focus?.ref?.day === d.day && focus.path === d.doc?.path;
+      const open = [], done = [];
+      let count = 0;
+      d.tasks.forEach((task, index) => {
+        if (task.done) count++;
+        if (pinned && task.line === focus.line) return;
+        (task.done ? done : open).push(taskButton(task, index));
+      });
+      const rows = open.length + done.length;
+      const dense = rows >= 3;
+      const picker = d.brokenFocus ? "\u91CD\u65B0\u9009\u62E9\u91CD\u70B9" : "\u9009\u62E9\u4ECA\u65E5\u91CD\u70B9";
+      let status = d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "\u7ED1\u5B9A\u5F85\u529E", "todo", "counter", "\u9009\u62E9\u5F85\u529E\u7B14\u8BB0\u7684\u4FDD\u5B58\u76EE\u5F55") : btn("tasks", count + " / " + d.tasks.length, "", "counter", "\u5168\u90E8\u5F85\u529E\u4E0E\u53CD\u9988");
+      if (dense && !focus) {
+        status = '<div class="focusTools">' + btn("choose", d.brokenFocus ? "\u91CD\u9009\u91CD\u70B9" : "\u9009\u91CD\u70B9", "", "focusChoose", picker) + status + "</div>";
+      }
+      let list = focus ? `<div class="chosen">${square("choose", "", "focus", "\u66F4\u6362\u4ECA\u65E5\u91CD\u70B9")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "\u6253\u5F00\u539F\u6587")}</div>` : dense ? "" : mini("choose", picker, "", "mini pick-focus");
+      const buttons = open.join("") + done.join("");
+      if (dense) {
+        const heights = `--task-rows:${Math.min(rows, TASK_ROWS)};--wide-rows:${Math.min(Math.ceil(rows / 2), TASK_ROWS)}`;
+        list += `<div class="taskQueue" role="group" aria-label="\u4ECA\u65E5\u5F85\u529E" style="${heights}">${buttons}</div>`;
+      } else list += buttons || mini("addTask", "\uFF0B \u6DFB\u52A0\u5F85\u529E", "", "ghost");
       const pending = state.waiting.filter((w) => !w.closed).sort((a, b) => a.due.localeCompare(b.due));
       const due = pending.filter((w) => w.due <= d.day);
       const wlist = due.slice(0, 2).map((w) => btn("wait", span(w.text) + small("\u5DF2\u7B49 " + Math.max(0, -daysFrom(w.since)) + " \u5929"), w.id, "waiting")).join("");
       const waitHead = btn(
         "tasks",
-        icon("hour") + "\u7B49\u5F85\u53CD\u9988" + small(pending.length ? pending.length + " \u9879" : "WAITING FOR"),
+        icon("hour") + "\u7B49\u5F85\u53CD\u9988" + small(pending.length ? pending.length + " \u9879" : dense ? "" : "WAITING FOR"),
         "",
         "waitHead"
       );
+      const all = rows > TASK_ROWS ? btn("tasks", "\u5168\u90E8\u5F85\u529E" + icon("expandMap"), "", "taskAll", "\u67E5\u770B\u5168\u90E8 " + d.tasks.length + " \u6761\u5F85\u529E") : "";
+      const feedback = size2 === "S" ? "" : wlist || (d.idea ? mini("recall", "\u56DE\u770B\u4E00\u6761\u7075\u611F \u2197", "", "ghost") : mini("addWait", "\uFF0B \u767B\u8BB0\u7B49\u5F85\u53CD\u9988", "", "ghost"));
       return [
-        d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "\u7ED1\u5B9A\u5F85\u529E", "todo", "counter", "\u9009\u62E9\u5F85\u529E\u7B14\u8BB0\u7684\u4FDD\u5B58\u76EE\u5F55") : btn("tasks", count + " / " + d.tasks.length, "", "counter", "\u5168\u90E8\u5F85\u529E\u4E0E\u53CD\u9988"),
-        `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${size2 === "S" ? "" : wlist || (d.idea ? mini("recall", "\u56DE\u770B\u4E00\u6761\u7075\u611F \u2197", "", "ghost") : mini("addWait", "\uFF0B \u767B\u8BB0\u7B49\u5F85\u53CD\u9988", "", "ghost"))}</div>`,
+        status,
+        `<div class="taskList">${list}</div><div class="waitingBox"><div class="waitSummary">${waitHead}${all}</div>${feedback}</div>`,
         `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "\u4E13\u6CE8", "", "mini dark", "\u4E13\u6CE8\u8BA1\u65F6")}${square("reset", "", "reset", "\u91CD\u7F6E\u8BA1\u65F6")}</div>`
       ];
     }
@@ -73287,6 +73301,12 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .waitHead{justify-content:start;color:#6c6b60;font-size:.92em;gap:5px}
 .waitHead .ico{width:14px;height:14px}
 .waitHead small{font:500 .8em Arial;letter-spacing:.12em;color:#9d9989;margin-left:2px}
+.waitSummary,.focusTools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.focusTools .counter{white-space:nowrap}
+.focusChoose,.taskAll{color:var(--forest);font-weight:550;font-size:.84em;gap:3px;white-space:nowrap}
+.focusChoose{padding:3px 6px;background:var(--wash);border-radius:5px}
+.taskAll .ico{width:14px;height:14px}
+.taskAll:hover,.waitHead:hover{text-decoration:underline;text-underline-offset:2px}
 .waiting{font-size:.91em;text-align:left;justify-content:space-between;gap:7px;max-width:100%;color:#544f45}
 .waiting small{font-size:.9em;color:#8d8a7b}
 .waiting:first-of-type small,.waiting:nth-child(2) small,.soon{color:#b76131}
@@ -73861,6 +73881,43 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 }
 @container focus-body (max-height:9.5em){
   #board .c1 .waitingBox>.waiting:last-child:not(:nth-child(2)){display:none}
+}
+/* Give the day's list its own viewport. Keep focus, feedback and timer outside. */
+#board .c1 .paper:has(.taskQueue) .cardTitle{margin-block:10px 5px}
+#board .c1 .paper:has(.taskQueue) footer{min-height:clamp(36px,4.6cqh,52px)}
+#board .c1.size-S .paper:has(.taskQueue){min-height:min(100%,max(250px,17em))}
+#board .c1.size-S .paper:has(.chosen + .taskQueue){min-height:min(100%,max(268px,18.2em))}
+#board .c1 .paperBody:has(.taskQueue){justify-content:flex-start;gap:5px;padding-bottom:7px}
+#board .c1 .taskList:has(.taskQueue){flex:1;min-height:0;gap:2px}
+#board .c1 .taskList:has(.taskQueue) .chosen{flex:none}
+#board .c1 .taskList:has(.taskQueue) + .waitingBox{flex:none;gap:3px;margin:0;padding-top:5px}
+#board .c1:last-child .waitingBox:has(.taskAll){
+  padding-inline-end:clamp(0px,var(--pet-gutter,0px),min(29%,100% - 12em))
+}
+.taskQueue{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min(calc(100% / var(--task-rows)),2.25em);
+  flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;scroll-snap-type:y proximity;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--forest) 38%,transparent) transparent
+}
+.taskQueue .task{scroll-snap-align:start;min-width:0;min-height:0;padding:0 5px 0 2px;border-radius:4px}
+#board .taskQueue .task span{line-height:1.3}
+.taskQueue .task:is(:hover,:focus-visible){background:color-mix(in srgb,var(--forest) 6%,transparent)}
+.taskQueue .task:focus-visible{outline-offset:-2px}
+@container focus-body (min-width:31em){
+  .taskQueue:has(>.task:nth-child(6)){
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min(calc(100% / var(--wide-rows)),2.25em);column-gap:14px
+  }
+}
+@container focus-body (max-height:14em){
+  .taskList:has(.taskQueue) + .waitingBox>.waiting:nth-of-type(2){display:none}
+}
+@container focus-body (max-height:12em){
+  .taskList:has(.taskQueue) + .waitingBox>:not(.waitSummary){display:none}
+}
+@container focus-body (max-height:10.8em){
+  #board .c1 .taskList:has(.taskQueue) + .waitingBox{padding-top:2px}
+  #board .c1 .taskList:has(.taskQueue){gap:0;font-size:.93em}
+  #board .c1 .taskList:has(.taskQueue) .chosen .square{height:22px}
 }
 #board :is(.c5,.c8) .cardTitle h2{font-size:clamp(.96rem,1.7cqw,1.22rem)}
 #board .c4 .tags{max-height:2.2em;overflow:hidden}
@@ -75037,7 +75094,14 @@ var require_helm_desk2 = __commonJS({
           tmp.innerHTML = html;
           const parts = tmp.content.children;
           el.setAttribute("aria-label", parts[1].querySelector("h2").textContent);
+          const source = card.id === 1 && JSON.stringify([this.day, this.doc.path, this.tasks.length]);
+          const scroll = source && el.taskSource === source && el.querySelector(".taskQueue")?.scrollTop;
           for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
+          if (source) {
+            el.taskSource = source;
+            const queue = scroll && el.querySelector(".taskQueue");
+            if (queue) queue.scrollTop = scroll;
+          }
           el.deskHTML = html;
         }
         const pause = this.cards.get(3)?.querySelector(".trendPause");

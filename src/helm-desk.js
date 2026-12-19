@@ -636,7 +636,16 @@ class SunDesk extends DeskDialogs {
       tmp.innerHTML = html;
       const parts = tmp.content.children;
       el.setAttribute("aria-label", parts[1].querySelector("h2").textContent);
+      // Keep the reader's place on checkbox updates, but start at the top
+      // on a new day, after rebinding, or when the list gains a new task.
+      const source = card.id === 1 && JSON.stringify([this.day, this.doc.path, this.tasks.length]);
+      const scroll = source && el.taskSource === source && el.querySelector(".taskQueue")?.scrollTop;
       for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
+      if (source) {
+        el.taskSource = source;
+        const queue = scroll && el.querySelector(".taskQueue");
+        if (queue) queue.scrollTop = scroll;
+      }
       el.deskHTML = html;
     }
     const pause = this.cards.get(3)?.querySelector(".trendPause");

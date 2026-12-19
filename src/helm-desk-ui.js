@@ -4,7 +4,6 @@ const { calendarCard } = require("./helm-calendar-card.js");
 const { moduleCard } = require("./helm-module-counts.js");
 const { signal, trendHeadlines, trendLabel } = require("./helm-trend-flow.js");
 const { localDay, daysFrom, PHASES, readingWeek, CARDS } = require("./helm-desk-model.js");
-const { makeTaskRef } = require("./helm-tasks.js");
 const { isReviewDue } = require("./helm-investment-data.js");
 const { icon } = Art;
 const escape = (text) =>
@@ -79,24 +78,36 @@ function taskButton(item, key) {
     (item.done ? "取消完成 " : "完成 ") + itemLabel(item)
   );
 }
+const TASK_ROWS = 5;
+
 function focusCard(d, state, size) {
   const focus = d.focus;
-  const count = d.tasks.filter((t) => t.done).length;
-  const matching = (t) =>
-    focus &&
-    focus.ref?.day === d.day &&
-    focus.path === d.doc?.path &&
-    makeTaskRef(t.day, t)?.fingerprint === focus.ref.fingerprint;
-  let list = "";
-  if (focus)
-    list = `<div class="chosen">${square("choose", "", "focus", "更换今日重点")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "打开原文")}</div>`;
-  else list = mini("choose", d.brokenFocus ? "重新选择重点" : "选择今日重点", "", "mini pick-focus");
-  const visible = d.tasks.filter((t) => !matching(t)).sort((a, b) => Number(a.done) - Number(b.done));
-  list += visible
-    .slice(0, size === "S" ? 1 : 2)
-    .map((t) => taskButton(t, d.tasks.indexOf(t)))
-    .join("");
-  if (!visible.length) list += mini("addTask", "＋ 添加待办", "", "ghost");
+  // The resolved focus and daily tasks come from the same note snapshot.
+  // Sort for display only. Clicks still address the original task indices.
+  const pinned = focus?.ref?.day === d.day && focus.path === d.doc?.path;
+  const open = [], done = [];
+  let count = 0;
+  d.tasks.forEach((task, index) => {
+    if (task.done) count++;
+    if (pinned && task.line === focus.line) return;
+    (task.done ? done : open).push(taskButton(task, index));
+  });
+  const rows = open.length + done.length;
+  const dense = rows >= 3;
+  const picker = d.brokenFocus ? "重新选择重点" : "选择今日重点";
+  let status = d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "绑定待办", "todo", "counter", "选择待办笔记的保存目录") :
+    btn("tasks", count + " / " + d.tasks.length, "", "counter", "全部待办与反馈");
+  if (dense && !focus) {
+    status = '<div class="focusTools">' + btn("choose", d.brokenFocus ? "重选重点" : "选重点", "", "focusChoose", picker) + status + "</div>";
+  }
+  let list = focus ?
+    `<div class="chosen">${square("choose", "", "focus", "更换今日重点")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "打开原文")}</div>` :
+    dense ? "" : mini("choose", picker, "", "mini pick-focus");
+  const buttons = open.join("") + done.join("");
+  if (dense) {
+    const heights = `--task-rows:${Math.min(rows, TASK_ROWS)};--wide-rows:${Math.min(Math.ceil(rows / 2), TASK_ROWS)}`;
+    list += `<div class="taskQueue" role="group" aria-label="今日待办" style="${heights}">${buttons}</div>`;
+  } else list += buttons || mini("addTask", "＋ 添加待办", "", "ghost");
   const pending = state.waiting.filter((w) => !w.closed).sort((a, b) => a.due.localeCompare(b.due));
   const due = pending.filter((w) => w.due <= d.day);
   const wlist = due
@@ -105,14 +116,15 @@ function focusCard(d, state, size) {
     .join("");
   const waitHead = btn(
     "tasks",
-    icon("hour") + "等待反馈" + small(pending.length ? pending.length + " 项" : "WAITING FOR"),
+    icon("hour") + "等待反馈" + small(pending.length ? pending.length + " 项" : dense ? "" : "WAITING FOR"),
     "",
     "waitHead"
   );
+  const all = rows > TASK_ROWS ? btn("tasks", "全部待办" + icon("expandMap"), "", "taskAll", "查看全部 " + d.tasks.length + " 条待办") : "";
+  const feedback = size === "S" ? "" : wlist || (d.idea ? mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"));
   return [
-    d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "绑定待办", "todo", "counter", "选择待办笔记的保存目录") :
-      btn("tasks", count + " / " + d.tasks.length, "", "counter", "全部待办与反馈"),
-    `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${size === "S" ? "" : wlist || (d.idea ? mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"))}</div>`,
+    status,
+    `<div class="taskList">${list}</div><div class="waitingBox"><div class="waitSummary">${waitHead}${all}</div>${feedback}</div>`,
     `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "专注", "", "mini dark", "专注计时")}${square("reset", "", "reset", "重置计时")}</div>`
   ];
 }

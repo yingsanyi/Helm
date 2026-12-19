@@ -695,6 +695,65 @@ test("the desk clock only advances visible, unpaused trends outside reading focu
   assert.deepEqual(plugin.hostData, before);
 });
 
+test("the focus paper keeps the entire daily list in every size and checks off the correct sorted task", async (t) => {
+  const { desk, tasks, plugin } = workspace(t);
+  tasks.text = "## " + desk.day + "\n" + [
+    "- [x] 已交报告", "- [ ] 修改实验记录", "- [ ] 跑第二组实验", "- [x] 配置环境",
+    "- [ ] 读文献", "- [ ] 联系导师", "- [ ] 提交申请", "- [ ] 准备<汇报> ^slides"
+  ].join("\n") + "\n";
+  desk.refresh();
+  await settle();
+  const html = () => desk.cards.get(1).deskHTML;
+  const ids = () => [...html().matchAll(/data-action="task" data-id="([^"]+)"/g)].map((m) => m[1]);
+  const before = tasks.text;
+  for (const size of ["S", "M", "L"]) {
+    await plugin.deskStore.change((s) => { s.layout.find((c) => c.id === 1).size = size; });
+    await settle();
+    assert.deepEqual(ids(), ["1", "2", "4", "5", "6", "7", "0", "3"]);
+    assert.match(html(), /class="taskQueue"[^>]*--task-rows:5/);
+    assert.match(html(), /class="taskAll"[^>]*查看全部 8 条待办/);
+    assert.match(html(), /准备&lt;汇报&gt;/);
+    assert.doesNotMatch(html(), /\^slides|<汇报>/);
+    assert.match(html(), /等待反馈/);
+    assert.match(html(), /id="timerText"/);
+  }
+  assert.equal(tasks.text, before);
+  await desk.action("task", ids()[5]);
+  await settle();
+  assert.equal(tasks.text, before.replace("[ ] 准备", "[x] 准备"));
+  assert.deepEqual(ids(), ["1", "2", "4", "5", "6", "0", "3", "7"]);
+  await desk.action("tasks");
+  assert.equal(desk.$("modalContent").innerHTML.match(/class="taskRow"/g).length, 8);
+});
+
+test("today's pinned task appears once and an external focus does not consume any of the five rows", async (t) => {
+  const { desk, tasks, note, view } = workspace(t);
+  tasks.text = "## " + desk.day + "\n" +
+    Array.from({ length: 5 }, (_, i) => "- [ ] 待办 " + i + "\n").join("");
+  desk.refresh();
+  await settle();
+  const html = () => desk.cards.get(1).deskHTML;
+  const queueIds = () => [...html().split('class="taskQueue"')[1].matchAll(/data-action="task" data-id="(\d+)"/g)]
+    .map((m) => m[1]);
+  assert.deepEqual(queueIds(), ["0", "1", "2", "3", "4"]);
+  assert.doesNotMatch(html(), /class="taskAll"/);
+  await view.addTodoItem("优先处理");
+  desk.refresh();
+  await settle();
+  await desk.pick(tasks.path, desk.tasks[0]);
+  await settle();
+  assert.match(html(), /class="chosen".*data-id="focus"/);
+  assert.deepEqual(queueIds(), ["1", "2", "3", "4", "5"]);
+  assert.equal(html().match(/<span>优先处理<\/span>/g).length, 1);
+  note.text = "项目记录";
+  desk.app.vault.cachedRead = desk.app.vault.read;
+  await desk.pick(note.path, null, "项目重点");
+  await settle();
+  assert.match(html(), /<span>项目重点<\/span>/);
+  assert.deepEqual(queueIds(), ["0", "1", "2", "3", "4", "5"]);
+  assert.match(html(), /class="taskAll"[^>]*查看全部 6 条待办/);
+});
+
 test("yesterday's focus survives new tasks, rejects duplicates and never moves to today's section", async (t) => {
   const { desk, tasks, plugin } = workspace(t);
   await settle();
