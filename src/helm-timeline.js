@@ -8,11 +8,11 @@
    2. UI 控制器 HelmTimelinePanel：
       - 与左侧 .cl-nav 完全对称的浮起圆角右侧面板，支持一键折叠与拖拽调宽
       - 「动态」模式：按日聚合笔记 / 待办 / 速记卡片 / 画布，支持筛选与点击直达
-      - 「今日」模式：按小时排布今日时间块、实时“现在”红/绿指示线、一键将今日待办排入时间轴
+      - 「今日」模式：按小时排布今日时间块、实时“现在”红/绿指示线、一键将待办排入时间轴
    ===================================================================== */
 
 const { Notice, setIcon } = require("obsidian");
-const { isTaskFileAllowed, makeTaskRef, todoToggleLine } = require("./helm-tasks.js");
+const { UNDATED, isTaskFileAllowed, makeTaskRef, todoToggleLine } = require("./helm-tasks.js");
 
 const SCHEDULE_FILE_NAME = "timeline-schedule.json";
 const MAX_STORED_DAYS = 120;
@@ -225,6 +225,7 @@ function normalizeScheduleBlock(raw) {
   return {
     id,
     ...(/^[0-9a-f]{16}$/.test(raw.taskKey) ? { taskKey: raw.taskKey } : {}),
+    ...(raw.taskDay === UNDATED || /^\d{4}-\d\d-\d\d$/.test(raw.taskDay) ? { taskDay: raw.taskDay } : {}),
     startTime,
     endTime,
     title,
@@ -276,13 +277,18 @@ function addScheduleBlock(store, dayKey, input) {
   return { store: normalizeScheduleStore({ version: 1, days: nextDays }), block };
 }
 
-// 时间块有独立的完成状态。来源指纹只用于去重，同名手工排期不占用待办。
+// 旧版只能从当天排入。保留原指纹，跨日排期另记来源日期，避免同名任务互相占用。
 function unscheduledTasks(tasks, blocks, day) {
-  const keys = new Set(blocks.map((block) => block.taskKey).filter(Boolean));
+  const keys = new Set(blocks.filter((block) => block.taskKey).map((block) =>
+    (block.taskDay || day) + ":" + block.taskKey));
   return tasks.filter((item) => {
-    const ref = !item.done && makeTaskRef(day, item);
-    return ref && !keys.has(ref.fingerprint);
+    const ref = !item.done && makeTaskRef(item.day ?? day, item);
+    return ref?.day && !keys.has(ref.day + ":" + ref.fingerprint);
   });
+}
+
+function scheduleTaskDay(task, day) {
+  return task.day === UNDATED ? "无日期" : task.day && task.day !== day ? task.day : "今天";
 }
 
 function toggleScheduleBlock(store, dayKey, id) {
@@ -409,8 +415,9 @@ function buildActivityTimeline(input) {
   for (const td of Array.isArray(opts.todos) ? opts.todos : []) {
     if (!td || !td.text) continue;
     if (td.path && !isPrivacySafeTimelinePath(td.path, excludedFolders, secureFolder)) continue;
-    const dayKey = parseDayKeyToDate(td.day) ? td.day : formatDayKey(nowDate);
-    const dayDate = parseDayKeyToDate(dayKey) || nowDate;
+    const dayKey = td.day;
+    const dayDate = parseDayKeyToDate(dayKey);
+    if (!dayDate || formatDayKey(dayDate) !== dayKey) continue;
     // 今日待办排在今天顶部附近便于随时勾选，往日待办落在对应日期
     const isToday = dayKey === formatDayKey(nowDate);
     const ts = Number(td.timestamp) || (isToday ? nowTs - (td.done ? 60000 : 1000) - (Number(td.order) || 0) : dayDate.getTime() + 18 * 3600000 - (Number(td.order) || 0) * 1000);
@@ -420,7 +427,7 @@ function buildActivityTimeline(input) {
       kind: "todo",
       kindLabel: td.done ? "已完成" : "待办",
       title: String(td.text),
-      subtitle: td.done ? "今日待办 · 已完成" : "待办清单",
+      subtitle: td.done ? "待办清单 · 已完成" : "待办清单",
       timestamp: ts,
       dayKey,
       timeText: td.timeText || (isToday ? "今日" : "待办"),
@@ -845,25 +852,16 @@ class HelmTimelinePanel {
         cards = [];
       }
     }
-    let todos = [];
-    if (hv && typeof hv.loadTodoState === "function") {
-      try {
-        const todoState = await hv.loadTodoState();
-        if (todoState && Array.isArray(todoState.items) && this.canShowTodoSource(todoState.path)) {
-          todos = todoState.items.map((it, idx) => ({
-            text: it.text,
-            done: Boolean(it.done),
-            line: it.line,
-            blockId: it.blockId,
-            path: todoState.path,
-            day: todoState.day,
-            order: idx
-          }));
-        }
-      } catch (e) {
-        todos = [];
-      }
-    }
+    const todoState = await this.visibleTodoState();
+    const todos = (todoState?.items || []).filter((it) => it.day !== UNDATED).map((it, idx) => ({
+      text: it.text,
+      done: Boolean(it.done),
+      line: it.line,
+      blockId: it.blockId,
+      path: todoState.path,
+      day: it.day ?? todoState.day,
+      order: idx
+    }));
     const settings = this.plugin?.settings || {};
     const excludedFolders = this.plugin?.getPrivacyExcludedFolders?.() || settings.privacy?.excludedFolders || [];
     return {
@@ -879,6 +877,26 @@ class HelmTimelinePanel {
   canShowTodoSource(path) {
     if (!path || this.hostView?.todoFilePath?.() !== path) return false;
     return isTaskFileAllowed(this.plugin, this.app.vault.getAbstractFileByPath(path));
+  }
+
+  async visibleTodoState(day) {
+    try {
+      const state = await this.hostView?.loadTodoState?.();
+      if (Array.isArray(state?.items) && (!day || state.day === day) && this.canShowTodoSource(state.path)) return state;
+    } catch (_) {}
+    return null;
+  }
+
+  // 打开表单后，其他窗格可能已经换绑笔记、隐藏待办，或把同一条排入了今天。
+  async scheduleTaskLink(path, day, task) {
+    const state = await this.visibleTodoState(day);
+    if (!state || state.path !== path) return null;
+    const available = unscheduledTasks(state.items, this.scheduleStore.days[day] || [], day);
+    const matches = available.filter((item) => item.day === task.day && item.text === task.text);
+    if (matches.length !== 1) return null;
+    const ref = makeTaskRef(task.day ?? day, task);
+    if (!ref) return null;
+    return ref.day === day ? { taskKey: ref.fingerprint } : { taskKey: ref.fingerprint, taskDay: ref.day };
   }
 
   async renderActivityMode(seq) {
@@ -992,7 +1010,9 @@ class HelmTimelinePanel {
     const hv = this.hostView;
     if (!hv || typeof hv.writeTodoDoc !== "function") return;
     try {
-      const ok = this.canShowTodoSource(item.todoPath) && item.todoDay &&
+      const state = await this.visibleTodoState();
+      const ok = state && state.path === item.todoPath && item.todoDay &&
+        state.items.some((t) => (t.day ?? state.day) === item.todoDay && t.text === item.title && t.done === item.done) &&
         await hv.writeTodoDoc((data) => todoToggleLine(data, item.todoDay, {
           text: item.title, done: item.done, line: item.todoLine, blockId: item.todoBlockId
         }), item.todoPath);
@@ -1024,16 +1044,8 @@ class HelmTimelinePanel {
       if (seq === this._renderSeq && this.bodyEl?.isConnected) this.bodyEl.setText("排期读取失败，原记录已保留。请刷新后重试。");
       return;
     }
-    let todayTodos = [];
     const todayKey = formatDayKey(new Date());
-    if (this.selectedDayKey === todayKey && this.hostView && typeof this.hostView.loadTodoState === "function") {
-      try {
-        const st = await this.hostView.loadTodoState();
-        if (st && st.day === todayKey && this.canShowTodoSource(st.path) && Array.isArray(st.items)) {
-          todayTodos = st.items.filter((t) => t && !t.done);
-        }
-      } catch (e) {}
-    }
+    const todoState = this.selectedDayKey === todayKey ? await this.visibleTodoState(todayKey) : null;
     if (seq !== this._renderSeq || !this.bodyEl || !this.bodyEl.isConnected) return;
 
     const keepScroll = this.bodyEl.querySelector(".helm-tl-scroll")?.scrollTop || 0;
@@ -1182,7 +1194,7 @@ class HelmTimelinePanel {
       if (banner.isToday) renderNowLine(scroll);
       const empty = scroll.createDiv({ cls: "helm-tl-empty" });
       empty.createDiv({ cls: "helm-tl-empty-t", text: banner.isToday ? "今天还没有安排时间块" : "这一天没有时间块记录" });
-      empty.createDiv({ cls: "helm-tl-empty-s", text: "在上方输入如「19:30 撰写背景技术」或点击下方今日待办一键排入。" });
+      empty.createDiv({ cls: "helm-tl-empty-s", text: "在上方输入如「19:30 撰写背景技术」或点击下方待办一键排入。" });
     } else {
       const list = scroll.createDiv({ cls: "helm-tl-sched-list" });
       for (let i = 0; i < blocks.length; i += 1) {
@@ -1278,27 +1290,35 @@ class HelmTimelinePanel {
       if (nowPos === blocks.length) renderNowLine(list);
     }
 
-    // 5) 未排期今日待办快速导入区
-    const unscheduledTodos = unscheduledTasks(todayTodos, blocks, todayKey);
+    // 5) 未排期待办快速导入区
+    const unscheduledTodos = unscheduledTasks(todoState?.items || [], blocks, todayKey);
     if (banner.isToday && unscheduledTodos.length > 0) {
       const tray = scroll.createDiv({ cls: "helm-tl-todotray" });
       const tHead = tray.createDiv({ cls: "helm-tl-todotray-head" });
-      tHead.createSpan({ text: "未排期今日待办" });
+      tHead.createSpan({ text: "未排期待办" });
       tHead.createSpan({ cls: "helm-tl-todotray-cnt", text: String(unscheduledTodos.length) });
       for (const td of unscheduledTodos.slice(0, 6)) {
         const tRow = tray.createDiv({ cls: "helm-tl-todotray-item" });
-        tRow.createSpan({ cls: "helm-tl-todotray-txt", text: td.text, attr: { title: td.text } });
+        const label = scheduleTaskDay(td, todayKey) + " · " + td.text;
+        tRow.createSpan({ cls: "helm-tl-todotray-txt", text: label, attr: { title: label } });
         const schedBtn = tRow.createEl("button", {
           cls: "helm-tl-todotray-btn",
           text: "+ 排入",
           attr: { type: "button", title: "安排到今天的时间轴" }
         });
         schedBtn.onclick = async () => {
+          const previous = this.scheduleStore;
+          const link = await this.scheduleTaskLink(todoState.path, todayKey, td);
+          if (seq !== this._renderSeq || !schedBtn.isConnected || this.selectedDayKey !== todayKey) return;
+          if (!link || previous !== this.scheduleStore) {
+            new Notice("待办或排期已变化，请重新选择。");
+            return this.refreshContent({ force: true });
+          }
           const slot = suggestNextTimeSlot(new Date());
           const res = addScheduleBlock(this.scheduleStore, todayKey, {
             startTime: slot,
             title: td.text,
-            taskKey: makeTaskRef(todayKey, td).fingerprint,
+            ...link,
             category: "focus",
             done: false
           });
@@ -1359,6 +1379,7 @@ module.exports = {
   parseQuickScheduleInput,
   normalizeScheduleStore,
   unscheduledTasks,
+  scheduleTaskDay,
   addScheduleBlock,
   toggleScheduleBlock,
   updateScheduleBlock,

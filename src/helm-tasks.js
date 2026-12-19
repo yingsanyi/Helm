@@ -5,6 +5,9 @@ const { isAiExcludedPath } = require("./privacy-boundary.js");
 const DAY_HEADING = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
 const TASK_LINE = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.+)$/;
 const BLOCK_ID = /(?:^|\s)\^([a-zA-Z0-9-]+)$/;
+// The empty string already identifies project tasks. Keep undated inbox
+// tasks distinct so editing one cannot accidentally match a dated section.
+const UNDATED = "undated";
 
 function todoDayKey(date = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -46,14 +49,13 @@ function parseTasks(text, project) {
         continue;
       }
       if (/^\s*#{1,2}\s+/.test(line)) section = null;
-      if (!section) continue;
     }
     const match = TASK_LINE.exec(line);
     if (!match || !match[3].trim()) continue;
     const body = match[3].trim();
     const block = BLOCK_ID.exec(body);
     const item = {
-      day: section ? section.day : "",
+      day: section ? section.day : project ? "" : UNDATED,
       line: i,
       indent: match[1],
       done: match[2] !== " ",
@@ -104,12 +106,18 @@ function insertTasks(text, day, entries) {
       while (at < lines.length && !lines[at].trim()) at++;
       if (/^#\s+/.test(lines[at])) at++;
       while (at < lines.length && !lines[at].trim()) at++;
+      // Inserting a date above a loose checklist would silently redate it
+      // and invalidate its hidden, pinned and waiting references.
+      if (doc.items[0]?.day === UNDATED) at = sections[0]?.headLine ?? rows.length;
     }
     insert += "## " + day + eol + newRows + eol;
   }
   if (at && !/[\r\n]$/.test(rows[at - 1])) insert = eol + insert;
   rows.splice(at, 0, insert);
-  return bom + rows.join("");
+  const next = bom + rows.join("");
+  if (!today.length && doc.items[0]?.day === UNDATED &&
+      !todoScan(next).some((s) => s.day === day && s.items.length === entries.length)) return null;
+  return next;
 }
 
 // 同步、跨平台的变更检测指纹。引用只保存日期、已有块 ID 和指纹，不复制任务正文。
@@ -125,7 +133,7 @@ function fingerprint(value) {
 }
 
 function makeTaskRef(day, item) {
-  if ((day !== "" && !validDay(day)) || !item || typeof item.text !== "string" || !item.text.trim()) return null;
+  if ((day !== "" && day !== UNDATED && !validDay(day)) || !item || typeof item.text !== "string" || !item.text.trim()) return null;
   if (item.day != null && item.day !== day) return null;
   const blockId = BLOCK_ID.exec(item.text)?.[1] || "";
   if (item.blockId != null && item.blockId !== blockId) return null;
@@ -134,7 +142,7 @@ function makeTaskRef(day, item) {
 
 // 行号会随插入、排序变化，不能用作持久身份。重复项即使状态不同也不猜测。
 function locate(doc, ref) {
-  if (!doc || !ref || (ref.day !== "" && !validDay(ref.day))) return null;
+  if (!doc || !ref || (ref.day !== "" && ref.day !== UNDATED && !validDay(ref.day))) return null;
   const matches = doc.items.filter((item) => ref.blockId
     ? item.blockId === ref.blockId
     : !item.blockId && item.day === ref.day && fingerprint(item.text) === ref.fingerprint);
@@ -145,6 +153,76 @@ function locate(doc, ref) {
 
 function resolveTaskRef(text, ref) {
   return ref ? locate(parseTasks(text, ref.day === ""), ref) : null;
+}
+
+function visibilityKey(ref) {
+  if (!ref || !ref.day) return null;
+  return ref.blockId ? "^" + ref.blockId : ref.day + "/" + ref.fingerprint;
+}
+
+function taskIndex(items) {
+  const index = new Map();
+  for (const item of items) {
+    const key = visibilityKey(makeTaskRef(item.day, item));
+    index.set(key, index.has(key) ? null : item);
+  }
+  return index;
+}
+
+// The checklist spans the whole bound note. Only explicit visibility choices
+// affect membership; the calendar and timeline still use the source dates.
+function todoList(text, path, hiddenTasks = []) {
+  const items = parseTasks(text, false)?.items || [];
+  const hidden = new Set();
+  const refs = hiddenTasks.filter((row) => row.path === path);
+  if (refs.length) {
+    const index = taskIndex(items);
+    for (const { ref } of refs) {
+      const item = index.get(visibilityKey(ref));
+      if (item) hidden.add(item);
+    }
+  }
+  return { items, visible: items.filter((item) => !hidden.has(item)), hidden: items.filter((item) => hidden.has(item)) };
+}
+
+async function setTaskHidden(plugin, path, selection, hide) {
+  const targets = Array.isArray(selection) ? selection : [selection];
+  const vault = plugin.app.vault;
+  const file = vault.getAbstractFileByPath(path);
+  const allowed = () => path === todoFilePath(plugin) && file?.path === path &&
+    vault.getAbstractFileByPath(path) === file && isTaskFileAllowed(plugin, file);
+  const changed = () => Object.assign(new Error("Stale task selection"), {
+    deskMessage: "待办已变化或有重名，请刷新后重试。同日重名的待办可添加不同的块 ID。"
+  });
+  if (!targets.length || !allowed()) throw changed();
+  const raw = await vault.read(file);
+  const index = taskIndex(parseTasks(raw, false)?.items || []);
+  const selected = new Map();
+  for (const target of targets) {
+    const ref = makeTaskRef(target?.day, target);
+    const key = visibilityKey(ref);
+    const current = index.get(key);
+    if (!key || !current || current.text !== target.text || current.day !== target.day ||
+        current.done !== target.done) throw changed();
+    selected.set(key, ref);
+  }
+  await plugin.deskStore.change((state) => {
+    if (!allowed()) throw changed();
+    const matches = (row) => row?.path === path && selected.has(visibilityKey(row.ref));
+    state.hiddenTasks = state.hiddenTasks.filter((row) => !matches(row));
+    if (hide) {
+      for (const ref of selected.values()) state.hiddenTasks.push({ path, ref });
+      const focus = state.focus;
+      if (matches(focus)) state.focus = null;
+      else if (focus?.path === path && focus.ref?.day === "") {
+        // A pre-existing project focus can be a line in the same todo note.
+        const pinned = resolveTaskRef(raw, focus.ref);
+        if (pinned && [...selected.keys()].some((key) => index.get(key).line === pinned.line)) state.focus = null;
+      }
+    }
+  });
+  plugin.requestRefresh?.();
+  return true;
 }
 
 function findTarget(doc, day, target) {
@@ -275,6 +353,7 @@ async function writeProjectTask(plugin, path, ref, expectedDone = false) {
 }
 
 module.exports = {
+  UNDATED, todoList, setTaskHidden,
   todoDayKey, todoScan, todoFindLine, todoAddLine, todoToggleLine, todoRemoveLine,
   scanProjectTasks, makeTaskRef, resolveTaskRef, isTaskPathAllowed, isTaskFileAllowed,
   writeTaskDocument, writeProjectTask, todoFilePath, appendTodoItems

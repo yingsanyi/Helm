@@ -203,6 +203,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .waitHead .ico{width:14px;height:14px}
 .waitHead small{font:500 .8em Arial;letter-spacing:.12em;color:#9d9989;margin-left:2px}
 .waitSummary,.focusTools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.focusTools{gap:4px}
 .focusTools .counter{white-space:nowrap}
 .focusChoose,.taskAll{color:var(--forest);font-weight:550;font-size:.84em;gap:3px;white-space:nowrap}
 .focusChoose{padding:3px 6px;background:var(--wash);border-radius:5px}
@@ -773,7 +774,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 @container focus-body (max-height:9.5em){
   #board .c1 .waitingBox>.waiting:last-child:not(:nth-child(2)){display:none}
 }
-/* Give the day's list its own viewport. Keep focus, feedback and timer outside. */
+/* Page the checklist within the paper. Feedback and the timer stay reachable. */
 #board .c1 .paper:has(.taskQueue) .cardTitle{margin-block:10px 5px}
 #board .c1 .paper:has(.taskQueue) footer{min-height:clamp(36px,4.6cqh,52px)}
 #board .c1.size-S .paper:has(.taskQueue){min-height:min(100%,max(250px,17em))}
@@ -783,18 +784,50 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board .c1 .taskList:has(.taskQueue) .chosen{flex:none}
 #board .c1 .taskList:has(.taskQueue) + .waitingBox{flex:none;gap:3px;margin:0;padding-top:5px}
 .taskQueue{
-  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min(calc(100% / var(--task-rows)),2.25em);
-  flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;scroll-snap-type:y proximity;
-  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--forest) 38%,transparent) transparent
+  display:grid;grid-template-columns:repeat(var(--task-cols),minmax(0,1fr));column-gap:14px;
+  grid-auto-rows:min(calc(100% / var(--task-rows)),2.16em);flex:1;min-height:0
 }
-.taskQueue .task{scroll-snap-align:start;min-width:0;min-height:0;padding:0 5px 0 2px;border-radius:4px}
-#board .taskQueue .task span{line-height:1.3}
-.taskQueue .task:is(:hover,:focus-visible){background:color-mix(in srgb,var(--forest) 6%,transparent)}
-.taskQueue .task:focus-visible{outline-offset:-2px}
-@container focus-body (min-width:31em){
-  .taskQueue:has(>.task:nth-child(6)){
-    grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min(calc(100% / var(--wide-rows)),2.25em);column-gap:14px
-  }
+.taskEntry{display:flex;min-height:0;min-width:0;gap:4px;align-items:center;border-radius:4px}
+.taskEntry .task{min-width:0;flex:1;align-self:stretch;padding-left:2px}
+.taskEntry small{font-size:.77em;font-variant-numeric:tabular-nums}
+#board .taskEntry .task span{line-height:1.32}
+.taskEntry:is(:hover,:focus-within){background:color-mix(in srgb,var(--forest) 6%,transparent)}
+.taskHide{color:var(--grey);flex:none;width:22px;height:100%;max-height:24px}
+.taskHide .ico,.hiddenCount .ico{width:14px;height:14px}
+@media (hover:hover) and (pointer:fine){
+  .taskEntry:not(:hover):not(:focus-within) .taskHide{width:0;opacity:0;overflow:hidden}
+}
+.waitSummary{gap:6px}
+.waitSummary .waitHead{margin-right:auto;white-space:nowrap}
+.hiddenCount{gap:3px;font-size:.84em;color:var(--grey)}
+.taskPager{display:flex;align-items:center;gap:2px;justify-content:center;color:var(--forest)}
+.taskPager span{font-size:.84em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.taskPager button{width:22px;height:22px;border-radius:5px}
+.taskPager button:not(:disabled):hover,.hiddenCount:hover{background:var(--wash)}
+.taskPager button:first-child .ico{transform:rotate(90deg)}
+.taskPager button:last-child .ico{transform:rotate(-90deg)}
+#modalContent:has(>.taskManager){display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.taskManager{display:flex;flex-direction:column;min-height:0}
+.taskManager .options{margin:0 0 8px;gap:6px;flex:none}
+.taskManager .managedTasks{overflow:auto;min-height:0;overscroll-behavior:contain}
+.taskManager .taskRow{padding-block:5px}
+.taskManager .taskInfo{flex:1;min-width:0}
+#modal .taskManager .task{margin:0}
+.taskManager .taskInfo .task span{line-height:1.43}
+.taskManager .taskInfo small{display:block;margin-left:2.1em;font-size:.74em}
+.taskManager .taskTool .ico{display:none}
+.taskManager .taskPager{margin-top:9px;flex:none}
+.taskManager .taskPager button{width:32px;height:30px}
+@container desk (max-width:520px){
+  #modalContent:has(>.taskManager){padding:12px}
+  .taskManager .taskRow{gap:4px}
+  .taskManager .taskRow .taskTool{width:30px;min-height:30px;padding:0}
+  .taskManager .taskTool .ico{display:block;width:15px;height:15px}
+  .taskManager .taskTool span{display:none}
+  .taskManager .options button{padding:4px 7px;min-height:30px;font-size:.8rem}
+}
+@container desk (max-height:410px){
+  #modalContent:has(>.taskManager){display:block;overflow:auto;padding-block:10px}
 }
 @container focus-body (max-height:14em){
   .taskList:has(.taskQueue) + .waitingBox>.waiting:nth-of-type(2){display:none}

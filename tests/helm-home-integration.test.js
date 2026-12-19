@@ -763,7 +763,7 @@ test("the desk clock only advances visible, unpaused trends outside reading focu
   assert.deepEqual(plugin.hostData, before);
 });
 
-test("the focus paper keeps the entire daily list in every size and checks off the correct sorted task", async (t) => {
+test("all paper sizes page the checklist and check off the correct sorted task", async (t) => {
   const { desk, tasks, plugin } = workspace(t);
   tasks.text = "## " + desk.day + "\n" + [
     "- [x] 已交报告", "- [ ] 修改实验记录", "- [ ] 跑第二组实验", "- [x] 配置环境",
@@ -777,19 +777,25 @@ test("the focus paper keeps the entire daily list in every size and checks off t
   for (const size of ["S", "M", "L"]) {
     await plugin.deskStore.change((s) => { s.layout.find((c) => c.id === 1).size = size; });
     await settle();
-    assert.deepEqual(ids(), ["1", "2", "4", "5", "6", "7", "0", "3"]);
+    assert.deepEqual(ids(), ["1", "2", "4", "5", "6"]);
     assert.match(html(), /class="taskQueue"[^>]*--task-rows:5/);
-    assert.match(html(), /class="taskAll"[^>]*查看全部 8 条待办/);
+    assert.match(html(), /class="counter taskAll"[^>]*查看全部 8 条待办/);
+    await desk.action("taskNext");
+    assert.deepEqual(ids(), ["7", "0", "3"]);
     assert.match(html(), /准备&lt;汇报&gt;/);
     assert.doesNotMatch(html(), /\^slides|<汇报>/);
     assert.match(html(), /等待反馈/);
     assert.match(html(), /id="timerText"/);
+    await desk.action("taskPrev");
   }
   assert.equal(tasks.text, before);
-  await desk.action("task", ids()[5]);
+  await desk.action("taskNext");
+  await desk.action("task", ids()[0]);
   await settle();
   assert.equal(tasks.text, before.replace("[ ] 准备", "[x] 准备"));
-  assert.deepEqual(ids(), ["1", "2", "4", "5", "6", "0", "3", "7"]);
+  assert.deepEqual(ids(), ["0", "3", "7"]);
+  await desk.action("taskPrev");
+  assert.deepEqual(ids(), ["1", "2", "4", "5", "6"]);
   await desk.action("tasks");
   assert.equal(desk.$("modalContent").innerHTML.match(/class="taskRow"/g).length, 8);
 });
@@ -804,7 +810,7 @@ test("today's pinned task appears once and an external focus does not consume an
   const queueIds = () => [...html().split('class="taskQueue"')[1].matchAll(/data-action="task" data-id="(\d+)"/g)]
     .map((m) => m[1]);
   assert.deepEqual(queueIds(), ["0", "1", "2", "3", "4"]);
-  assert.doesNotMatch(html(), /class="taskAll"/);
+  assert.doesNotMatch(html(), /data-action="taskNext"/);
   await view.addTodoItem("优先处理");
   desk.refresh();
   await settle();
@@ -818,8 +824,75 @@ test("today's pinned task appears once and an external focus does not consume an
   await desk.pick(note.path, null, "项目重点");
   await settle();
   assert.match(html(), /<span>项目重点<\/span>/);
-  assert.deepEqual(queueIds(), ["0", "1", "2", "3", "4", "5"]);
-  assert.match(html(), /class="taskAll"[^>]*查看全部 6 条待办/);
+  assert.deepEqual(queueIds(), ["0", "1", "2", "3", "4"]);
+  assert.match(html(), /class="counter taskAll"[^>]*查看全部 6 条待办/);
+  await desk.action("taskNext");
+  assert.deepEqual(queueIds(), ["5"]);
+  assert.match(html(), /<span>项目重点<\/span>/);
+});
+
+test("midnight keeps pending, completed, future and undated tasks and the selected focus", async (t) => {
+  const { desk, tasks, plugin } = workspace(t);
+  const yesterday = localDay(Date.now(), -1);
+  const original = tasks.text = "- [ ] 无日期条目\n" + tasks.text +
+    "## " + localDay(Date.now(), 1) + "\n- [ ] 明天处理\n- [x] 已完成\n";
+  desk.refresh();
+  await settle();
+  const expected = ["明天处理", "已完成", "Today ^one", "Yesterday", "无日期条目"];
+  assert.deepEqual(desk.tasks.map((x) => x.text), expected);
+  await desk.pick(tasks.path, desk.tasks[3]);
+  await plugin.deskStore.change((s) => { s.focus.day = yesterday; });
+  await settle();
+  desk.day = desk.store.day = yesterday;
+  await desk.action("tasks");
+  const saved = plugin.saved;
+  desk.store.tick();
+  await settle();
+  assert.equal(desk.day, localDay());
+  assert.equal(desk.dialog.open, true);
+  assert.equal(desk.focus.text, "Yesterday");
+  assert.deepEqual(desk.tasks.map((x) => x.text), expected);
+  assert.equal(plugin.saved, saved);
+  assert.equal(tasks.text, original);
+  await desk.toggleTask("2", { closest: () => ({}) });
+  await settle();
+  assert.equal(tasks.text, original.replace("[ ] Yesterday", "[x] Yesterday"));
+  assert.equal(desk.tasks.length, 5);
+});
+
+test("manual hide, restore and bulk actions persist without rewriting the note or changing feedback", async (t) => {
+  const { desk, tasks, plugin } = workspace(t);
+  plugin.settings.todoFile = tasks.path;
+  const original = tasks.text += "- [x] 已交\n- [x] 已读\n";
+  desk.refresh();
+  await settle();
+  await desk.pick(tasks.path, desk.tasks[0]);
+  await settle();
+  await desk.action("hideTask", "0");
+  await settle();
+  assert.equal(desk.focus, null);
+  assert.equal(desk.tasks.length, 3);
+  assert.equal(desk.data.waiting.length, 1);
+  assert.equal(desk.hiddenTasks[0].text, "Today ^one");
+  assert.match(desk.cards.get(1).deskHTML, /查看已隐藏的 1 条待办/);
+  const saved = new DeskStore(plugin).state.hiddenTasks;
+  assert.equal(saved.length, 1);
+  assert.doesNotMatch(JSON.stringify(saved), /Today/);
+  const button = { closest: () => ({}), isConnected: true };
+  await desk.action("tasks", "hidden");
+  await desk.action("restoreTask", "0", button);
+  await settle();
+  assert.equal(desk.hiddenTasks.length, 0);
+  await desk.action("tasks");
+  await desk.action("hideDone", "", button);
+  await settle();
+  assert.deepEqual(desk.hiddenTasks.map((x) => x.text), ["已交", "已读"]);
+  await desk.action("tasks", "hidden");
+  await desk.action("restoreTasks", "", button);
+  await settle();
+  assert.equal(desk.tasks.length, 4);
+  assert.deepEqual(new DeskStore(plugin).state.hiddenTasks, []);
+  assert.equal(tasks.text, original);
 });
 
 test("yesterday's focus survives new tasks, rejects duplicates and never moves to today's section", async (t) => {
@@ -899,7 +972,8 @@ test("an already visible task dialog cannot act on a newly inserted row", async 
   assert.equal(desk.tasks[0].text, "New first row");
   await desk.toggleTask("0", button);
   assert.match(tasks.text, /- \[ \] New first row\n- \[x\] Today \^one/);
-  desk.taskSnapshot.day = localDay(Date.now(), -1);
+  desk.tasksPanel();
+  desk.taskSnapshot.path = "Other.md";
   const before = tasks.text;
   await assert.rejects(desk.toggleTask("0", button));
   assert.equal(tasks.text, before);

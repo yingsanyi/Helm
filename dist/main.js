@@ -65608,6 +65608,7 @@ var require_helm_tasks = __commonJS({
     var DAY_HEADING = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
     var TASK_LINE = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.+)$/;
     var BLOCK_ID = /(?:^|\s)\^([a-zA-Z0-9-]+)$/;
+    var UNDATED2 = "undated";
     function todoDayKey2(date = /* @__PURE__ */ new Date()) {
       const pad = (n) => String(n).padStart(2, "0");
       return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
@@ -65645,14 +65646,13 @@ var require_helm_tasks = __commonJS({
             continue;
           }
           if (/^\s*#{1,2}\s+/.test(line)) section = null;
-          if (!section) continue;
         }
         const match = TASK_LINE.exec(line);
         if (!match || !match[3].trim()) continue;
         const body = match[3].trim();
         const block = BLOCK_ID.exec(body);
         const item = {
-          day: section ? section.day : "",
+          day: section ? section.day : project ? "" : UNDATED2,
           line: i,
           indent: match[1],
           done: match[2] !== " ",
@@ -65664,7 +65664,7 @@ var require_helm_tasks = __commonJS({
       }
       return doc;
     }
-    function todoScan2(text) {
+    function todoScan(text) {
       return parseTasks(text, false)?.sections || [];
     }
     function scanProjectTasks(text) {
@@ -65699,12 +65699,15 @@ var require_helm_tasks = __commonJS({
           while (at < lines.length && !lines[at].trim()) at++;
           if (/^#\s+/.test(lines[at])) at++;
           while (at < lines.length && !lines[at].trim()) at++;
+          if (doc.items[0]?.day === UNDATED2) at = sections[0]?.headLine ?? rows.length;
         }
         insert += "## " + day + eol + newRows + eol;
       }
       if (at && !/[\r\n]$/.test(rows[at - 1])) insert = eol + insert;
       rows.splice(at, 0, insert);
-      return bom + rows.join("");
+      const next = bom + rows.join("");
+      if (!today.length && doc.items[0]?.day === UNDATED2 && !todoScan(next).some((s) => s.day === day && s.items.length === entries.length)) return null;
+      return next;
     }
     function fingerprint(value) {
       let a = 2166136261;
@@ -65717,14 +65720,14 @@ var require_helm_tasks = __commonJS({
       return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
     }
     function makeTaskRef(day, item) {
-      if (day !== "" && !validDay(day) || !item || typeof item.text !== "string" || !item.text.trim()) return null;
+      if (day !== "" && day !== UNDATED2 && !validDay(day) || !item || typeof item.text !== "string" || !item.text.trim()) return null;
       if (item.day != null && item.day !== day) return null;
       const blockId = BLOCK_ID.exec(item.text)?.[1] || "";
       if (item.blockId != null && item.blockId !== blockId) return null;
       return { day, blockId, fingerprint: fingerprint(item.text) };
     }
     function locate(doc, ref) {
-      if (!doc || !ref || ref.day !== "" && !validDay(ref.day)) return null;
+      if (!doc || !ref || ref.day !== "" && ref.day !== UNDATED2 && !validDay(ref.day)) return null;
       const matches = doc.items.filter((item2) => ref.blockId ? item2.blockId === ref.blockId : !item2.blockId && item2.day === ref.day && fingerprint(item2.text) === ref.fingerprint);
       if (matches.length !== 1) return null;
       const item = matches[0];
@@ -65732,6 +65735,67 @@ var require_helm_tasks = __commonJS({
     }
     function resolveTaskRef(text, ref) {
       return ref ? locate(parseTasks(text, ref.day === ""), ref) : null;
+    }
+    function visibilityKey(ref) {
+      if (!ref || !ref.day) return null;
+      return ref.blockId ? "^" + ref.blockId : ref.day + "/" + ref.fingerprint;
+    }
+    function taskIndex(items) {
+      const index = /* @__PURE__ */ new Map();
+      for (const item of items) {
+        const key = visibilityKey(makeTaskRef(item.day, item));
+        index.set(key, index.has(key) ? null : item);
+      }
+      return index;
+    }
+    function todoList2(text, path, hiddenTasks = []) {
+      const items = parseTasks(text, false)?.items || [];
+      const hidden = /* @__PURE__ */ new Set();
+      const refs = hiddenTasks.filter((row) => row.path === path);
+      if (refs.length) {
+        const index = taskIndex(items);
+        for (const { ref } of refs) {
+          const item = index.get(visibilityKey(ref));
+          if (item) hidden.add(item);
+        }
+      }
+      return { items, visible: items.filter((item) => !hidden.has(item)), hidden: items.filter((item) => hidden.has(item)) };
+    }
+    async function setTaskHidden2(plugin, path, selection, hide) {
+      const targets = Array.isArray(selection) ? selection : [selection];
+      const vault = plugin.app.vault;
+      const file = vault.getAbstractFileByPath(path);
+      const allowed = () => path === todoFilePath2(plugin) && file?.path === path && vault.getAbstractFileByPath(path) === file && isTaskFileAllowed2(plugin, file);
+      const changed = () => Object.assign(new Error("Stale task selection"), {
+        deskMessage: "\u5F85\u529E\u5DF2\u53D8\u5316\u6216\u6709\u91CD\u540D\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002\u540C\u65E5\u91CD\u540D\u7684\u5F85\u529E\u53EF\u6DFB\u52A0\u4E0D\u540C\u7684\u5757 ID\u3002"
+      });
+      if (!targets.length || !allowed()) throw changed();
+      const raw = await vault.read(file);
+      const index = taskIndex(parseTasks(raw, false)?.items || []);
+      const selected = /* @__PURE__ */ new Map();
+      for (const target of targets) {
+        const ref = makeTaskRef(target?.day, target);
+        const key = visibilityKey(ref);
+        const current = index.get(key);
+        if (!key || !current || current.text !== target.text || current.day !== target.day || current.done !== target.done) throw changed();
+        selected.set(key, ref);
+      }
+      await plugin.deskStore.change((state) => {
+        if (!allowed()) throw changed();
+        const matches = (row) => row?.path === path && selected.has(visibilityKey(row.ref));
+        state.hiddenTasks = state.hiddenTasks.filter((row) => !matches(row));
+        if (hide) {
+          for (const ref of selected.values()) state.hiddenTasks.push({ path, ref });
+          const focus = state.focus;
+          if (matches(focus)) state.focus = null;
+          else if (focus?.path === path && focus.ref?.day === "") {
+            const pinned = resolveTaskRef(raw, focus.ref);
+            if (pinned && [...selected.keys()].some((key) => index.get(key).line === pinned.line)) state.focus = null;
+          }
+        }
+      });
+      plugin.requestRefresh?.();
+      return true;
     }
     function findTarget(doc, day, target) {
       const item = locate(doc, makeTaskRef(day, target));
@@ -65751,7 +65815,7 @@ var require_helm_tasks = __commonJS({
       const item = findTarget(doc, day, target);
       return item ? toggleItem(doc, item) : null;
     }
-    function todoRemoveLine2(text, day, target) {
+    function todoRemoveLine(text, day, target) {
       const doc = parseTasks(text, false);
       const item = findTarget(doc, day, target);
       if (!item) return null;
@@ -65845,12 +65909,15 @@ var require_helm_tasks = __commonJS({
       });
     }
     module2.exports = {
+      UNDATED: UNDATED2,
+      todoList: todoList2,
+      setTaskHidden: setTaskHidden2,
       todoDayKey: todoDayKey2,
-      todoScan: todoScan2,
+      todoScan,
       todoFindLine,
       todoAddLine,
       todoToggleLine: todoToggleLine2,
-      todoRemoveLine: todoRemoveLine2,
+      todoRemoveLine,
       scanProjectTasks,
       makeTaskRef,
       resolveTaskRef,
@@ -68367,7 +68434,7 @@ var require_helm_photo_wall = __commonJS({
 var require_helm_timeline = __commonJS({
   "src/helm-timeline.js"(exports2, module2) {
     var { Notice: Notice2, setIcon: setIcon2 } = require("obsidian");
-    var { isTaskFileAllowed: isTaskFileAllowed2, makeTaskRef, todoToggleLine: todoToggleLine2 } = require_helm_tasks();
+    var { UNDATED: UNDATED2, isTaskFileAllowed: isTaskFileAllowed2, makeTaskRef, todoToggleLine: todoToggleLine2 } = require_helm_tasks();
     var SCHEDULE_FILE_NAME = "timeline-schedule.json";
     var MAX_STORED_DAYS = 120;
     var MAX_BLOCKS_PER_DAY = 80;
@@ -68544,6 +68611,7 @@ var require_helm_timeline = __commonJS({
       return {
         id,
         .../^[0-9a-f]{16}$/.test(raw.taskKey) ? { taskKey: raw.taskKey } : {},
+        ...raw.taskDay === UNDATED2 || /^\d{4}-\d\d-\d\d$/.test(raw.taskDay) ? { taskDay: raw.taskDay } : {},
         startTime,
         endTime,
         title,
@@ -68590,11 +68658,14 @@ var require_helm_timeline = __commonJS({
       return { store: normalizeScheduleStore({ version: 1, days: nextDays }), block };
     }
     function unscheduledTasks(tasks, blocks, day) {
-      const keys2 = new Set(blocks.map((block) => block.taskKey).filter(Boolean));
+      const keys2 = new Set(blocks.filter((block) => block.taskKey).map((block) => (block.taskDay || day) + ":" + block.taskKey));
       return tasks.filter((item) => {
-        const ref = !item.done && makeTaskRef(day, item);
-        return ref && !keys2.has(ref.fingerprint);
+        const ref = !item.done && makeTaskRef(item.day ?? day, item);
+        return ref?.day && !keys2.has(ref.day + ":" + ref.fingerprint);
       });
+    }
+    function scheduleTaskDay(task, day) {
+      return task.day === UNDATED2 ? "\u65E0\u65E5\u671F" : task.day && task.day !== day ? task.day : "\u4ECA\u5929";
     }
     function toggleScheduleBlock(store, dayKey, id) {
       const base = normalizeScheduleStore(store);
@@ -68697,8 +68768,9 @@ var require_helm_timeline = __commonJS({
       for (const td of Array.isArray(opts.todos) ? opts.todos : []) {
         if (!td || !td.text) continue;
         if (td.path && !isPrivacySafeTimelinePath(td.path, excludedFolders, secureFolder)) continue;
-        const dayKey = parseDayKeyToDate(td.day) ? td.day : formatDayKey(nowDate);
-        const dayDate = parseDayKeyToDate(dayKey) || nowDate;
+        const dayKey = td.day;
+        const dayDate = parseDayKeyToDate(dayKey);
+        if (!dayDate || formatDayKey(dayDate) !== dayKey) continue;
         const isToday = dayKey === formatDayKey(nowDate);
         const ts = Number(td.timestamp) || (isToday ? nowTs - (td.done ? 6e4 : 1e3) - (Number(td.order) || 0) : dayDate.getTime() + 18 * 36e5 - (Number(td.order) || 0) * 1e3);
         counts.todo += 1;
@@ -68707,7 +68779,7 @@ var require_helm_timeline = __commonJS({
           kind: "todo",
           kindLabel: td.done ? "\u5DF2\u5B8C\u6210" : "\u5F85\u529E",
           title: String(td.text),
-          subtitle: td.done ? "\u4ECA\u65E5\u5F85\u529E \xB7 \u5DF2\u5B8C\u6210" : "\u5F85\u529E\u6E05\u5355",
+          subtitle: td.done ? "\u5F85\u529E\u6E05\u5355 \xB7 \u5DF2\u5B8C\u6210" : "\u5F85\u529E\u6E05\u5355",
           timestamp: ts,
           dayKey,
           timeText: td.timeText || (isToday ? "\u4ECA\u65E5" : "\u5F85\u529E"),
@@ -69085,25 +69157,16 @@ var require_helm_timeline = __commonJS({
             cards = [];
           }
         }
-        let todos = [];
-        if (hv && typeof hv.loadTodoState === "function") {
-          try {
-            const todoState = await hv.loadTodoState();
-            if (todoState && Array.isArray(todoState.items) && this.canShowTodoSource(todoState.path)) {
-              todos = todoState.items.map((it, idx) => ({
-                text: it.text,
-                done: Boolean(it.done),
-                line: it.line,
-                blockId: it.blockId,
-                path: todoState.path,
-                day: todoState.day,
-                order: idx
-              }));
-            }
-          } catch (e) {
-            todos = [];
-          }
-        }
+        const todoState = await this.visibleTodoState();
+        const todos = (todoState?.items || []).filter((it) => it.day !== UNDATED2).map((it, idx) => ({
+          text: it.text,
+          done: Boolean(it.done),
+          line: it.line,
+          blockId: it.blockId,
+          path: todoState.path,
+          day: it.day ?? todoState.day,
+          order: idx
+        }));
         const settings = this.plugin?.settings || {};
         const excludedFolders = this.plugin?.getPrivacyExcludedFolders?.() || settings.privacy?.excludedFolders || [];
         return {
@@ -69118,6 +69181,25 @@ var require_helm_timeline = __commonJS({
       canShowTodoSource(path) {
         if (!path || this.hostView?.todoFilePath?.() !== path) return false;
         return isTaskFileAllowed2(this.plugin, this.app.vault.getAbstractFileByPath(path));
+      }
+      async visibleTodoState(day) {
+        try {
+          const state = await this.hostView?.loadTodoState?.();
+          if (Array.isArray(state?.items) && (!day || state.day === day) && this.canShowTodoSource(state.path)) return state;
+        } catch (_3) {
+        }
+        return null;
+      }
+      // 打开表单后，其他窗格可能已经换绑笔记、隐藏待办，或把同一条排入了今天。
+      async scheduleTaskLink(path, day, task) {
+        const state = await this.visibleTodoState(day);
+        if (!state || state.path !== path) return null;
+        const available = unscheduledTasks(state.items, this.scheduleStore.days[day] || [], day);
+        const matches = available.filter((item) => item.day === task.day && item.text === task.text);
+        if (matches.length !== 1) return null;
+        const ref = makeTaskRef(task.day ?? day, task);
+        if (!ref) return null;
+        return ref.day === day ? { taskKey: ref.fingerprint } : { taskKey: ref.fingerprint, taskDay: ref.day };
       }
       async renderActivityMode(seq) {
         const data = await this.collectActivityData();
@@ -69214,7 +69296,8 @@ var require_helm_timeline = __commonJS({
         const hv = this.hostView;
         if (!hv || typeof hv.writeTodoDoc !== "function") return;
         try {
-          const ok = this.canShowTodoSource(item.todoPath) && item.todoDay && await hv.writeTodoDoc((data) => todoToggleLine2(data, item.todoDay, {
+          const state = await this.visibleTodoState();
+          const ok = state && state.path === item.todoPath && item.todoDay && state.items.some((t) => (t.day ?? state.day) === item.todoDay && t.text === item.title && t.done === item.done) && await hv.writeTodoDoc((data) => todoToggleLine2(data, item.todoDay, {
             text: item.title,
             done: item.done,
             line: item.todoLine,
@@ -69246,17 +69329,8 @@ var require_helm_timeline = __commonJS({
           if (seq === this._renderSeq && this.bodyEl?.isConnected) this.bodyEl.setText("\u6392\u671F\u8BFB\u53D6\u5931\u8D25\uFF0C\u539F\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
           return;
         }
-        let todayTodos = [];
         const todayKey = formatDayKey(/* @__PURE__ */ new Date());
-        if (this.selectedDayKey === todayKey && this.hostView && typeof this.hostView.loadTodoState === "function") {
-          try {
-            const st = await this.hostView.loadTodoState();
-            if (st && st.day === todayKey && this.canShowTodoSource(st.path) && Array.isArray(st.items)) {
-              todayTodos = st.items.filter((t) => t && !t.done);
-            }
-          } catch (e) {
-          }
-        }
+        const todoState = this.selectedDayKey === todayKey ? await this.visibleTodoState(todayKey) : null;
         if (seq !== this._renderSeq || !this.bodyEl || !this.bodyEl.isConnected) return;
         const keepScroll = this.bodyEl.querySelector(".helm-tl-scroll")?.scrollTop || 0;
         const now = /* @__PURE__ */ new Date();
@@ -69387,7 +69461,7 @@ var require_helm_timeline = __commonJS({
           if (banner.isToday) renderNowLine(scroll);
           const empty = scroll.createDiv({ cls: "helm-tl-empty" });
           empty.createDiv({ cls: "helm-tl-empty-t", text: banner.isToday ? "\u4ECA\u5929\u8FD8\u6CA1\u6709\u5B89\u6392\u65F6\u95F4\u5757" : "\u8FD9\u4E00\u5929\u6CA1\u6709\u65F6\u95F4\u5757\u8BB0\u5F55" });
-          empty.createDiv({ cls: "helm-tl-empty-s", text: "\u5728\u4E0A\u65B9\u8F93\u5165\u5982\u300C19:30 \u64B0\u5199\u80CC\u666F\u6280\u672F\u300D\u6216\u70B9\u51FB\u4E0B\u65B9\u4ECA\u65E5\u5F85\u529E\u4E00\u952E\u6392\u5165\u3002" });
+          empty.createDiv({ cls: "helm-tl-empty-s", text: "\u5728\u4E0A\u65B9\u8F93\u5165\u5982\u300C19:30 \u64B0\u5199\u80CC\u666F\u6280\u672F\u300D\u6216\u70B9\u51FB\u4E0B\u65B9\u5F85\u529E\u4E00\u952E\u6392\u5165\u3002" });
         } else {
           const list = scroll.createDiv({ cls: "helm-tl-sched-list" });
           for (let i = 0; i < blocks.length; i += 1) {
@@ -69493,26 +69567,34 @@ var require_helm_timeline = __commonJS({
           }
           if (nowPos === blocks.length) renderNowLine(list);
         }
-        const unscheduledTodos = unscheduledTasks(todayTodos, blocks, todayKey);
+        const unscheduledTodos = unscheduledTasks(todoState?.items || [], blocks, todayKey);
         if (banner.isToday && unscheduledTodos.length > 0) {
           const tray = scroll.createDiv({ cls: "helm-tl-todotray" });
           const tHead = tray.createDiv({ cls: "helm-tl-todotray-head" });
-          tHead.createSpan({ text: "\u672A\u6392\u671F\u4ECA\u65E5\u5F85\u529E" });
+          tHead.createSpan({ text: "\u672A\u6392\u671F\u5F85\u529E" });
           tHead.createSpan({ cls: "helm-tl-todotray-cnt", text: String(unscheduledTodos.length) });
           for (const td of unscheduledTodos.slice(0, 6)) {
             const tRow = tray.createDiv({ cls: "helm-tl-todotray-item" });
-            tRow.createSpan({ cls: "helm-tl-todotray-txt", text: td.text, attr: { title: td.text } });
+            const label = scheduleTaskDay(td, todayKey) + " \xB7 " + td.text;
+            tRow.createSpan({ cls: "helm-tl-todotray-txt", text: label, attr: { title: label } });
             const schedBtn = tRow.createEl("button", {
               cls: "helm-tl-todotray-btn",
               text: "+ \u6392\u5165",
               attr: { type: "button", title: "\u5B89\u6392\u5230\u4ECA\u5929\u7684\u65F6\u95F4\u8F74" }
             });
             schedBtn.onclick = async () => {
+              const previous = this.scheduleStore;
+              const link = await this.scheduleTaskLink(todoState.path, todayKey, td);
+              if (seq !== this._renderSeq || !schedBtn.isConnected || this.selectedDayKey !== todayKey) return;
+              if (!link || previous !== this.scheduleStore) {
+                new Notice2("\u5F85\u529E\u6216\u6392\u671F\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+                return this.refreshContent({ force: true });
+              }
               const slot = suggestNextTimeSlot(/* @__PURE__ */ new Date());
               const res = addScheduleBlock(this.scheduleStore, todayKey, {
                 startTime: slot,
                 title: td.text,
-                taskKey: makeTaskRef(todayKey, td).fingerprint,
+                ...link,
                 category: "focus",
                 done: false
               });
@@ -69569,6 +69651,7 @@ var require_helm_timeline = __commonJS({
       parseQuickScheduleInput,
       normalizeScheduleStore,
       unscheduledTasks,
+      scheduleTaskDay,
       addScheduleBlock,
       toggleScheduleBlock,
       updateScheduleBlock,
@@ -69866,6 +69949,7 @@ var require_helm_desk_model = __commonJS({
         projects: list("projects").filter((p) => Number.isInteger(p.phase) && !!PHASES[p.phase]),
         books: list("books").slice(0, 3),
         waiting: list("waiting").filter((w) => typeof w.due === "string" && typeof w.since === "string"),
+        hiddenTasks: list("hiddenTasks").filter((row) => typeof row.path === "string" && row.path && typeof row.ref?.day === "string" && typeof row.ref.blockId === "string" && typeof row.ref.fingerprint === "string"),
         events: list("events").filter((e) => Number.isFinite(e.at) && typeof e.text === "string").slice(0, 1200),
         energy: { ...v.energy },
         ideas: { ...v.ideas },
@@ -69910,7 +69994,7 @@ var require_helm_desk_model = __commonJS({
         record.path = newPath + record.path.slice(oldPath.length);
         return true;
       };
-      for (const key of ["recent", "projects", "books", "waiting", "events"]) state[key] = state[key].filter(map2);
+      for (const key of ["recent", "projects", "books", "waiting", "events", "hiddenTasks"]) state[key] = state[key].filter(map2);
       if (!map2(state.focus)) state.focus = null;
       return changed;
     }
@@ -69932,6 +70016,7 @@ var require_helm_desk_model = __commonJS({
         projects: state.projects.filter((r) => eligiblePath(plugin, r.path)),
         books: state.books.filter((r) => eligiblePath(plugin, r.path)),
         waiting: state.waiting.filter(check),
+        hiddenTasks: state.hiddenTasks.filter(check),
         events: state.events.filter(check),
         focus: state.focus && check(state.focus) ? state.focus : null
       };
@@ -70007,7 +70092,7 @@ var require_helm_desk_model = __commonJS({
       }
       prune() {
         const paths = /* @__PURE__ */ new Set();
-        for (const k of ["recent", "events", "waiting", "books", "projects"])
+        for (const k of ["recent", "events", "waiting", "books", "projects", "hiddenTasks"])
           for (const r of this.state[k]) if (r.path) paths.add(r.path);
         if (this.state.focus?.path) paths.add(this.state.focus.path);
         const invalid = [...paths].filter(
@@ -70504,6 +70589,7 @@ var require_helm_trend_flow = __commonJS({
 var require_helm_desk_ui = __commonJS({
   "src/helm-desk-ui.js"(exports2, module2) {
     var { Art } = require_helm_desk_art();
+    var { UNDATED: UNDATED2 } = require_helm_tasks();
     var { activityCard } = require_helm_activity_card();
     var { calendarCard } = require_helm_calendar_card();
     var { moduleCard } = require_helm_module_counts();
@@ -70575,44 +70661,73 @@ var require_helm_desk_ui = __commonJS({
         (item.done ? "\u53D6\u6D88\u5B8C\u6210 " : "\u5B8C\u6210 ") + itemLabel(item)
       );
     }
-    var TASK_ROWS = 5;
-    function focusCard(d, state, size2) {
-      const focus = d.focus;
-      const pinned = focus?.ref?.day === d.day && focus.path === d.doc?.path;
+    function taskDate(item, today) {
+      if (item.day === UNDATED2) return "\u65E0\u65E5\u671F";
+      if (item.day === today) return "";
+      return item.day.slice(0, 4) === today.slice(0, 4) ? item.day.slice(5).replace("-", ".") : item.day;
+    }
+    function taskEntry(d, index) {
+      const task = d.tasks[index];
+      const date = taskDate(task, d.day);
+      return '<div class="taskEntry">' + taskButton(task, index) + (date ? small(date) : "") + btn("hideTask", icon("eyeOff"), index, "taskHide", "\u9690\u85CF\u5F85\u529E \xB7 " + itemLabel(task)) + "</div>";
+    }
+    function taskPager(page, pages, previous, next) {
+      if (pages < 2) return "";
+      const arrow = (back) => {
+        const title = back ? "\u4E0A\u4E00\u9875" : "\u4E0B\u4E00\u9875";
+        const disabled = back ? page === 0 : page === pages - 1;
+        return `<button type="button" data-action="${back ? previous : next}" title="${title}" aria-label="${title}"${disabled ? " disabled" : ""}>${icon("down")}</button>`;
+      };
+      return '<div class="taskPager">' + arrow(true) + '<span aria-live="polite">' + (page + 1) + " / " + pages + "</span>" + arrow(false) + "</div>";
+    }
+    function taskWindow(d) {
+      const { focus, taskBox: box } = d;
       const open = [], done = [];
       let count = 0;
       d.tasks.forEach((task, index) => {
         if (task.done) count++;
-        if (pinned && task.line === focus.line) return;
-        (task.done ? done : open).push(taskButton(task, index));
+        if (focus?.path === d.doc.path && task.line === focus?.line && task.text === focus?.text) return;
+        (task.done ? done : open).push(index);
       });
-      const rows = open.length + done.length;
-      const dense = rows >= 3;
+      const order = open.concat(done);
+      const usable = box ? box.height - 34 - (focus ? 29 : 0) : 0;
+      const rows = box ? Math.max(5, Math.min(12, Math.floor(usable / (box.font * 1.52)))) : 5;
+      const columns = order.length > rows && box && box.width >= box.font * 31 ? 2 : 1;
+      const limit = columns * rows;
+      const pages = Math.max(1, Math.ceil(order.length / limit));
+      const page = Math.min(pages - 1, Math.floor((d.taskOffset || 0) / limit));
+      const indices = order.slice(page * limit, (page + 1) * limit);
+      return { indices, total: order.length, count, page, pages, limit, columns, rows: Math.min(rows, order.length) };
+    }
+    function focusCard(d, state, size2) {
+      const { focus } = d;
+      const { indices, total, count, page, pages, columns, rows } = taskWindow(d);
+      const dense = total >= 3;
       const picker = d.brokenFocus ? "\u91CD\u65B0\u9009\u62E9\u91CD\u70B9" : "\u9009\u62E9\u4ECA\u65E5\u91CD\u70B9";
-      let status = d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "\u7ED1\u5B9A\u5F85\u529E", "todo", "counter", "\u9009\u62E9\u5F85\u529E\u7B14\u8BB0\u7684\u4FDD\u5B58\u76EE\u5F55") : btn("tasks", count + " / " + d.tasks.length, "", "counter", "\u5168\u90E8\u5F85\u529E\u4E0E\u53CD\u9988");
+      let status = d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "\u7ED1\u5B9A\u5F85\u529E", "todo", "counter", "\u9009\u62E9\u5F85\u529E\u7B14\u8BB0\u7684\u4FDD\u5B58\u76EE\u5F55") : btn("tasks", count + " / " + d.tasks.length + icon("expandMap"), "", "counter taskAll", "\u67E5\u770B\u5168\u90E8 " + d.tasks.length + " \u6761\u5F85\u529E");
       if (dense && !focus) {
         status = '<div class="focusTools">' + btn("choose", d.brokenFocus ? "\u91CD\u9009\u91CD\u70B9" : "\u9009\u91CD\u70B9", "", "focusChoose", picker) + status + "</div>";
       }
       let list = focus ? `<div class="chosen">${square("choose", "", "focus", "\u66F4\u6362\u4ECA\u65E5\u91CD\u70B9")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "\u6253\u5F00\u539F\u6587")}</div>` : dense ? "" : mini("choose", picker, "", "mini pick-focus");
-      const buttons = open.join("") + done.join("");
+      const buttons = indices.map((i) => taskEntry(d, i)).join("");
       if (dense) {
-        const heights = `--task-rows:${Math.min(rows, TASK_ROWS)};--wide-rows:${Math.min(Math.ceil(rows / 2), TASK_ROWS)}`;
-        list += `<div class="taskQueue" role="group" aria-label="\u4ECA\u65E5\u5F85\u529E" style="${heights}">${buttons}</div>`;
+        list += `<div class="taskQueue" role="group" aria-label="\u5F85\u529E\u6E05\u5355" style="--task-rows:${rows};--task-cols:${columns}">${buttons}</div>`;
       } else list += buttons || mini("addTask", "\uFF0B \u6DFB\u52A0\u5F85\u529E", "", "ghost");
       const pending = state.waiting.filter((w) => !w.closed).sort((a, b) => a.due.localeCompare(b.due));
-      const due = pending.filter((w) => w.due <= d.day);
-      const wlist = due.slice(0, 2).map((w) => btn("wait", span(w.text) + small("\u5DF2\u7B49 " + Math.max(0, -daysFrom(w.since)) + " \u5929"), w.id, "waiting")).join("");
-      const waitHead = btn(
+      const wlist = pending.filter((w) => w.due <= d.day).slice(0, 2).map((w) => btn("wait", span(w.text) + small("\u5DF2\u7B49 " + Math.max(0, -daysFrom(w.since)) + " \u5929"), w.id, "waiting")).join("");
+      const waitHead = btn("tasks", icon("hour") + "\u7B49\u5F85\u53CD\u9988" + (pending.length ? small(pending.length + " \u9879") : ""), "waiting", "waitHead");
+      const hidden = d.hiddenTasks.length ? btn(
         "tasks",
-        icon("hour") + "\u7B49\u5F85\u53CD\u9988" + small(pending.length ? pending.length + " \u9879" : dense ? "" : "WAITING FOR"),
-        "",
-        "waitHead"
-      );
-      const all = rows > TASK_ROWS ? btn("tasks", "\u5168\u90E8\u5F85\u529E" + icon("expandMap"), "", "taskAll", "\u67E5\u770B\u5168\u90E8 " + d.tasks.length + " \u6761\u5F85\u529E") : "";
-      const feedback = size2 === "S" ? "" : wlist || (d.idea ? mini("recall", "\u56DE\u770B\u4E00\u6761\u7075\u611F \u2197", "", "ghost") : mini("addWait", "\uFF0B \u767B\u8BB0\u7B49\u5F85\u53CD\u9988", "", "ghost"));
+        icon("eyeOff") + d.hiddenTasks.length,
+        "hidden",
+        "hiddenCount",
+        "\u67E5\u770B\u5DF2\u9690\u85CF\u7684 " + d.hiddenTasks.length + " \u6761\u5F85\u529E"
+      ) : "";
+      const pager = taskPager(page, pages, "taskPrev", "taskNext");
+      const feedback = size2 === "S" || total >= 5 ? "" : wlist || (d.idea ? mini("recall", "\u56DE\u770B\u4E00\u6761\u7075\u611F \u2197", "", "ghost") : mini("addWait", "\uFF0B \u767B\u8BB0\u7B49\u5F85\u53CD\u9988", "", "ghost"));
       return [
         status,
-        `<div class="taskList">${list}</div><div class="waitingBox"><div class="waitSummary">${waitHead}${all}</div>${feedback}</div>`,
+        `<div class="taskList">${list}</div><div class="waitingBox"><div class="waitSummary">${waitHead}${hidden}${pager}</div>${feedback}</div>`,
         `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "\u4E13\u6CE8", "", "mini dark", "\u4E13\u6CE8\u8BA1\u65F6")}${square("reset", "", "reset", "\u91CD\u7F6E\u8BA1\u65F6")}</div>`
       ];
     }
@@ -70800,6 +70915,8 @@ var require_helm_desk_ui = __commonJS({
       bookRow,
       itemLabel,
       taskButton,
+      taskWindow,
+      taskPager,
       paper,
       timeline
     };
@@ -70819,9 +70936,9 @@ var require_helm_desk_schedule = __commonJS({
       updateScheduleBlock,
       toggleScheduleBlock,
       deleteScheduleBlock,
-      unscheduledTasks
+      unscheduledTasks,
+      scheduleTaskDay
     } = require_helm_timeline();
-    var { makeTaskRef, isTaskFileAllowed: isTaskFileAllowed2 } = require_helm_tasks();
     var { escape, field, row, empty, itemLabel } = require_helm_desk_ui();
     function button(action, label, index = "", cls = "mini") {
       return '<button type="button" class="' + cls + '" data-plan="' + action + '" data-index="' + index + '">' + escape(label) + "</button>";
@@ -70842,7 +70959,7 @@ var require_helm_desk_schedule = __commonJS({
       }).join("");
       let html = '<div class="inlineHead"><h3>' + escape(date.primary + " \xB7 " + date.secondary) + '</h3><div class="options">' + next + todayBtn + '</div></div><div class="inlineHead"><span>\u5DF2\u5B8C\u6210 ' + done + " / " + blocks.length + "</span>" + button("new", "\u65B0\u5EFA\u6392\u671F", "", "solid") + "</div>" + (list || empty("\u8FD9\u4E00\u5929\u8FD8\u6CA1\u6709\u6392\u671F\u3002"));
       if (tasks.length) {
-        html += "<h3>\u672A\u6392\u671F\u7684\u4ECA\u65E5\u5F85\u529E</h3>" + tasks.map((task, i) => row(itemLabel(task), "", button("task", "\u6392\u5165", i))).join("");
+        html += "<h3>\u672A\u6392\u671F\u5F85\u529E</h3>" + tasks.map((task, i) => row(itemLabel(task), scheduleTaskDay(task, today), button("task", "\u6392\u5165", i))).join("");
       }
       return html + '<p class="help">\u5B8C\u6210\u6392\u671F\u53EA\u66F4\u65B0\u8BA1\u5212\u72B6\u6001\uFF0C\u539F\u5F85\u529E\u4E0E\u5B9E\u9645\u4E13\u6CE8\u65F6\u957F\u4FDD\u6301\u4E0D\u53D8\u3002</p>';
     }
@@ -70862,12 +70979,6 @@ var require_helm_desk_schedule = __commonJS({
       if (desk.disposed) return;
       let day = selectedDay;
       let saving = false;
-      function availableTasks(blocks) {
-        if (day !== desk.day || !desk.tasks?.length) return [];
-        const path = desk.doc?.path;
-        if (path && (!isTaskFileAllowed2(desk.plugin, desk.plugin.app.vault.getAbstractFileByPath(path)) || desk.view.todoFilePath() !== path)) return [];
-        return unscheduledTasks(desk.tasks, blocks, day);
-      }
       async function commit(el, previous, next) {
         if (saving || desk.disposed) return;
         if (timeline.scheduleStore !== previous) {
@@ -70894,7 +71005,7 @@ var require_helm_desk_schedule = __commonJS({
         desk.refresh();
         show();
       }
-      function edit(previous, block, task) {
+      function edit(previous, block, task, path) {
         const initial2 = block || {
           title: task ? itemLabel(task).slice(0, 120) : "",
           startTime: day === desk.day ? suggestNextTimeSlot(/* @__PURE__ */ new Date()) : "09:00",
@@ -70920,13 +71031,13 @@ var require_helm_desk_schedule = __commonJS({
           const entry = { title, startTime, endTime, category: input("category").value };
           if (block) return commit(el, previous, updateScheduleBlock(previous, day, block.id, entry));
           if (task) {
-            const ref = makeTaskRef(day, task);
-            const available = availableTasks(previous.days[day] || []);
-            if (!ref || !available.some((candidate) => candidate.text === task.text)) {
+            const link = await timeline.scheduleTaskLink(path, day, task);
+            if (desk.disposed || el.isConnected === false || desk.dialog?.open === false) return;
+            if (!link) {
               show();
               return desk.toast("\u5F85\u529E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
             }
-            entry.taskKey = ref.fingerprint;
+            Object.assign(entry, link);
           }
           const created = addScheduleBlock(previous, day, entry);
           if (!created.block) return desk.toast("\u8BE5\u65E5\u671F\u65E0\u6CD5\u518D\u6DFB\u52A0\u6392\u671F\u3002");
@@ -70936,7 +71047,8 @@ var require_helm_desk_schedule = __commonJS({
       function show() {
         const store = timeline.scheduleStore;
         const blocks = store.days[day] || [];
-        const tasks = availableTasks(blocks);
+        const path = desk.doc?.path;
+        const tasks = day === desk.day && timeline.canShowTodoSource(path) ? unscheduledTasks(desk.tasks, blocks, day) : [];
         const el = desk.modal("\u65F6\u95F4\u6392\u671F", listBody(day, desk.day, blocks, tasks), true);
         el.onclick = (event) => {
           const hit = event.target.closest("[data-plan]");
@@ -70958,7 +71070,7 @@ var require_helm_desk_schedule = __commonJS({
             case "edit":
               return edit(store, block);
             case "task":
-              return edit(store, null, tasks[index]);
+              return edit(store, null, tasks[index], path);
             case "toggle":
               return commit(el, store, toggleScheduleBlock(store, day, block.id));
             case "remove": {
@@ -72406,11 +72518,15 @@ var require_helm_desk_dialogs = __commonJS({
       small,
       escape,
       taskButton,
+      taskPager,
+      taskWindow,
       itemLabel,
       empty
     } = require_helm_desk_ui();
     var {
-      todoScan: todoScan2,
+      UNDATED: UNDATED2,
+      todoList: todoList2,
+      setTaskHidden: setTaskHidden2,
       makeTaskRef,
       resolveTaskRef,
       todoToggleLine: todoToggleLine2,
@@ -72602,31 +72718,77 @@ var require_helm_desk_dialogs = __commonJS({
       }
       async addTask(text) {
         if (!await this.view.addTodoItem(text)) return false;
+        this.taskOffset = 0;
         await this.commit((s) => addEvent(s, "\u6DFB\u52A0\u4E86\u4E00\u9879\u5F85\u529E", "\u5DE5\u4F5C"));
         return true;
       }
-      tasksPanel() {
+      turnTasks(delta) {
+        const { page, pages, limit } = taskWindow(this);
+        const next = page + delta;
+        if (next < 0 || next >= pages) return;
+        this.taskOffset = next * limit;
+        this.board();
+        const pager = this.cards.get(1)?.querySelector(".taskPager");
+        const action = delta > 0 ? "taskNext" : "taskPrev";
+        const button = pager?.querySelector('[data-action="' + action + '"]:enabled') || pager?.querySelector("button:enabled");
+        button?.focus({ preventScroll: true });
+      }
+      tasksPanel(mode = "", page = 0) {
         const waiting = this.data.waiting.filter((w) => !w.closed);
-        const daily = this.tasks;
-        this.taskSnapshot = { path: this.doc.path, day: this.day, items: daily };
+        const hidden = mode === "hidden";
+        const feedback = mode === "waiting";
+        const items = feedback ? waiting : hidden ? this.hiddenTasks : this.tasks.slice().sort((a, b) => Number(a.done) - Number(b.done));
+        const narrow = this.host.clientWidth <= 600;
+        const room = this.host.clientHeight * 0.86 - (narrow ? 266 : 238);
+        const limit = Math.max(1, Math.min(12, Math.floor(room / 52)));
+        const pages = Math.max(1, Math.ceil(items.length / limit));
+        page = Math.max(0, Math.min(page, pages - 1));
+        this.taskSnapshot = { path: this.doc.path, items, mode, page };
+        const tab = (key, title, count) => mini("tasks", title + " " + count, key, key === mode ? "solid" : "mini");
+        const tabs = tab("", "\u5F85\u529E", this.tasks.length) + tab("hidden", "\u5DF2\u9690\u85CF", this.hiddenTasks.length) + tab("waiting", "\u7B49\u5F85\u53CD\u9988", waiting.length);
+        const actions = feedback ? mini("addWait", "\uFF0B \u767B\u8BB0") : hidden ? items.length ? mini("restoreTasks", "\u5168\u90E8\u6062\u590D") : "" : mini("choose", "\u9009\u62E9\u91CD\u70B9") + mini("addTask", "\uFF0B \u5F85\u529E") + mini("schedule", "\u4ECA\u65E5\u6392\u671F") + mini("todoDoc", "\u5F85\u529E\u7B14\u8BB0") + (items.some((item) => item.done) ? mini("hideDone", "\u9690\u85CF\u5DF2\u5B8C\u6210") : "");
+        const start = page * limit;
+        const tool = (action, symbol, label, index) => btn(action, icon(symbol) + span(label), index, "mini taskTool", label);
+        const rows = items.slice(start, start + limit).map((item, offset) => {
+          if (feedback) return row(item.text, item.due + " \u8DDF\u8FDB", mini("wait", "\u5904\u7406", item.id));
+          const index = start + offset;
+          const date = item.day === UNDATED2 ? "\u65E0\u65E5\u671F" : item.day;
+          if (hidden) return row(itemLabel(item), date + (item.done ? " \xB7 \u5DF2\u5B8C\u6210" : ""), mini("restoreTask", "\u6062\u590D", index));
+          return '<div class="taskRow"><div class="taskInfo">' + taskButton(item, index) + small(date) + "</div>" + (item.done ? "" : tool("pick", "focus", "\u91CD\u70B9", index) + tool("track", "hour", "\u8DDF\u8FDB", index)) + tool("hideTask", "eyeOff", "\u9690\u85CF", index) + "</div>";
+        }).join("");
+        const none = feedback ? "\u6682\u65E0\u7B49\u5F85\u4E8B\u9879" : hidden ? "\u6682\u65E0\u9690\u85CF\u7684\u5F85\u529E" : this.hiddenTasks.length ? "\u5168\u90E8\u5F85\u529E\u5DF2\u9690\u85CF\uFF0C\u53EF\u5728\u300C\u5DF2\u9690\u85CF\u300D\u4E2D\u6062\u590D\u3002" : "\u6682\u65E0\u5F85\u529E";
         this.modal(
-          "\u4ECA\u65E5\u7126\u70B9\u4E0E\u53CD\u9988",
-          `<div class="options">${mini("choose", "\u9009\u62E9\u91CD\u70B9")}${mini("addTask", "\uFF0B \u5F85\u529E")}${mini("schedule", "\u4ECA\u65E5\u6392\u671F")}${mini("todoDoc", "\u5F85\u529E\u7B14\u8BB0")}</div>` + daily.map(
-            (_3, i) => `<div class="taskRow">${taskButton(this.tasks[i], i)}${!this.tasks[i].done ? mini("pick", "\u91CD\u70B9", i) + mini("track", "\u8DDF\u8FDB", i) : ""}</div>`
-          ).join("") + (!daily.length ? empty("\u4ECA\u5929\u8FD8\u6CA1\u6709\u5F85\u529E") : "") + '<div class="inlineHead"><h3>\u7B49\u5F85\u53CD\u9988</h3>' + mini("addWait", "\uFF0B \u767B\u8BB0") + "</div>" + (waiting.map((w) => row(w.text, w.due, mini("wait", "\u5904\u7406", w.id))).join("") || empty("\u6682\u65E0\u7B49\u5F85\u4E8B\u9879")),
+          "\u5F85\u529E\u4E0E\u53CD\u9988",
+          '<div class="taskManager"><div class="options">' + tabs + '</div><div class="options">' + actions + '</div><div class="managedTasks">' + (rows || empty(none)) + "</div>" + taskPager(page, pages, "panelPrev", "panelNext") + "</div>",
           true
         );
+      }
+      async changeTaskVisibility(name, id, el) {
+        const inPanel = !!el?.closest?.("#modalContent");
+        const hide = name === "hideTask" || name === "hideDone";
+        const all = name === "hideDone" || name === "restoreTasks";
+        const source = inPanel ? this.taskSnapshot : { path: this.doc.path, items: this.tasks };
+        if (!source || source.mode === "waiting" || hide === (source.mode === "hidden") || source.path !== this.doc.path || all && !inPanel) throw stale();
+        const selected = all ? source.items.filter((t) => !hide || t.done) : source.items[Number(id)];
+        await setTaskHidden2(this.plugin, source.path, selected, hide);
+        if (!this.active) return;
+        const doc = await this.view.readTodoDoc();
+        if (!this.active || doc.path !== this.doc.path) return;
+        this.applyTasks(doc);
+        const { page, limit } = taskWindow(this);
+        this.taskOffset = page * limit;
+        this.board();
+        if (inPanel && el.isConnected && this.dialog.open) this.tasksPanel(source.mode, source.page);
+        if (!inPanel) this.toast("\u5DF2\u9690\u85CF\uFF0C\u53EF\u5728\u300C\u5DF2\u9690\u85CF\u300D\u4E2D\u6062\u590D");
       }
       choose() {
         this.focusOptions = [];
         this.optionPath = this.doc.path;
-        this.optionDay = this.day;
         const option = (t) => {
           const i = this.focusOptions.push(t) - 1;
-          return btn("pickOption", icon("focus") + span(itemLabel(t)), i, "noteRow");
+          return btn("pickOption", icon("focus") + span(itemLabel(t)) + small(t.day === UNDATED2 ? "\u65E0\u65E5\u671F" : t.day), i, "noteRow");
         };
-        const yesterday = localDay(Date.now(), -1);
-        const list = (day) => this.items?.filter((t) => !t.done && t.day === day).map(option).join("") || empty("\u6682\u65E0\u5019\u9009");
+        const list = this.tasks.filter((t) => !t.done).map(option).join("") || empty("\u6682\u65E0\u672A\u5B8C\u6210\u7684\u5F85\u529E");
         const suggested = this.notesList().filter(
           (f) => this.app.metadataCache.getFileCache(f)?.frontmatter?.status === "\u8FDB\u884C\u4E2D"
         );
@@ -72638,14 +72800,15 @@ var require_helm_desk_dialogs = __commonJS({
         ];
         this.modal(
           "\u4ECA\u5929\u5148\u505A\u54EA\u4E00\u4EF6\uFF1F",
-          "<h3>\u6628\u65E5\u672A\u5B8C</h3>" + list(yesterday) + "<h3>\u4ECA\u65E5\u5F85\u529E</h3>" + list(this.day) + "<h3>\u8FDB\u884C\u4E2D\u7684\u9879\u76EE</h3>" + projects.slice(0, 8).map((path) => btn("projectFocus", icon("file") + span(this.title(path)), path, "noteRow")).join("") + '<div class="options">' + mini("pickProject", "\u4ECE\u7B14\u8BB0\u9009\u62E9") + mini("addTask", "\u65B0\u5EFA\u5F85\u529E") + (this.data.focus?.day === this.day ? mini("clearFocus", "\u53D6\u6D88\u91CD\u70B9") : "") + "</div>"
+          "<h3>\u672A\u5B8C\u6210\u5F85\u529E</h3>" + list + "<h3>\u8FDB\u884C\u4E2D\u7684\u9879\u76EE</h3>" + projects.slice(0, 8).map((path) => btn("projectFocus", icon("file") + span(this.title(path)), path, "noteRow")).join("") + '<div class="options">' + mini("pickProject", "\u4ECE\u7B14\u8BB0\u9009\u62E9") + mini("addTask", "\u65B0\u5EFA\u5F85\u529E") + (this.data.focus ? mini("clearFocus", "\u53D6\u6D88\u91CD\u70B9") : "") + "</div>"
         );
       }
       async projectFocus(path) {
         if (!eligiblePath(this.plugin, path)) throw stale();
         const source = await this.app.vault.read(this.app.vault.getAbstractFileByPath(path));
         if (!eligiblePath(this.plugin, path)) throw stale();
-        this.projectOptions = scanProjectTasks(source).filter((t) => !t.done);
+        const options = path === this.doc.path ? todoList2(source, path, this.data.hiddenTasks).visible : scanProjectTasks(source);
+        this.projectOptions = options.filter((t) => !t.done);
         this.projectPath = path;
         this.form(
           this.title(path),
@@ -72664,15 +72827,15 @@ var require_helm_desk_dialogs = __commonJS({
         }
         const today = this.day;
         await this.commit((s) => {
-          if (!eligiblePath(this.plugin, path) || today !== localDay()) throw stale();
+          if (!eligiblePath(this.plugin, path)) throw stale();
           s.focus = { day: today, path, ref, text, done: false };
         });
         this.close();
       }
       taskSource(id, el) {
-        const source = el?.closest?.("#modalContent") ? this.taskSnapshot : { path: this.doc.path, day: this.day, items: this.tasks };
+        const source = el?.closest?.("#modalContent") ? this.taskSnapshot : { path: this.doc.path, items: this.tasks };
         const item = source?.items[Number(id)];
-        if (!item || source.day !== localDay() || source.path !== this.doc.path) throw stale();
+        if (!item || source.mode || source.path !== this.doc.path || !this.tasks.some((t) => t.day === item.day && t.text === item.text && t.done === item.done)) throw stale();
         return { item, path: source.path };
       }
       async toggleTask(id, el) {
@@ -72684,7 +72847,7 @@ var require_helm_desk_dialogs = __commonJS({
         if (!eligiblePath(this.plugin, path)) throw stale();
         if (main && !t.ref) {
           await this.commit((s) => {
-            if (s.focus?.path !== path || s.focus.day !== this.day || s.focus.text !== t.text) throw stale();
+            if (s.focus?.path !== path || s.focus.text !== t.text || s.focus.done !== t.done) throw stale();
             s.focus.done = !t.done;
           });
           return;
@@ -72697,8 +72860,8 @@ var require_helm_desk_dialogs = __commonJS({
         await this.commit((s) => addEvent(s, t.done ? "\u91CD\u65B0\u6253\u5F00\u4E00\u9879\u5F85\u529E" : "\u5B8C\u6210\u4E00\u9879\u5F85\u529E", "\u5DE5\u4F5C", path));
         if (this.dialog.open) {
           const doc = await this.view.readTodoDoc();
-          this.tasks = todoScan2(doc.text).flatMap((section) => section.items).filter((x) => x.day === this.day);
-          this.tasksPanel();
+          this.applyTasks(doc);
+          this.tasksPanel("", this.taskSnapshot?.page);
         }
       }
       look() {
@@ -72879,7 +73042,18 @@ var require_helm_desk_dialogs = __commonJS({
             return this.noteForm(title + " \xB7 " + this.day, text, folder);
           }
           case "tasks":
-            return this.tasksPanel();
+            return this.tasksPanel(id);
+          case "panelPrev":
+          case "panelNext":
+            return this.tasksPanel(this.taskSnapshot.mode, this.taskSnapshot.page + (name === "panelNext" ? 1 : -1));
+          case "taskPrev":
+          case "taskNext":
+            return this.turnTasks(name === "taskNext" ? 1 : -1);
+          case "hideTask":
+          case "restoreTask":
+          case "hideDone":
+          case "restoreTasks":
+            return this.changeTaskVisibility(name, id, el);
           case "todoDoc":
             this.close();
             return this.view.openTodoNote();
@@ -72907,7 +73081,7 @@ var require_helm_desk_dialogs = __commonJS({
           case "pick":
           case "pickOption": {
             const t = name === "pick" ? this.taskSource(id, el).item : this.focusOptions[+id];
-            if (!t || name === "pickOption" && this.optionDay !== localDay()) throw stale();
+            if (!t || name === "pickOption" && (this.optionPath !== this.doc.path || !this.tasks.some((item) => item.day === t.day && item.text === t.text && !item.done))) throw stale();
             return this.pick(name === "pick" ? this.doc.path : this.optionPath, t);
           }
           case "pickProject":
@@ -73362,6 +73536,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .waitHead .ico{width:14px;height:14px}
 .waitHead small{font:500 .8em Arial;letter-spacing:.12em;color:#9d9989;margin-left:2px}
 .waitSummary,.focusTools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.focusTools{gap:4px}
 .focusTools .counter{white-space:nowrap}
 .focusChoose,.taskAll{color:var(--forest);font-weight:550;font-size:.84em;gap:3px;white-space:nowrap}
 .focusChoose{padding:3px 6px;background:var(--wash);border-radius:5px}
@@ -73932,7 +74107,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 @container focus-body (max-height:9.5em){
   #board .c1 .waitingBox>.waiting:last-child:not(:nth-child(2)){display:none}
 }
-/* Give the day's list its own viewport. Keep focus, feedback and timer outside. */
+/* Page the checklist within the paper. Feedback and the timer stay reachable. */
 #board .c1 .paper:has(.taskQueue) .cardTitle{margin-block:10px 5px}
 #board .c1 .paper:has(.taskQueue) footer{min-height:clamp(36px,4.6cqh,52px)}
 #board .c1.size-S .paper:has(.taskQueue){min-height:min(100%,max(250px,17em))}
@@ -73942,18 +74117,50 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board .c1 .taskList:has(.taskQueue) .chosen{flex:none}
 #board .c1 .taskList:has(.taskQueue) + .waitingBox{flex:none;gap:3px;margin:0;padding-top:5px}
 .taskQueue{
-  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min(calc(100% / var(--task-rows)),2.25em);
-  flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;scroll-snap-type:y proximity;
-  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--forest) 38%,transparent) transparent
+  display:grid;grid-template-columns:repeat(var(--task-cols),minmax(0,1fr));column-gap:14px;
+  grid-auto-rows:min(calc(100% / var(--task-rows)),2.16em);flex:1;min-height:0
 }
-.taskQueue .task{scroll-snap-align:start;min-width:0;min-height:0;padding:0 5px 0 2px;border-radius:4px}
-#board .taskQueue .task span{line-height:1.3}
-.taskQueue .task:is(:hover,:focus-visible){background:color-mix(in srgb,var(--forest) 6%,transparent)}
-.taskQueue .task:focus-visible{outline-offset:-2px}
-@container focus-body (min-width:31em){
-  .taskQueue:has(>.task:nth-child(6)){
-    grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min(calc(100% / var(--wide-rows)),2.25em);column-gap:14px
-  }
+.taskEntry{display:flex;min-height:0;min-width:0;gap:4px;align-items:center;border-radius:4px}
+.taskEntry .task{min-width:0;flex:1;align-self:stretch;padding-left:2px}
+.taskEntry small{font-size:.77em;font-variant-numeric:tabular-nums}
+#board .taskEntry .task span{line-height:1.32}
+.taskEntry:is(:hover,:focus-within){background:color-mix(in srgb,var(--forest) 6%,transparent)}
+.taskHide{color:var(--grey);flex:none;width:22px;height:100%;max-height:24px}
+.taskHide .ico,.hiddenCount .ico{width:14px;height:14px}
+@media (hover:hover) and (pointer:fine){
+  .taskEntry:not(:hover):not(:focus-within) .taskHide{width:0;opacity:0;overflow:hidden}
+}
+.waitSummary{gap:6px}
+.waitSummary .waitHead{margin-right:auto;white-space:nowrap}
+.hiddenCount{gap:3px;font-size:.84em;color:var(--grey)}
+.taskPager{display:flex;align-items:center;gap:2px;justify-content:center;color:var(--forest)}
+.taskPager span{font-size:.84em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.taskPager button{width:22px;height:22px;border-radius:5px}
+.taskPager button:not(:disabled):hover,.hiddenCount:hover{background:var(--wash)}
+.taskPager button:first-child .ico{transform:rotate(90deg)}
+.taskPager button:last-child .ico{transform:rotate(-90deg)}
+#modalContent:has(>.taskManager){display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.taskManager{display:flex;flex-direction:column;min-height:0}
+.taskManager .options{margin:0 0 8px;gap:6px;flex:none}
+.taskManager .managedTasks{overflow:auto;min-height:0;overscroll-behavior:contain}
+.taskManager .taskRow{padding-block:5px}
+.taskManager .taskInfo{flex:1;min-width:0}
+#modal .taskManager .task{margin:0}
+.taskManager .taskInfo .task span{line-height:1.43}
+.taskManager .taskInfo small{display:block;margin-left:2.1em;font-size:.74em}
+.taskManager .taskTool .ico{display:none}
+.taskManager .taskPager{margin-top:9px;flex:none}
+.taskManager .taskPager button{width:32px;height:30px}
+@container desk (max-width:520px){
+  #modalContent:has(>.taskManager){padding:12px}
+  .taskManager .taskRow{gap:4px}
+  .taskManager .taskRow .taskTool{width:30px;min-height:30px;padding:0}
+  .taskManager .taskTool .ico{display:block;width:15px;height:15px}
+  .taskManager .taskTool span{display:none}
+  .taskManager .options button{padding:4px 7px;min-height:30px;font-size:.8rem}
+}
+@container desk (max-height:410px){
+  #modalContent:has(>.taskManager){display:block;overflow:auto;padding-block:10px}
 }
 @container focus-body (max-height:14em){
   .taskList:has(.taskQueue) + .waitingBox>.waiting:nth-of-type(2){display:none}
@@ -74555,7 +74762,7 @@ var require_helm_desk2 = __commonJS({
       timerAction,
       addEvent
     } = require_helm_desk_model();
-    var { todoScan: todoScan2, resolveTaskRef } = require_helm_tasks();
+    var { UNDATED: UNDATED2, todoList: todoList2, resolveTaskRef } = require_helm_tasks();
     var { icon, btn, mini, span, small, escape, timeline, paper } = require_helm_desk_ui();
     var { DeskDialogs } = require_helm_desk_dialogs();
     var { showReports } = require_helm_trend_ui();
@@ -74592,6 +74799,8 @@ var require_helm_desk2 = __commonJS({
         this.notes = this.plugin.childPlugins?.["helm-notes"];
         this.day = localDay();
         this.tasks = [];
+        this.hiddenTasks = [];
+        this.taskOffset = 0;
         this.ideas = [];
         this.doc = {};
         this.cards = /* @__PURE__ */ new Map();
@@ -74632,6 +74841,14 @@ var require_helm_desk2 = __commonJS({
         this.wind = createDeskWind(this.shadow);
         this.landscapeResize = new this.win.ResizeObserver((entries) => {
           for (const { target } of entries) if (target.isConnected) renderLandscape(target);
+        });
+        this.taskResize = new this.win.ResizeObserver(([entry]) => {
+          if (this.disposed || entry.target !== this.cards.get(1)?.children[2]) return;
+          const { width, height } = entry.contentRect;
+          if (!width || !height) return;
+          const font = parseFloat(this.win.getComputedStyle(entry.target).fontSize) || 14;
+          this.taskBox = { width, height, font };
+          this.board();
         });
         this.$("capture").value = this.draft.capture;
         this.$("mood").value = this.draft.mood;
@@ -74747,6 +74964,7 @@ var require_helm_desk2 = __commonJS({
         this.$("surface").hidden = !!page;
         this.$("pageFrame").hidden = !page;
         if (page && this.cards.size) {
+          this.taskResize.disconnect();
           this.trendVisibility?.disconnect();
           this.$("board").replaceChildren();
           this.cards.clear();
@@ -74775,6 +74993,7 @@ var require_helm_desk2 = __commonJS({
         this.unsubscribeTrends?.();
         this.resize?.disconnect();
         this.landscapeResize?.disconnect();
+        this.taskResize?.disconnect();
         this.visibility?.disconnect();
         this.trendVisibility?.disconnect();
         this.host.ownerDocument.removeEventListener?.("visibilitychange", this.syncTrendVisibility);
@@ -74844,22 +75063,32 @@ var require_helm_desk2 = __commonJS({
       commit(fn) {
         return this.store.change(fn);
       }
+      applyTasks(doc) {
+        if (this.doc.path !== doc.path) this.taskOffset = 0;
+        this.doc = doc.exists && !eligiblePath(this.plugin, doc.path) ? { ...doc, text: "", blocked: true } : doc;
+        const list = todoList2(this.doc.text, this.doc.path, this.data.hiddenTasks);
+        this.items = list.items;
+        this.hiddenTasks = list.hidden;
+        const date = (task) => task.day === UNDATED2 ? "" : task.day;
+        this.tasks = list.visible.sort((a, b) => date(b).localeCompare(date(a)));
+        if (!this.data.focus) this.focus = null;
+      }
       refresh() {
         if (!this.active) return;
         if (this.day !== localDay()) {
           if (this.calendarMonth === this.day.slice(0, 7)) this.calendarMonth = localDay().slice(0, 7);
           this.choice = "";
-          this.focus = null;
-          this.tasks = [];
-          this.close();
         }
         this.day = localDay();
         this.data = viewData(this.plugin, this.store.state);
         if (this.idea && !eligiblePath(this.plugin, this.idea.file.path)) this.idea = null;
-        if (this.focus && !eligiblePath(this.plugin, this.focus.path)) this.focus = null;
-        if (this.doc.exists && !eligiblePath(this.plugin, this.doc.path)) {
+        if (this.focus && (!this.data.focus || !eligiblePath(this.plugin, this.focus.path))) this.focus = null;
+        if (this.doc.path && (this.doc.exists && !eligiblePath(this.plugin, this.doc.path) || this.view.todoFilePath && this.view.todoFilePath() !== this.doc.path)) {
           this.tasks = [];
           this.items = [];
+          this.hiddenTasks = [];
+          if (this.focus?.ref?.day) this.focus = null;
+          this.doc = {};
           if (this.dialog.open) this.close();
         }
         this.data.waiting = this.data.waiting.map((w) => ({ ...w, text: this.waitingText(w) }));
@@ -74881,18 +75110,17 @@ var require_helm_desk2 = __commonJS({
           const [doc, cards] = await Promise.all([this.view.readTodoDoc(), this.view.getRecentCards(150)]);
           const f = this.data.focus;
           let focus = null;
-          if (f?.day === this.day && eligiblePath(this.plugin, f.path)) {
+          if (f && (!f.ref?.day || f.path === doc.path) && eligiblePath(this.plugin, f.path)) {
             const source = f.path === doc.path ? doc.text : await this.app.vault.cachedRead(this.app.vault.getAbstractFileByPath(f.path));
             const item = f.ref ? resolveTaskRef(source, f.ref) : f;
             if (item && eligiblePath(this.plugin, f.path)) focus = { ...item, ref: f.ref, path: f.path };
           }
           if (!this.active || seq !== this.epoch) return;
-          this.doc = doc.exists && !eligiblePath(this.plugin, doc.path) ? { ...doc, text: "", blocked: true } : doc;
+          this.applyTasks(doc);
           this.data.waiting = this.data.waiting.map((w) => ({ ...w, text: this.waitingText(w, this.doc) }));
-          this.items = todoScan2(this.doc.text || "").flatMap((section) => section.items);
-          this.tasks = this.items.filter((t) => t.day === this.day);
+          if (focus?.ref && focus.path === doc.path && !this.tasks.some((task) => task.line === focus.line && task.text === focus.text)) focus = null;
           this.focus = focus;
-          this.brokenFocus = !focus && f?.day === this.day;
+          this.brokenFocus = !!f && !this.focus;
           this.ideas = cards.filter((c) => c.text && visibleNote(this.plugin, c.file) && !c.text.includes("[\u52A0\u5BC6\u5185\u5BB9")).map((c) => ({ ...c, key: ideaKey(c) })).filter((c) => (this.data.ideas[c.key] || "") <= this.day).sort((a, b) => ideaRank(b, this.day) - ideaRank(a, this.day));
           this.idea = this.ideas.find((c) => c.key === this.choice) || dailyIdea(this.ideas, this.day);
           this.board();
@@ -75142,6 +75370,9 @@ var require_helm_desk2 = __commonJS({
             }).join("")}</section>`
           ).join("");
           for (const card of layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
+          this.taskResize.disconnect();
+          this.taskBox = null;
+          if (this.cards.has(1)) this.taskResize.observe(this.cards.get(1).children[2]);
           this.trendVisibility?.disconnect();
           if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
           this.wind.attach();
@@ -75154,14 +75385,7 @@ var require_helm_desk2 = __commonJS({
           tmp.innerHTML = html;
           const parts = tmp.content.children;
           el.setAttribute("aria-label", parts[1].querySelector("h2").textContent);
-          const source = card.id === 1 && JSON.stringify([this.day, this.doc.path, this.tasks.length]);
-          const scroll = source && el.taskSource === source && el.querySelector(".taskQueue")?.scrollTop;
           for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
-          if (source) {
-            el.taskSource = source;
-            const queue = scroll && el.querySelector(".taskQueue");
-            if (queue) queue.scrollTop = scroll;
-          }
           el.deskHTML = html;
         }
         const pause = this.cards.get(3)?.querySelector(".trendPause");
@@ -75353,6 +75577,7 @@ var require_helm_desk2 = __commonJS({
         const original = draft.capture;
         if (mode === "\u5F85\u529E") {
           if (!await this.view.addTodoItem(value)) return;
+          this.taskOffset = 0;
         } else if (mode === "\u7075\u611F") {
           if (await this.saveIdea(value) === false) return;
         } else if (mode === "\u7B49\u5F85\u53CD\u9988") await this.addWaiting(value);
@@ -75856,10 +76081,11 @@ var { DeskStore, CARDS, MAX_CARDS, inside: inDeskFolder, visibleNote: visibleDes
 var { stripEncryptedBlocks: sanitizeDeskText } = require_privacy_boundary();
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require_helm_timeline();
 var {
+  UNDATED,
   todoDayKey,
-  todoScan,
+  todoList,
   todoToggleLine,
-  todoRemoveLine,
+  setTaskHidden,
   todoFilePath,
   isTaskPathAllowed,
   isTaskFileAllowed,
@@ -76212,9 +76438,9 @@ var DEFAULT_SETTINGS = {
   boardTints: {},
   // 画布收藏：画布路径 -> true
   boardStars: {},
-  // 首页今日待办：独立于笔记存在这里，不写进用户的笔记文件
+  // 旧版待办迁移完成后清空。
   todos: [],
-  // 已完成条目在卡片里默认收成一行
+  // 保留旧配置以便兼容。清单中已完成条目仍可见。
   todoFoldDone: true,
   secureJournalName: DEFAULT_SECURE_MODULE_NAME,
   secureJournalFolder: "",
@@ -79873,29 +80099,25 @@ var HelmView = class extends ItemView {
     if (!isTaskPathAllowed(this.plugin, path)) return blocked;
     if (!file) return { path, exists: false, text: "" };
     if (!isTaskFileAllowed(this.plugin, file)) return blocked;
-    const text = await this.app.vault.cachedRead(file);
-    if (file.path !== path || this.todoFilePath() !== path || !isTaskFileAllowed(this.plugin, file)) return blocked;
+    let text;
+    try {
+      text = await this.app.vault.cachedRead(file);
+    } catch (_3) {
+      return blocked;
+    }
+    if (file.path !== path || this.todoFilePath() !== path || this.app.vault.getAbstractFileByPath(path) !== file || !isTaskFileAllowed(this.plugin, file)) return blocked;
     return { path, exists: true, text };
   }
-  /* 今天的条目 + 往日未完成条数（往日只计数，不进卡片） */
-  async loadTodoState() {
+  /* day 表示当前日期，每项保留笔记中的来源日期。仅恢复入口需要隐藏项。 */
+  async loadTodoState({ includeHidden = false } = {}) {
     const doc = await this.readTodoDoc();
-    const day = todoDayKey();
-    const sections = todoScan(doc.text);
-    const items = sections.filter((s) => s.day === day).flatMap((s) => s.items);
-    let pastOpen = 0;
-    sections.forEach((s) => {
-      if (s.day >= day) return;
-      s.items.forEach((it) => {
-        if (!it.done) pastOpen++;
-      });
-    });
+    const { visible, hidden } = todoList(doc.text, doc.path, this.plugin.deskStore?.state.hiddenTasks);
     return {
-      day,
+      day: todoDayKey(),
       path: doc.path,
       exists: doc.exists,
-      items,
-      pastOpen
+      items: visible,
+      ...includeHidden ? { hidden, blocked: doc.blocked } : {}
     };
   }
   async writeTodoDoc(mutator, expectedPath = this.todoFilePath()) {
@@ -79940,7 +80162,7 @@ var HelmView = class extends ItemView {
     const head = container.createDiv({ cls: "cl-hm-head" });
     const headIco = head.createDiv({ cls: "cl-hm-todoico" });
     headIco.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h3M4 12h3M4 17.5h3M10.5 6.5h9M10.5 12h9M10.5 17.5h9"/></svg>';
-    head.createDiv({ cls: "cl-hm-title", text: "\u4ECA\u65E5\u5F85\u529E" });
+    const title = head.createDiv({ cls: "cl-hm-title", text: "\u5F85\u529E\u6E05\u5355" });
     const countEl = head.createDiv({ cls: "cl-hm-todobig" });
     const countOpen = countEl.createEl("b");
     const countAll = countEl.createSpan();
@@ -79971,96 +80193,113 @@ var HelmView = class extends ItemView {
     });
     const listEl = container.createDiv({ cls: "cl-hm-todolist" });
     const foot = container.createDiv({ cls: "cl-hm-todofoot" });
-    foot.createSpan({ text: "\u4ECA\u65E5\u5B8C\u6210" });
-    const barFill = foot.createSpan({ cls: "bar" }).createEl("i");
-    const footNum = foot.createEl("b");
-    let state = null;
-    const draw = () => {
+    const pageSize = 5;
+    let readSeq = 0;
+    const draw = (state, showNew = false) => {
       if (!listEl.isConnected) return;
-      const keepTop = listEl.scrollTop;
+      const { path, hidden } = state;
+      if (this._todoPages?.path !== path) this._todoPages = { path, items: 0, hidden: 0 };
+      const pages = this._todoPages;
+      if (showNew) pages.items = Math.floor(state.items.findIndex((item) => item.day === state.day) / pageSize);
+      if (showNew || !hidden.length) pages.showHidden = false;
+      const restoring = !!pages.showHidden;
+      const key = restoring ? "hidden" : "items";
+      const items = state[key];
+      const pageCount = Math.ceil(items.length / pageSize);
+      const page = Math.max(0, Math.min(pages[key], pageCount - 1));
+      pages[key] = page;
       listEl.empty();
-      listEl.classList.remove("is-empty");
-      foot.style.display = "";
-      countEl.style.display = "";
-      if (!state) {
-        listEl.scrollTop = keepTop;
+      listEl.classList.toggle("is-empty", !items.length);
+      title.setText(restoring ? "\u5DF2\u9690\u85CF" : "\u5F85\u529E\u6E05\u5355");
+      countEl.style.display = items.length ? "" : "none";
+      foot.empty();
+      foot.style.display = items.length || hidden.length ? "" : "none";
+      if (items.length) {
+        const doneCount = items.filter((item) => item.done).length;
+        countOpen.setText(String(items.length - doneCount));
+        countAll.setText("/ " + items.length);
+        foot.createSpan({ text: "\u5DF2\u5B8C\u6210" });
+        const barFill = foot.createSpan({ cls: "bar" }).createEl("i");
+        barFill.style.width = Math.round(doneCount / items.length * 100) + "%";
+        foot.createEl("b", { text: doneCount + " / " + items.length });
+      }
+      if (hidden.length) {
+        const mode = foot.createEl("button", {
+          cls: "cl-hm-todomode",
+          text: restoring ? "\u8FD4\u56DE\u6E05\u5355" : "\u5DF2\u9690\u85CF " + hidden.length,
+          attr: { type: "button" }
+        });
+        mode.onclick = () => {
+          pages.showHidden = !restoring;
+          draw(state);
+        };
+      }
+      if (pageCount > 1) {
+        const pager = foot.createDiv({ cls: "cl-hm-todopager" });
+        const step = (offset, label, icon) => {
+          const btn = pager.createEl("button", { attr: { type: "button", "aria-label": label } });
+          setIcon(btn, icon);
+          btn.disabled = page + offset < 0 || page + offset >= pageCount;
+          btn.onclick = () => {
+            pages[key] = page + offset;
+            draw(state);
+          };
+        };
+        step(-1, "\u4E0A\u4E00\u9875", "chevron-left");
+        pager.createSpan({ text: page + 1 + " / " + pageCount });
+        step(1, "\u4E0B\u4E00\u9875", "chevron-right");
+      }
+      if (!items.length) {
+        const box = listEl.createDiv({ cls: "cl-hm-todoempty" });
+        const message = state.blocked ? "\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u5F85\u529E\u7B14\u8BB0" : hidden.length ? "\u5F85\u529E\u5DF2\u5168\u90E8\u9690\u85CF" : "\u8FD8\u6CA1\u6709\u5F85\u529E";
+        box.createDiv({ cls: "t", text: message });
+        if (!state.blocked) box.createDiv({ cls: "s", text: hidden.length ? "\u70B9\u4E0B\u65B9\u300C\u5DF2\u9690\u85CF\u300D\u53EF\u6062\u590D\u5F85\u529E" : "\u56DE\u8F66\u8BB0\u4E00\u6761\uFF0C\u5199\u8FDB\u5F85\u529E\u7B14\u8BB0\u7684\u4ECA\u5929\u8FD9\u4E00\u8282" });
         return;
       }
-      const items = state.items;
-      const doneCount = items.filter((t) => t.done).length;
-      const openCount = items.length - doneCount;
-      if (!items.length) {
-        countEl.style.display = "none";
-        foot.style.display = "none";
-        listEl.classList.add("is-empty");
-        const box = listEl.createDiv({ cls: "cl-hm-todoempty" });
-        box.createDiv({ cls: "t", text: "\u4ECA\u5929\u8FD8\u6CA1\u6709\u5F85\u529E" });
-        const sub = box.createDiv({ cls: "s" });
-        sub.createSpan({ text: "\u56DE\u8F66\u8BB0\u4E00\u6761\uFF0C\u5199\u8FDB " });
-        sub.createSpan({ cls: "p", text: state.path });
-        sub.createSpan({ text: " \u7684\u4ECA\u5929\u8FD9\u4E00\u8282" });
-        if (state.pastOpen) {
-          const go = box.createDiv({ cls: "go", text: "\u5F80\u65E5\u8FD8\u6709 " + state.pastOpen + " \u6761\u672A\u5B8C\u6210 \u2192" });
-          go.onclick = () => {
-            void this.openTodoNote();
+      for (const todo of items.slice(page * pageSize, (page + 1) * pageSize)) {
+        const row = listEl.createDiv({ cls: "cl-hm-todoitem" + (todo.done ? " is-done" : "") });
+        const text = todo.blockId ? todo.text.replace(/\s+\^[\w-]+$/, "") : todo.text;
+        const day = todo.day === UNDATED ? "\u65E0\u65E5\u671F" : todo.day;
+        const check = row.createEl(restoring ? "div" : "button", {
+          cls: "cl-hm-todocheck",
+          attr: restoring ? {} : { type: "button", role: "checkbox", "aria-checked": String(todo.done) }
+        });
+        check.title = day + " \xB7 " + text;
+        check.createSpan({ cls: "cl-hm-todobox" });
+        check.createSpan({ cls: "cl-hm-todotext", text });
+        check.createSpan({ cls: "cl-hm-todomod", text: day === state.day ? "\u4ECA\u5929" : day });
+        if (!restoring) {
+          check.onclick = async () => {
+            const ok = await this.writeTodoDoc((data) => todoToggleLine(data, todo.day, todo), path);
+            if (!ok) new Notice("\u65E0\u6CD5\u786E\u8BA4\u539F\u5F85\u529E\uFF0C\u8BF7\u68C0\u67E5\u91CD\u540D\u6216\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u540E\u91CD\u9009\u3002");
+            void reload();
           };
         }
-        listEl.scrollTop = keepTop;
-        return;
-      }
-      countOpen.setText(String(openCount));
-      countAll.setText("/ " + items.length);
-      footNum.setText(doneCount + " / " + items.length);
-      barFill.style.width = (items.length ? Math.round(doneCount / items.length * 100) : 0) + "%";
-      const makeItem = (todo) => {
-        const row = listEl.createDiv({ cls: "cl-hm-todoitem" + (todo.done ? " is-done" : "") });
-        row.createDiv({ cls: "cl-hm-todobox" });
-        row.createDiv({ cls: "cl-hm-todotext", text: todo.text });
-        const del = row.createEl("button", {
-          cls: "cl-hm-tododel",
-          text: "\xD7",
-          attr: { "aria-label": "\u5220\u9664\u5F85\u529E" }
+        const action = restoring ? "\u6062\u590D" : "\u9690\u85CF";
+        const toggle = row.createEl("button", {
+          cls: "cl-hm-todohide",
+          text: action,
+          attr: {
+            type: "button",
+            "aria-label": action + " " + check.title,
+            title: restoring ? "\u6062\u590D\u5230\u5F85\u529E\u6E05\u5355" : "\u4ECE\u6E05\u5355\u9690\u85CF\uFF0C\u4FDD\u7559\u7B14\u8BB0\u539F\u6587"
+          }
         });
-        del.onclick = (evt) => {
-          evt.stopPropagation();
-          void this.writeTodoDoc((data) => todoRemoveLine(data, todo.day, todo), state.path).then((ok) => {
-            if (!ok) new Notice("\u65E0\u6CD5\u786E\u8BA4\u539F\u5F85\u529E\uFF0C\u8BF7\u68C0\u67E5\u91CD\u540D\u6216\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u540E\u91CD\u9009\u3002");
-            void reload();
-          });
-        };
-        row.onclick = () => {
-          void this.writeTodoDoc((data) => todoToggleLine(data, todo.day, todo), state.path).then((ok) => {
-            if (!ok) new Notice("\u65E0\u6CD5\u786E\u8BA4\u539F\u5F85\u529E\uFF0C\u8BF7\u68C0\u67E5\u91CD\u540D\u6216\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u540E\u91CD\u9009\u3002");
-            void reload();
-          });
-        };
-      };
-      items.filter((t) => !t.done).forEach(makeItem);
-      if (doneCount) {
-        const folded = settings.todoFoldDone !== false;
-        const fold = listEl.createDiv({ cls: "cl-hm-todofold" + (folded ? " is-closed" : "") });
-        setIcon(fold.createSpan(), "chevron-down");
-        fold.createSpan({ text: "\u5DF2\u5B8C\u6210 " + doneCount + " \u6761" + (folded ? " \xB7 \u70B9\u5F00" : " \xB7 \u6536\u8D77") });
-        fold.onclick = (evt) => {
-          evt.stopPropagation();
-          settings.todoFoldDone = !folded;
-          void this.plugin.persistSettings();
-          draw();
-        };
-        if (!folded) items.filter((t) => t.done).forEach(makeItem);
-      }
-      if (state.pastOpen) {
-        const hist = listEl.createDiv({ cls: "cl-hm-todohist", text: "\u5F80\u65E5\u8FD8\u6709 " + state.pastOpen + " \u6761\u672A\u5B8C\u6210 \u2192" });
-        hist.onclick = () => {
-          void this.openTodoNote();
+        toggle.onclick = async () => {
+          try {
+            await setTaskHidden(this.plugin, path, todo, !restoring);
+          } catch (err) {
+            new Notice(err?.deskMessage || "\u65E0\u6CD5\u66F4\u65B0\u5F85\u529E\u7684\u663E\u793A\u72B6\u6001\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+          }
+          void reload();
         };
       }
-      listEl.scrollTop = keepTop;
     };
-    const reload = () => this.loadTodoState().then((next) => {
-      state = next;
-      draw();
-    });
+    const reload = async (showNew = false) => {
+      const seq = ++readSeq;
+      const state = await this.loadTodoState({ includeHidden: true });
+      if (seq === readSeq) draw(state, showNew);
+    };
     input.addEventListener("keydown", (evt) => {
       if (evt.key !== "Enter") return;
       evt.preventDefault();
@@ -80068,9 +80307,8 @@ var HelmView = class extends ItemView {
       if (!text) return;
       input.value = "";
       this._todoDraft = "";
-      void this.addTodoItem(text.slice(0, 200)).then(() => {
-        void reload();
-        listEl.scrollTop = 0;
+      void this.addTodoItem(text.slice(0, 200)).then((ok) => {
+        void reload(ok);
         if (input.isConnected) input.focus();
       });
     });

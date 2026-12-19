@@ -20,11 +20,15 @@ const {
   small,
   escape,
   taskButton,
+  taskPager,
+  taskWindow,
   itemLabel,
   empty
 } = require("./helm-desk-ui.js");
 const {
-  todoScan,
+  UNDATED,
+  todoList,
+  setTaskHidden,
   makeTaskRef,
   resolveTaskRef,
   todoToggleLine,
@@ -246,45 +250,88 @@ class DeskDialogs extends DeskProjects {
   }
   async addTask(text) {
     if (!(await this.view.addTodoItem(text))) return false;
+    this.taskOffset = 0;
     await this.commit((s) => addEvent(s, "添加了一项待办", "工作"));
     return true;
   }
-  tasksPanel() {
+  turnTasks(delta) {
+    const { page, pages, limit } = taskWindow(this);
+    const next = page + delta;
+    if (next < 0 || next >= pages) return;
+    this.taskOffset = next * limit;
+    this.board();
+    const pager = this.cards.get(1)?.querySelector(".taskPager");
+    const action = delta > 0 ? "taskNext" : "taskPrev";
+    const button = pager?.querySelector('[data-action="' + action + '"]:enabled') || pager?.querySelector("button:enabled");
+    button?.focus({ preventScroll: true });
+  }
+  tasksPanel(mode = "", page = 0) {
     const waiting = this.data.waiting.filter((w) => !w.closed);
-    const daily = this.tasks;
-    // Keep the original items while another pane edits or reorders the note.
-    this.taskSnapshot = { path: this.doc.path, day: this.day, items: daily };
-    this.modal(
-      "今日焦点与反馈",
-      `<div class="options">${mini("choose", "选择重点")}${mini("addTask", "＋ 待办")}${mini("schedule", "今日排期")}${mini("todoDoc", "待办笔记")}</div>` +
-        daily
-          .map(
-            (_, i) =>
-              `<div class="taskRow">${taskButton(this.tasks[i], i)}${!this.tasks[i].done ? mini("pick", "重点", i) + mini("track", "跟进", i) : ""}</div>`
-          )
-          .join("") +
-        (!daily.length ? empty("今天还没有待办") : "") +
-        '<div class="inlineHead"><h3>等待反馈</h3>' +
-        mini("addWait", "＋ 登记") +
-        "</div>" +
-        (waiting.map((w) => row(w.text, w.due, mini("wait", "处理", w.id))).join("") || empty("暂无等待事项")),
-      true
-    );
+    const hidden = mode === "hidden";
+    const feedback = mode === "waiting";
+    const items = feedback ? waiting : hidden ? this.hiddenTasks :
+      this.tasks.slice().sort((a, b) => Number(a.done) - Number(b.done));
+    const narrow = this.host.clientWidth <= 600;
+    const room = this.host.clientHeight * .86 - (narrow ? 266 : 238);
+    const limit = Math.max(1, Math.min(12, Math.floor(room / 52)));
+    const pages = Math.max(1, Math.ceil(items.length / limit));
+    page = Math.max(0, Math.min(page, pages - 1));
+    // Keep this exact selection until the user acts; a note may be reordered
+    // or rebound by another pane behind the open dialog.
+    this.taskSnapshot = { path: this.doc.path, items, mode, page };
+    const tab = (key, title, count) => mini("tasks", title + " " + count, key, key === mode ? "solid" : "mini");
+    const tabs = tab("", "待办", this.tasks.length) + tab("hidden", "已隐藏", this.hiddenTasks.length) +
+      tab("waiting", "等待反馈", waiting.length);
+    const actions = feedback ? mini("addWait", "＋ 登记") : hidden ?
+      (items.length ? mini("restoreTasks", "全部恢复") : "") :
+      mini("choose", "选择重点") + mini("addTask", "＋ 待办") + mini("schedule", "今日排期") +
+      mini("todoDoc", "待办笔记") + (items.some((item) => item.done) ? mini("hideDone", "隐藏已完成") : "");
+    const start = page * limit;
+    const tool = (action, symbol, label, index) =>
+      btn(action, icon(symbol) + span(label), index, "mini taskTool", label);
+    const rows = items.slice(start, start + limit).map((item, offset) => {
+      if (feedback) return row(item.text, item.due + " 跟进", mini("wait", "处理", item.id));
+      const index = start + offset;
+      const date = item.day === UNDATED ? "无日期" : item.day;
+      if (hidden) return row(itemLabel(item), date + (item.done ? " · 已完成" : ""), mini("restoreTask", "恢复", index));
+      return '<div class="taskRow"><div class="taskInfo">' + taskButton(item, index) + small(date) + "</div>" +
+        (item.done ? "" : tool("pick", "focus", "重点", index) + tool("track", "hour", "跟进", index)) +
+        tool("hideTask", "eyeOff", "隐藏", index) + "</div>";
+    }).join("");
+    const none = feedback ? "暂无等待事项" : hidden ? "暂无隐藏的待办" :
+      this.hiddenTasks.length ? "全部待办已隐藏，可在「已隐藏」中恢复。" : "暂无待办";
+    this.modal("待办与反馈",
+      '<div class="taskManager"><div class="options">' + tabs + '</div><div class="options">' + actions +
+      '</div><div class="managedTasks">' + (rows || empty(none)) + "</div>" +
+      taskPager(page, pages, "panelPrev", "panelNext") + "</div>", true);
+  }
+  async changeTaskVisibility(name, id, el) {
+    const inPanel = !!el?.closest?.("#modalContent");
+    const hide = name === "hideTask" || name === "hideDone";
+    const all = name === "hideDone" || name === "restoreTasks";
+    const source = inPanel ? this.taskSnapshot : { path: this.doc.path, items: this.tasks };
+    if (!source || source.mode === "waiting" || hide === (source.mode === "hidden") ||
+        source.path !== this.doc.path || (all && !inPanel)) throw stale();
+    const selected = all ? source.items.filter((t) => !hide || t.done) : source.items[Number(id)];
+    await setTaskHidden(this.plugin, source.path, selected, hide);
+    if (!this.active) return;
+    const doc = await this.view.readTodoDoc();
+    if (!this.active || doc.path !== this.doc.path) return;
+    this.applyTasks(doc);
+    const { page, limit } = taskWindow(this);
+    this.taskOffset = page * limit;
+    this.board();
+    if (inPanel && el.isConnected && this.dialog.open) this.tasksPanel(source.mode, source.page);
+    if (!inPanel) this.toast("已隐藏，可在「已隐藏」中恢复");
   }
   choose() {
     this.focusOptions = [];
     this.optionPath = this.doc.path;
-    this.optionDay = this.day;
     const option = (t) => {
       const i = this.focusOptions.push(t) - 1;
-      return btn("pickOption", icon("focus") + span(itemLabel(t)), i, "noteRow");
+      return btn("pickOption", icon("focus") + span(itemLabel(t)) + small(t.day === UNDATED ? "无日期" : t.day), i, "noteRow");
     };
-    const yesterday = localDay(Date.now(), -1);
-    const list = (day) =>
-      this.items
-        ?.filter((t) => !t.done && t.day === day)
-        .map(option)
-        .join("") || empty("暂无候选");
+    const list = this.tasks.filter((t) => !t.done).map(option).join("") || empty("暂无未完成的待办");
     const suggested = this.notesList().filter(
       (f) => this.app.metadataCache.getFileCache(f)?.frontmatter?.status === "进行中"
     );
@@ -296,10 +343,7 @@ class DeskDialogs extends DeskProjects {
     ];
     this.modal(
       "今天先做哪一件？",
-      "<h3>昨日未完</h3>" +
-        list(yesterday) +
-        "<h3>今日待办</h3>" +
-        list(this.day) +
+      "<h3>未完成待办</h3>" + list +
         "<h3>进行中的项目</h3>" +
         projects
           .slice(0, 8)
@@ -308,7 +352,7 @@ class DeskDialogs extends DeskProjects {
         '<div class="options">' +
         mini("pickProject", "从笔记选择") +
         mini("addTask", "新建待办") +
-        (this.data.focus?.day === this.day ? mini("clearFocus", "取消重点") : "") +
+        (this.data.focus ? mini("clearFocus", "取消重点") : "") +
         "</div>"
     );
   }
@@ -316,7 +360,8 @@ class DeskDialogs extends DeskProjects {
     if (!eligiblePath(this.plugin, path)) throw stale();
     const source = await this.app.vault.read(this.app.vault.getAbstractFileByPath(path));
     if (!eligiblePath(this.plugin, path)) throw stale();
-    this.projectOptions = scanProjectTasks(source).filter((t) => !t.done);
+    const options = path === this.doc.path ? todoList(source, path, this.data.hiddenTasks).visible : scanProjectTasks(source);
+    this.projectOptions = options.filter((t) => !t.done);
     this.projectPath = path;
     this.form(
       this.title(path),
@@ -336,7 +381,7 @@ class DeskDialogs extends DeskProjects {
     }
     const today = this.day;
     await this.commit((s) => {
-      if (!eligiblePath(this.plugin, path) || today !== localDay()) throw stale();
+      if (!eligiblePath(this.plugin, path)) throw stale();
       s.focus = { day: today, path, ref, text, done: false };
     });
     this.close();
@@ -344,9 +389,10 @@ class DeskDialogs extends DeskProjects {
   taskSource(id, el) {
     const source = el?.closest?.("#modalContent")
       ? this.taskSnapshot
-      : { path: this.doc.path, day: this.day, items: this.tasks };
+      : { path: this.doc.path, items: this.tasks };
     const item = source?.items[Number(id)];
-    if (!item || source.day !== localDay() || source.path !== this.doc.path) throw stale();
+    if (!item || source.mode || source.path !== this.doc.path ||
+        !this.tasks.some((t) => t.day === item.day && t.text === item.text && t.done === item.done)) throw stale();
     return { item, path: source.path };
   }
   async toggleTask(id, el) {
@@ -358,7 +404,7 @@ class DeskDialogs extends DeskProjects {
     if (!eligiblePath(this.plugin, path)) throw stale();
     if (main && !t.ref) {
       await this.commit((s) => {
-        if (s.focus?.path !== path || s.focus.day !== this.day || s.focus.text !== t.text) throw stale();
+        if (s.focus?.path !== path || s.focus.text !== t.text || s.focus.done !== t.done) throw stale();
         s.focus.done = !t.done;
       });
       return;
@@ -374,10 +420,8 @@ class DeskDialogs extends DeskProjects {
     await this.commit((s) => addEvent(s, t.done ? "重新打开一项待办" : "完成一项待办", "工作", path));
     if (this.dialog.open) {
       const doc = await this.view.readTodoDoc();
-      this.tasks = todoScan(doc.text)
-        .flatMap((section) => section.items)
-        .filter((x) => x.day === this.day);
-      this.tasksPanel();
+      this.applyTasks(doc);
+      this.tasksPanel("", this.taskSnapshot?.page);
     }
   }
   look() {
@@ -573,7 +617,18 @@ class DeskDialogs extends DeskProjects {
         return this.noteForm(title + " · " + this.day, text, folder);
       }
       case "tasks":
-        return this.tasksPanel();
+        return this.tasksPanel(id);
+      case "panelPrev":
+      case "panelNext":
+        return this.tasksPanel(this.taskSnapshot.mode, this.taskSnapshot.page + (name === "panelNext" ? 1 : -1));
+      case "taskPrev":
+      case "taskNext":
+        return this.turnTasks(name === "taskNext" ? 1 : -1);
+      case "hideTask":
+      case "restoreTask":
+      case "hideDone":
+      case "restoreTasks":
+        return this.changeTaskVisibility(name, id, el);
       case "todoDoc":
         this.close();
         return this.view.openTodoNote();
@@ -601,7 +656,8 @@ class DeskDialogs extends DeskProjects {
       case "pick":
       case "pickOption": {
         const t = name === "pick" ? this.taskSource(id, el).item : this.focusOptions[+id];
-        if (!t || (name === "pickOption" && this.optionDay !== localDay())) throw stale();
+        if (!t || (name === "pickOption" && (this.optionPath !== this.doc.path ||
+          !this.tasks.some((item) => item.day === t.day && item.text === t.text && !item.done)))) throw stale();
         return this.pick(name === "pick" ? this.doc.path : this.optionPath, t);
       }
       case "pickProject":

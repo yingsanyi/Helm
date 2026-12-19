@@ -60,3 +60,59 @@
 .helm-desk-host:has(> .helm-desk-page.is-embedded-zen, > .helm-desk-page .helm-journal-app.is-zen-mode) {
   --desk-writing: active;
 }
+
+/* 经典首页的固定高度卡片每页五条，翻页和隐藏入口始终留在底部。 */
+.helm-view .cl-hm-todo .cl-hm-todolist {
+  padding-right: 0;
+  overflow: hidden;
+}
+.helm-view .cl-hm-todo .cl-hm-todoitem {
+  align-items: center;
+  margin: 0;
+  padding: 0 3px;
+  gap: 5px;
+  cursor: default;
+}
+.helm-view .cl-hm-todo button {
+  height: 23px;
+  padding: 0 3px;
+  font-size: 10.5px;
+  color: var(--hm-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.helm-view .cl-hm-todo button:not(:disabled):hover {
+  color: var(--hm-accent);
+}
+.helm-view .cl-hm-todo .cl-hm-todocheck {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+.helm-view .cl-hm-todo .cl-hm-todotext {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.helm-view .cl-hm-todo .cl-hm-todofoot {
+  gap: 5px;
+  margin-top: 4px;
+  padding: 0;
+  white-space: nowrap;
+}
+.helm-view .cl-hm-todo .cl-hm-todofoot .bar { flex: 1; }
+.helm-view .cl-hm-todopager {
+  display: flex;
+  align-items: center;
+  color: var(--hm-muted);
+  font-variant-numeric: tabular-nums;
+}
+.helm-view .cl-hm-todopager svg { width: 13px; height: 13px; }
+.helm-view .cl-hm-todopager button:disabled { opacity: 0.35; cursor: default; }

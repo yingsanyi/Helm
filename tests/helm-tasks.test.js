@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const {
   todoDayKey, todoScan, todoFindLine, todoAddLine, todoToggleLine, todoRemoveLine,
   scanProjectTasks, makeTaskRef, resolveTaskRef, isTaskFileAllowed, writeProjectTask,
-  todoFilePath, appendTodoItems
+  todoFilePath, appendTodoItems, UNDATED, todoList, setTaskHidden
 } = require("../src/helm-tasks.js");
 
 const day = "2026-12-17";
@@ -22,6 +22,8 @@ test("task parsing skips frontmatter, code, private blocks, math, comments and n
   assert.equal(sections.length, 1);
   assert.equal(sections[0].day, day);
   assert.deepEqual(sections[0].items.map((t) => t.text), ["first ^part-one", "second"]);
+  assert.deepEqual(todoList(body, "Tasks.md").visible.map((t) => t.text),
+    ["first ^part-one", "second", "project", "invalid day"]);
   assert.equal(sections[0].items[0].blockId, "part-one");
   assert.equal(sections[0].items[0].done, true);
   assert.equal(scanProjectTasks(body).length, 4);
@@ -64,6 +66,21 @@ test("daily focus references do not store task text or depend on current line an
   assert.equal(todoDayKey(new Date(2026, 0, 1, 0, 1)), "2026-01-01");
 });
 
+test("creating a new date preserves loose tasks, their visibility and their original section", () => {
+  const path = "Tasks.md";
+  const prefix = "# 计划\r\n\r\n- [ ] 读论文";
+  for (const raw of [prefix, prefix + "\r\n\r\n## 2024-12-01\r\n- [ ] 旧任务\r\n"]) {
+    const item = todoList(raw, path).items[0];
+    const ref = makeTaskRef(UNDATED, item);
+    const next = todoAddLine(raw, day, "新任务");
+    assert.ok(next.startsWith(prefix));
+    assert.deepEqual(resolveTaskRef(next, ref), item);
+    assert.deepEqual(todoList(next, path, [{ path, ref }]).hidden, [item]);
+    assert.deepEqual(todoScan(next)[0].items.map((t) => t.text), ["新任务"]);
+  }
+  assert.equal(todoAddLine(prefix + "\n~~~js\n", day, "新任务"), null);
+});
+
 test("duplicates require unique block IDs even if an old line still matches", () => {
   const original = heading + "- [ ] duplicate\n";
   const item = todoScan(original)[0].items[0];
@@ -103,6 +120,74 @@ function fixture(path, text) {
   };
   return state;
 }
+
+test("same title on different dates and undated lines have independent checks and visibility", async () => {
+  const raw = "- [ ] 准备实验\n" + heading + "- [ ] 准备实验\n## 2024-05-09\n- [x] 准备实验\n";
+  const path = "待办.md";
+  const { plugin } = fixture(path, raw);
+  plugin.app.vault.read = async () => raw;
+  const state = { hiddenTasks: [] };
+  plugin.deskStore = { change: (fn) => fn(state) };
+  const [first, second, third] = todoList(raw, path).items;
+  assert.equal(first.day, UNDATED);
+  assert.equal(todoToggleLine(raw, UNDATED, first), raw.replace("[ ]", "[x]"));
+  assert.equal(todoToggleLine(raw, day, first), null);
+  assert.deepEqual(resolveTaskRef(raw, makeTaskRef(UNDATED, first)), first);
+  await setTaskHidden(plugin, path, [first, third], true);
+  const list = (body, file = path) => todoList(body, file, state.hiddenTasks);
+  assert.deepEqual(list(raw).visible, [second]);
+  assert.equal(list(raw, "Elsewhere.md").visible.length, 3);
+  assert.equal(list("# List\n" + raw.replace("[x]", "[ ]")).hidden.length, 2);
+  assert.deepEqual(list("---\nhelm_private: true\n---\n" + raw).items, []);
+  await setTaskHidden(plugin, path, first, false);
+  assert.deepEqual(list(raw).hidden, [third]);
+  assert.doesNotMatch(JSON.stringify(state.hiddenTasks), /准备实验/);
+});
+
+test("ambiguous, stale, rebound and private selections cannot hide tasks", async () => {
+  const path = "待办.md";
+  const raw = heading + "- [x] 已交\n- [ ] 重复\n";
+  const s = fixture(path, raw);
+  const { plugin } = s;
+  const state = { hiddenTasks: [] };
+  plugin.deskStore = { change: (fn) => fn(state) };
+  const items = todoList(raw, path).visible;
+  const hide = () => setTaskHidden(plugin, path, items, true);
+  plugin.app.vault.read = async () => s.text;
+  s.text += "- [x] 重复\n";
+  await assert.rejects(hide);
+  assert.deepEqual(state.hiddenTasks, []);
+  s.text = raw.replace("[x]", "[ ]");
+  await assert.rejects(hide);
+  s.text = raw;
+  await hide();
+  const copy = structuredClone(state.hiddenTasks);
+  assert.equal(todoList(raw + "- [x] 重复\n", path, copy).visible.length, 2);
+  plugin.app.vault.read = async () => {
+    plugin.settings.todoFile = "Other.md";
+    return raw;
+  };
+  await assert.rejects(setTaskHidden(plugin, path, items, false));
+  plugin.settings.todoFile = path;
+  s.cache.frontmatter = { helm_private: true };
+  await assert.rejects(hide);
+  assert.deepEqual(state.hiddenTasks, copy);
+  assert.equal(s.writes, 0);
+});
+
+test("a unique block ID tracks edits, hiding a legacy project focus clears the pinned line", async () => {
+  const path = "待办.md";
+  const raw = heading + "- [ ] draft ^paper\n";
+  const { plugin } = fixture(path, raw);
+  const state = { hiddenTasks: [], focus: { path, ref: makeTaskRef("", scanProjectTasks(raw)[0]) } };
+  plugin.deskStore = { change: (fn) => fn(state) };
+  plugin.app.vault.read = async () => raw;
+  await setTaskHidden(plugin, path, todoList(raw, path).items, true);
+  assert.equal(state.focus, null);
+  const updated = "- [x] renamed ^paper\n";
+  assert.equal(todoList(updated, path, state.hiddenTasks).hidden.length, 1);
+  assert.equal(todoList(raw + updated, path, state.hiddenTasks).visible.length, 2);
+});
 
 test("a project action toggles only the selected box and checks expected status", async () => {
   const raw = "---\nstatus: doing\n---\n# Plan\n* [ ] compare ^a-1\n";

@@ -1,8 +1,7 @@
 const {
   TIMELINE_CATEGORIES, shiftDayKey, formatDayBanner, suggestNextTimeSlot, parseTimeToMinutes,
-  addScheduleBlock, updateScheduleBlock, toggleScheduleBlock, deleteScheduleBlock, unscheduledTasks
+  addScheduleBlock, updateScheduleBlock, toggleScheduleBlock, deleteScheduleBlock, unscheduledTasks, scheduleTaskDay
 } = require("./helm-timeline.js");
-const { makeTaskRef, isTaskFileAllowed } = require("./helm-tasks.js");
 const { escape, field, row, empty, itemLabel } = require("./helm-desk-ui.js");
 
 function button(action, label, index = "", cls = "mini") {
@@ -26,8 +25,8 @@ function listBody(day, today, blocks, tasks) {
     '<div class="inlineHead"><span>已完成 ' + done + " / " + blocks.length + "</span>" +
     button("new", "新建排期", "", "solid") + "</div>" + (list || empty("这一天还没有排期。"));
   if (tasks.length) {
-    html += "<h3>未排期的今日待办</h3>" + tasks.map((task, i) =>
-      row(itemLabel(task), "", button("task", "排入", i))).join("");
+    html += "<h3>未排期待办</h3>" + tasks.map((task, i) =>
+      row(itemLabel(task), scheduleTaskDay(task, today), button("task", "排入", i))).join("");
   }
   return html + '<p class="help">完成排期只更新计划状态，原待办与实际专注时长保持不变。</p>';
 }
@@ -57,14 +56,6 @@ async function openSchedule(desk, selectedDay = desk.day) {
   let day = selectedDay;
   let saving = false;
 
-  function availableTasks(blocks) {
-    if (day !== desk.day || !desk.tasks?.length) return [];
-    const path = desk.doc?.path;
-    if (path && (!isTaskFileAllowed(desk.plugin, desk.plugin.app.vault.getAbstractFileByPath(path)) ||
-      desk.view.todoFilePath() !== path)) return [];
-    return unscheduledTasks(desk.tasks, blocks, day);
-  }
-
   async function commit(el, previous, next) {
     if (saving || desk.disposed) return;
     if (timeline.scheduleStore !== previous) {
@@ -92,7 +83,7 @@ async function openSchedule(desk, selectedDay = desk.day) {
     show();
   }
 
-  function edit(previous, block, task) {
+  function edit(previous, block, task, path) {
     const initial = block || {
       title: task ? itemLabel(task).slice(0, 120) : "",
       startTime: day === desk.day ? suggestNextTimeSlot(new Date()) : "09:00",
@@ -115,13 +106,13 @@ async function openSchedule(desk, selectedDay = desk.day) {
       const entry = { title, startTime, endTime, category: input("category").value };
       if (block) return commit(el, previous, updateScheduleBlock(previous, day, block.id, entry));
       if (task) {
-        const ref = makeTaskRef(day, task);
-        const available = availableTasks(previous.days[day] || []);
-        if (!ref || !available.some((candidate) => candidate.text === task.text)) {
+        const link = await timeline.scheduleTaskLink(path, day, task);
+        if (desk.disposed || el.isConnected === false || desk.dialog?.open === false) return;
+        if (!link) {
           show();
           return desk.toast("待办已变化，请重新选择。");
         }
-        entry.taskKey = ref.fingerprint;
+        Object.assign(entry, link);
       }
       const created = addScheduleBlock(previous, day, entry);
       if (!created.block) return desk.toast("该日期无法再添加排期。");
@@ -132,7 +123,9 @@ async function openSchedule(desk, selectedDay = desk.day) {
   function show() {
     const store = timeline.scheduleStore;
     const blocks = store.days[day] || [];
-    const tasks = availableTasks(blocks);
+    const path = desk.doc?.path;
+    const tasks = day === desk.day && timeline.canShowTodoSource(path)
+      ? unscheduledTasks(desk.tasks, blocks, day) : [];
     const el = desk.modal("时间排期", listBody(day, desk.day, blocks, tasks), true);
     el.onclick = (event) => {
       const hit = event.target.closest("[data-plan]");
@@ -145,7 +138,7 @@ async function openSchedule(desk, selectedDay = desk.day) {
         case "today": day = desk.day; return show();
         case "new": return edit(store);
         case "edit": return edit(store, block);
-        case "task": return edit(store, null, tasks[index]);
+        case "task": return edit(store, null, tasks[index], path);
         case "toggle": return commit(el, store, toggleScheduleBlock(store, day, block.id));
         case "remove": {
           const confirm = desk.modal("删除这条排期？", '<p class="entryText">' + escape(block.title) +

@@ -45,12 +45,10 @@ var { stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js"
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require("./helm-timeline.js");
 
 /* =====================================================================
-   今日待办 · 存在笔记里
-   文件按日期分节（## 2026-12-03），条目是标准 markdown 任务行。
-   卡片只显示「今天」这一节；往日未完成的留在原节，只汇总一个条数。
+   待办清单 · 显示绑定笔记中的任务，新增时写进今天的日期节。
    ===================================================================== */
 var {
-  todoDayKey, todoScan, todoToggleLine, todoRemoveLine, todoFilePath,
+  UNDATED, todoDayKey, todoList, todoToggleLine, setTaskHidden, todoFilePath,
   isTaskPathAllowed, isTaskFileAllowed, writeTaskDocument, appendTodoItems
 } = require("./helm-tasks.js");
 
@@ -400,9 +398,9 @@ var DEFAULT_SETTINGS = {
   boardTints: {},
   // 画布收藏：画布路径 -> true
   boardStars: {},
-  // 首页今日待办：独立于笔记存在这里，不写进用户的笔记文件
+  // 旧版待办迁移完成后清空。
   todos: [],
-  // 已完成条目在卡片里默认收成一行
+  // 保留旧配置以便兼容。清单中已完成条目仍可见。
   todoFoldDone: true,
   secureJournalName: DEFAULT_SECURE_MODULE_NAME,
   secureJournalFolder: "",
@@ -4093,30 +4091,27 @@ var HelmView = class extends ItemView {
     if (!isTaskPathAllowed(this.plugin, path)) return blocked;
     if (!file) return { path, exists: false, text: "" };
     if (!isTaskFileAllowed(this.plugin, file)) return blocked;
-    const text = await this.app.vault.cachedRead(file);
-    if (file.path !== path || this.todoFilePath() !== path || !isTaskFileAllowed(this.plugin, file)) return blocked;
+    let text;
+    try {
+      text = await this.app.vault.cachedRead(file);
+    } catch (_) {
+      return blocked;
+    }
+    if (file.path !== path || this.todoFilePath() !== path || this.app.vault.getAbstractFileByPath(path) !== file ||
+        !isTaskFileAllowed(this.plugin, file)) return blocked;
     return { path, exists: true, text };
   }
 
-  /* 今天的条目 + 往日未完成条数（往日只计数，不进卡片） */
-  async loadTodoState() {
+  /* day 表示当前日期，每项保留笔记中的来源日期。仅恢复入口需要隐藏项。 */
+  async loadTodoState({ includeHidden = false } = {}) {
     const doc = await this.readTodoDoc();
-    const day = todoDayKey();
-    const sections = todoScan(doc.text);
-    const items = sections.filter((s) => s.day === day).flatMap((s) => s.items);
-    let pastOpen = 0;
-    sections.forEach((s) => {
-      if (s.day >= day) return;
-      s.items.forEach((it) => {
-        if (!it.done) pastOpen++;
-      });
-    });
+    const { visible, hidden } = todoList(doc.text, doc.path, this.plugin.deskStore?.state.hiddenTasks);
     return {
-      day: day,
+      day: todoDayKey(),
       path: doc.path,
       exists: doc.exists,
-      items,
-      pastOpen: pastOpen
+      items: visible,
+      ...(includeHidden ? { hidden, blocked: doc.blocked } : {})
     };
   }
 
@@ -4164,7 +4159,7 @@ var HelmView = class extends ItemView {
     /* 图标块：跟「模块脉搏」的 cl-hm-modico 同一套语言（24px 圆角块 + 描边图标） */
     const headIco = head.createDiv({ cls: "cl-hm-todoico" });
     headIco.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h3M4 12h3M4 17.5h3M10.5 6.5h9M10.5 12h9M10.5 17.5h9"/></svg>';
-    head.createDiv({ cls: "cl-hm-title", text: "今日待办" });
+    const title = head.createDiv({ cls: "cl-hm-title", text: "待办清单" });
     const countEl = head.createDiv({ cls: "cl-hm-todobig" });
     const countOpen = countEl.createEl("b");
     const countAll = countEl.createSpan();
@@ -4200,105 +4195,115 @@ var HelmView = class extends ItemView {
 
     const listEl = container.createDiv({ cls: "cl-hm-todolist" });
     const foot = container.createDiv({ cls: "cl-hm-todofoot" });
-    foot.createSpan({ text: "今日完成" });
-    const barFill = foot.createSpan({ cls: "bar" }).createEl("i");
-    const footNum = foot.createEl("b");
-
-    let state = null;
-
-    /* 只重画这一块，不整页刷新；重画前记住滚动位置，勾选后不会跳回顶部 */
-    const draw = () => {
+    const pageSize = 5;
+    let readSeq = 0;
+    const draw = (state, showNew = false) => {
       if (!listEl.isConnected) return;
-      const keepTop = listEl.scrollTop;
+      const { path, hidden } = state;
+      // 写入会重建卡片。每个视图独立记住这份笔记的页码，不改动用户配置。
+      if (this._todoPages?.path !== path) this._todoPages = { path, items: 0, hidden: 0 };
+      const pages = this._todoPages;
+      // 新增条目写入今天这一节的首行，该节可能不在笔记开头。
+      if (showNew) pages.items = Math.floor(state.items.findIndex((item) => item.day === state.day) / pageSize);
+      if (showNew || !hidden.length) pages.showHidden = false;
+      const restoring = !!pages.showHidden;
+      const key = restoring ? "hidden" : "items";
+      const items = state[key];
+      const pageCount = Math.ceil(items.length / pageSize);
+      const page = Math.max(0, Math.min(pages[key], pageCount - 1));
+      pages[key] = page;
       listEl.empty();
-      listEl.classList.remove("is-empty");
-      foot.style.display = "";
-      countEl.style.display = "";
-      if (!state) {
-        listEl.scrollTop = keepTop;
-        return;
+      listEl.classList.toggle("is-empty", !items.length);
+      title.setText(restoring ? "已隐藏" : "待办清单");
+      countEl.style.display = items.length ? "" : "none";
+      foot.empty();
+      foot.style.display = items.length || hidden.length ? "" : "none";
+      if (items.length) {
+        const doneCount = items.filter((item) => item.done).length;
+        countOpen.setText(String(items.length - doneCount));
+        countAll.setText("/ " + items.length);
+        foot.createSpan({ text: "已完成" });
+        const barFill = foot.createSpan({ cls: "bar" }).createEl("i");
+        barFill.style.width = Math.round(doneCount / items.length * 100) + "%";
+        foot.createEl("b", { text: doneCount + " / " + items.length });
       }
-      const items = state.items;
-      const doneCount = items.filter((t) => t.done).length;
-      const openCount = items.length - doneCount;
+      if (hidden.length) {
+        const mode = foot.createEl("button", {
+          cls: "cl-hm-todomode", text: restoring ? "返回清单" : "已隐藏 " + hidden.length,
+          attr: { type: "button" }
+        });
+        mode.onclick = () => {
+          pages.showHidden = !restoring;
+          draw(state);
+        };
+      }
+      if (pageCount > 1) {
+        const pager = foot.createDiv({ cls: "cl-hm-todopager" });
+        const step = (offset, label, icon) => {
+          const btn = pager.createEl("button", { attr: { type: "button", "aria-label": label } });
+          setIcon(btn, icon);
+          btn.disabled = page + offset < 0 || page + offset >= pageCount;
+          btn.onclick = () => {
+            pages[key] = page + offset;
+            draw(state);
+          };
+        };
+        step(-1, "上一页", "chevron-left");
+        pager.createSpan({ text: (page + 1) + " / " + pageCount });
+        step(1, "下一页", "chevron-right");
+      }
 
       if (!items.length) {
-        countEl.style.display = "none";
-        foot.style.display = "none";
-        listEl.classList.add("is-empty");
         const box = listEl.createDiv({ cls: "cl-hm-todoempty" });
-        box.createDiv({ cls: "t", text: "今天还没有待办" });
-        const sub = box.createDiv({ cls: "s" });
-        sub.createSpan({ text: "回车记一条，写进 " });
-        sub.createSpan({ cls: "p", text: state.path });
-        sub.createSpan({ text: " 的今天这一节" });
-        if (state.pastOpen) {
-          const go = box.createDiv({ cls: "go", text: "往日还有 " + state.pastOpen + " 条未完成 \u2192" });
-          go.onclick = () => {
-            void this.openTodoNote();
-          };
-        }
-        listEl.scrollTop = keepTop;
+        const message = state.blocked ? "暂时无法读取待办笔记" : hidden.length ? "待办已全部隐藏" : "还没有待办";
+        box.createDiv({ cls: "t", text: message });
+        if (!state.blocked) box.createDiv({ cls: "s", text: hidden.length ? "点下方「已隐藏」可恢复待办" : "回车记一条，写进待办笔记的今天这一节" });
         return;
       }
 
-      countOpen.setText(String(openCount));
-      countAll.setText("/ " + items.length);
-      footNum.setText(doneCount + " / " + items.length);
-      barFill.style.width = (items.length ? Math.round((doneCount / items.length) * 100) : 0) + "%";
-
-      const makeItem = (todo) => {
+      for (const todo of items.slice(page * pageSize, (page + 1) * pageSize)) {
         const row = listEl.createDiv({ cls: "cl-hm-todoitem" + (todo.done ? " is-done" : "") });
-        row.createDiv({ cls: "cl-hm-todobox" });
-        row.createDiv({ cls: "cl-hm-todotext", text: todo.text });
-        const del = row.createEl("button", {
-          cls: "cl-hm-tododel",
-          text: "\u00D7",
-          attr: { "aria-label": "删除待办" }
+        const text = todo.blockId ? todo.text.replace(/\s+\^[\w-]+$/, "") : todo.text;
+        const day = todo.day === UNDATED ? "无日期" : todo.day;
+        const check = row.createEl(restoring ? "div" : "button", {
+          cls: "cl-hm-todocheck",
+          attr: restoring ? {} : { type: "button", role: "checkbox", "aria-checked": String(todo.done) }
         });
-        del.onclick = (evt) => {
-          evt.stopPropagation();
-          void this.writeTodoDoc((data) => todoRemoveLine(data, todo.day, todo), state.path).then((ok) => {
+        check.title = day + " · " + text;
+        check.createSpan({ cls: "cl-hm-todobox" });
+        check.createSpan({ cls: "cl-hm-todotext", text });
+        check.createSpan({ cls: "cl-hm-todomod", text: day === state.day ? "今天" : day });
+        if (!restoring) {
+          check.onclick = async () => {
+            const ok = await this.writeTodoDoc((data) => todoToggleLine(data, todo.day, todo), path);
             if (!ok) new Notice("无法确认原待办，请检查重名或未保存的修改后重选。");
             void reload();
-          });
-        };
-        row.onclick = () => {
-          void this.writeTodoDoc((data) => todoToggleLine(data, todo.day, todo), state.path).then((ok) => {
-            if (!ok) new Notice("无法确认原待办，请检查重名或未保存的修改后重选。");
-            void reload();
-          });
-        };
-      };
-
-      items.filter((t) => !t.done).forEach(makeItem);
-      if (doneCount) {
-        const folded = settings.todoFoldDone !== false;
-        const fold = listEl.createDiv({ cls: "cl-hm-todofold" + (folded ? " is-closed" : "") });
-        setIcon(fold.createSpan(), "chevron-down");
-        fold.createSpan({ text: "已完成 " + doneCount + " 条" + (folded ? " \u00B7 点开" : " \u00B7 收起") });
-        fold.onclick = (evt) => {
-          evt.stopPropagation();
-          settings.todoFoldDone = !folded;
-          void this.plugin.persistSettings();
-          draw();
-        };
-        if (!folded) items.filter((t) => t.done).forEach(makeItem);
-      }
-      if (state.pastOpen) {
-        const hist = listEl.createDiv({ cls: "cl-hm-todohist", text: "往日还有 " + state.pastOpen + " 条未完成 \u2192" });
-        hist.onclick = () => {
-          void this.openTodoNote();
+          };
+        }
+        const action = restoring ? "恢复" : "隐藏";
+        const toggle = row.createEl("button", {
+          cls: "cl-hm-todohide", text: action,
+          attr: {
+            type: "button", "aria-label": action + " " + check.title,
+            title: restoring ? "恢复到待办清单" : "从清单隐藏，保留笔记原文"
+          }
+        });
+        toggle.onclick = async () => {
+          try {
+            await setTaskHidden(this.plugin, path, todo, !restoring);
+          } catch (err) {
+            new Notice(err?.deskMessage || "无法更新待办的显示状态，请重试。");
+          }
+          void reload();
         };
       }
-      listEl.scrollTop = keepTop;
     };
 
-    const reload = () =>
-      this.loadTodoState().then((next) => {
-        state = next;
-        draw();
-      });
+    const reload = async (showNew = false) => {
+      const seq = ++readSeq;
+      const state = await this.loadTodoState({ includeHidden: true });
+      if (seq === readSeq) draw(state, showNew);
+    };
 
     input.addEventListener("keydown", (evt) => {
       if (evt.key !== "Enter") return;
@@ -4307,9 +4312,8 @@ var HelmView = class extends ItemView {
       if (!text) return;
       input.value = "";
       this._todoDraft = "";
-      void this.addTodoItem(text.slice(0, 200)).then(() => {
-        void reload();
-        listEl.scrollTop = 0;
+      void this.addTodoItem(text.slice(0, 200)).then((ok) => {
+        void reload(ok);
         /* 整页重绘会晚一步到，这里先兜一次，重绘后由 wantFocus 再接一次 */
         if (input.isConnected) input.focus();
       });

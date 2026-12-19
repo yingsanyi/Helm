@@ -188,13 +188,16 @@ test("access is ordered by a real visit, filters private sources, de-duplicates 
     store.state.recent.map((r) => r.path),
     ["A.md", "B.md"]
   );
+  store.state.hiddenTasks.push({ path: "A.md", ref: { day: localDay(), blockId: "test", fingerprint: "abc" } });
   remap(store.state, "A.md", "C.md");
+  assert.equal(store.state.hiddenTasks[0].path, "C.md");
   assert.deepEqual(
     store.state.recent.map((r) => r.path),
     ["C.md", "B.md"]
   );
   assert.ok(store.state.events.every((e) => e.path !== "A.md"));
   remap(store.state, "C.md", "");
+  assert.deepEqual(store.state.hiddenTasks, []);
   assert.equal(store.state.recent.length, 1);
 });
 
@@ -206,12 +209,15 @@ test("a temporary indexing gap hides project data without deleting it, confirmed
     s.projects.push({ path: file.path, phase: 2, logs: ["synthetic log"] });
     s.focus = { day: localDay(), path: file.path, text: "action" };
     s.books.push({ path: file.path });
+    s.hiddenTasks.push({ path: file.path, ref: { day: localDay(), blockId: "test", fingerprint: "abc" } });
   });
   file.cache = undefined;
   await store.prune();
   const safe = viewData(plugin, store.state);
+  assert.deepEqual(safe.hiddenTasks, []);
   assert.deepEqual([safe.focus, safe.books, safe.projects, safe.events, safe.recent], [null, [], [], [], []]);
   file.cache = {};
+  assert.equal(viewData(plugin, store.state).hiddenTasks.length, 1);
   assert.equal(viewData(plugin, store.state).projects[0].logs[0], "synthetic log");
   file.cache = { frontmatter: { helm_private: true } };
   await store.prune();

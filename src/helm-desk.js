@@ -15,7 +15,7 @@ const {
   timerAction,
   addEvent
 } = require("./helm-desk-model.js");
-const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
+const { UNDATED, todoList, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
 const { showReports } = require("./helm-trend-ui.js");
@@ -55,6 +55,8 @@ class SunDesk extends DeskDialogs {
     this.notes = this.plugin.childPlugins?.["helm-notes"];
     this.day = localDay();
     this.tasks = [];
+    this.hiddenTasks = [];
+    this.taskOffset = 0;
     this.ideas = [];
     this.doc = {};
     this.cards = new Map();
@@ -95,6 +97,14 @@ class SunDesk extends DeskDialogs {
     this.wind = createDeskWind(this.shadow);
     this.landscapeResize = new this.win.ResizeObserver((entries) => {
       for (const { target } of entries) if (target.isConnected) renderLandscape(target);
+    });
+    this.taskResize = new this.win.ResizeObserver(([entry]) => {
+      if (this.disposed || entry.target !== this.cards.get(1)?.children[2]) return;
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      const font = parseFloat(this.win.getComputedStyle(entry.target).fontSize) || 14;
+      this.taskBox = { width, height, font };
+      this.board();
     });
     this.$("capture").value = this.draft.capture;
     this.$("mood").value = this.draft.mood;
@@ -213,6 +223,7 @@ class SunDesk extends DeskDialogs {
     this.$("surface").hidden = !!page;
     this.$("pageFrame").hidden = !page;
     if (page && this.cards.size) {
+      this.taskResize.disconnect();
       this.trendVisibility?.disconnect();
       this.$("board").replaceChildren();
       this.cards.clear();
@@ -241,6 +252,7 @@ class SunDesk extends DeskDialogs {
     this.unsubscribeTrends?.();
     this.resize?.disconnect();
     this.landscapeResize?.disconnect();
+    this.taskResize?.disconnect();
     this.visibility?.disconnect();
     this.trendVisibility?.disconnect();
     this.host.ownerDocument.removeEventListener?.("visibilitychange", this.syncTrendVisibility);
@@ -311,22 +323,34 @@ class SunDesk extends DeskDialogs {
   commit(fn) {
     return this.store.change(fn);
   }
+  applyTasks(doc) {
+    if (this.doc.path !== doc.path) this.taskOffset = 0;
+    this.doc = doc.exists && !eligiblePath(this.plugin, doc.path) ? { ...doc, text: "", blocked: true } : doc;
+    const list = todoList(this.doc.text, this.doc.path, this.data.hiddenTasks);
+    this.items = list.items;
+    this.hiddenTasks = list.hidden;
+    // Stable across midnight. Sort by the source headings, never by today's date.
+    const date = (task) => task.day === UNDATED ? "" : task.day;
+    this.tasks = list.visible.sort((a, b) => date(b).localeCompare(date(a)));
+    if (!this.data.focus) this.focus = null;
+  }
   refresh() {
     if (!this.active) return;
     if (this.day !== localDay()) {
       if (this.calendarMonth === this.day.slice(0, 7)) this.calendarMonth = localDay().slice(0, 7);
       this.choice = "";
-      this.focus = null;
-      this.tasks = [];
-      this.close();
     }
     this.day = localDay();
     this.data = viewData(this.plugin, this.store.state);
     if (this.idea && !eligiblePath(this.plugin, this.idea.file.path)) this.idea = null;
-    if (this.focus && !eligiblePath(this.plugin, this.focus.path)) this.focus = null;
-    if (this.doc.exists && !eligiblePath(this.plugin, this.doc.path)) {
+    if (this.focus && (!this.data.focus || !eligiblePath(this.plugin, this.focus.path))) this.focus = null;
+    if (this.doc.path && ((this.doc.exists && !eligiblePath(this.plugin, this.doc.path)) ||
+        (this.view.todoFilePath && this.view.todoFilePath() !== this.doc.path))) {
       this.tasks = [];
       this.items = [];
+      this.hiddenTasks = [];
+      if (this.focus?.ref?.day) this.focus = null;
+      this.doc = {};
       if (this.dialog.open) this.close();
     }
     this.data.waiting = this.data.waiting.map((w) => ({ ...w, text: this.waitingText(w) }));
@@ -348,7 +372,7 @@ class SunDesk extends DeskDialogs {
       const [doc, cards] = await Promise.all([this.view.readTodoDoc(), this.view.getRecentCards(150)]);
       const f = this.data.focus;
       let focus = null;
-      if (f?.day === this.day && eligiblePath(this.plugin, f.path)) {
+      if (f && (!f.ref?.day || f.path === doc.path) && eligiblePath(this.plugin, f.path)) {
         const source =
           f.path === doc.path
             ? doc.text
@@ -357,12 +381,13 @@ class SunDesk extends DeskDialogs {
         if (item && eligiblePath(this.plugin, f.path)) focus = { ...item, ref: f.ref, path: f.path };
       }
       if (!this.active || seq !== this.epoch) return;
-      this.doc = doc.exists && !eligiblePath(this.plugin, doc.path) ? { ...doc, text: "", blocked: true } : doc;
+      this.applyTasks(doc);
       this.data.waiting = this.data.waiting.map((w) => ({ ...w, text: this.waitingText(w, this.doc) }));
-      this.items = todoScan(this.doc.text || "").flatMap((section) => section.items);
-      this.tasks = this.items.filter((t) => t.day === this.day);
+      // Older pinned project tasks can refer to the bound checklist too.
+      if (focus?.ref && focus.path === doc.path &&
+          !this.tasks.some((task) => task.line === focus.line && task.text === focus.text)) focus = null;
       this.focus = focus;
-      this.brokenFocus = !focus && f?.day === this.day;
+      this.brokenFocus = !!f && !this.focus;
       this.ideas = cards
         .filter((c) => c.text && visibleNote(this.plugin, c.file) && !c.text.includes("[加密内容"))
         .map((c) => ({ ...c, key: ideaKey(c) }))
@@ -640,6 +665,9 @@ class SunDesk extends DeskDialogs {
         )
         .join("");
       for (const card of layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
+      this.taskResize.disconnect();
+      this.taskBox = null;
+      if (this.cards.has(1)) this.taskResize.observe(this.cards.get(1).children[2]);
       this.trendVisibility?.disconnect();
       if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
       this.wind.attach();
@@ -652,16 +680,7 @@ class SunDesk extends DeskDialogs {
       tmp.innerHTML = html;
       const parts = tmp.content.children;
       el.setAttribute("aria-label", parts[1].querySelector("h2").textContent);
-      // Keep the reader's place on checkbox updates, but start at the top
-      // on a new day, after rebinding, or when the list gains a new task.
-      const source = card.id === 1 && JSON.stringify([this.day, this.doc.path, this.tasks.length]);
-      const scroll = source && el.taskSource === source && el.querySelector(".taskQueue")?.scrollTop;
       for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
-      if (source) {
-        el.taskSource = source;
-        const queue = scroll && el.querySelector(".taskQueue");
-        if (queue) queue.scrollTop = scroll;
-      }
       el.deskHTML = html;
     }
     const pause = this.cards.get(3)?.querySelector(".trendPause");
@@ -871,6 +890,7 @@ class SunDesk extends DeskDialogs {
     const original = draft.capture;
     if (mode === "待办") {
       if (!(await this.view.addTodoItem(value))) return;
+      this.taskOffset = 0;
     } else if (mode === "灵感") {
       if (await this.saveIdea(value) === false) return;
     }

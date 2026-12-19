@@ -190,6 +190,8 @@ function deskData(raw, reduced = false) {
     projects: list("projects").filter((p) => Number.isInteger(p.phase) && !!PHASES[p.phase]),
     books: list("books").slice(0, 3),
     waiting: list("waiting").filter((w) => typeof w.due === "string" && typeof w.since === "string"),
+    hiddenTasks: list("hiddenTasks").filter((row) => typeof row.path === "string" && row.path &&
+      typeof row.ref?.day === "string" && typeof row.ref.blockId === "string" && typeof row.ref.fingerprint === "string"),
     events: list("events")
       .filter((e) => Number.isFinite(e.at) && typeof e.text === "string")
       .slice(0, 1200),
@@ -243,7 +245,7 @@ function remap(state, oldPath, newPath) {
     record.path = newPath + record.path.slice(oldPath.length);
     return true;
   };
-  for (const key of ["recent", "projects", "books", "waiting", "events"]) state[key] = state[key].filter(map);
+  for (const key of ["recent", "projects", "books", "waiting", "events", "hiddenTasks"]) state[key] = state[key].filter(map);
   if (!map(state.focus)) state.focus = null;
   return changed;
 }
@@ -267,6 +269,7 @@ function viewData(plugin, state) {
     projects: state.projects.filter((r) => eligiblePath(plugin, r.path)),
     books: state.books.filter((r) => eligiblePath(plugin, r.path)),
     waiting: state.waiting.filter(check),
+    hiddenTasks: state.hiddenTasks.filter(check),
     events: state.events.filter(check),
     focus: state.focus && check(state.focus) ? state.focus : null
   };
@@ -345,7 +348,7 @@ class DeskStore {
   }
   prune() {
     const paths = new Set();
-    for (const k of ["recent", "events", "waiting", "books", "projects"])
+    for (const k of ["recent", "events", "waiting", "books", "projects", "hiddenTasks"])
       for (const r of this.state[k]) if (r.path) paths.add(r.path);
     if (this.state.focus?.path) paths.add(this.state.focus.path);
     const invalid = [...paths].filter((p) =>

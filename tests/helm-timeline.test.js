@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const Module = require("module");
+const { todoList, makeTaskRef } = require("../src/helm-tasks.js");
 
 const root = path.join(__dirname, "..");
 
@@ -217,6 +218,50 @@ test("timeline uses the shared task identity and never toggles a stale line", as
   hv.todoFilePath = () => "changed.md";
   await panel.toggleTodoFromTimeline(event);
   assert.ok(!source.includes("[x]"));
+});
+
+test("activity keeps source dates and toggles only the selected namesake, omitting undated tasks", async () => {
+  const day = "2026-12-17";
+  const prior = "2026-11-05";
+  const file = { path: "Plans/Todo.md", extension: "md" };
+  const app = {
+    vault: { getAbstractFileByPath: () => file },
+    metadataCache: { getFileCache: () => ({}) }
+  };
+  const original = "- [ ] No date\n## " + day + "\n- [ ] Review\n## " + prior + "\n- [ ] Review\n";
+  const hidden = [];
+  let source = original;
+  const hv = {
+    todoFilePath: () => file.path,
+    loadTodoState: async () => ({
+      path: file.path, day,
+      items: todoList(source, file.path, hidden).visible
+    }),
+    writeTodoDoc: async (mutate, expectedPath) => {
+      assert.equal(expectedPath, file.path);
+      const next = mutate(source);
+      if (!next) return false;
+      source = next;
+      return true;
+    }
+  };
+  const panel = new tl.HelmTimelinePanel(app, { app, settings: {} }, hv);
+  const data = await panel.collectActivityData();
+  assert.deepEqual(data.todos.map((task) => task.day), [day, prior]);
+  const result = tl.buildActivityTimeline({ ...data, nowTs: new Date(day + "T12:00:00").getTime() });
+  assert.deepEqual(result.groups.map((group) => group.dayKey), [day, prior]);
+  const [event] = result.groups[1].items;
+  assert.equal(event.todoDay, prior);
+  await panel.toggleTodoFromTimeline(event);
+  assert.equal(source, original.replace(prior + "\n- [ ]", prior + "\n- [x]"));
+  hidden.push({ path: file.path, ref: makeTaskRef(day, { text: "Review" }) });
+  const before = source;
+  await panel.toggleTodoFromTimeline(result.groups[0].items[0]);
+  assert.equal(source, before);
+  assert.deepEqual((await panel.collectActivityData()).todos.map((task) => task.day), [prior]);
+  assert.equal(tl.buildActivityTimeline({ todos: [
+    { day: "undated", text: "Unscheduled" }, { day: "2026-02-30", text: "Invalid" }
+  ] }).counts.todo, 0);
 });
 
 test("activity collection filters private, excluded and unindexed notes, tasks and cards", async () => {

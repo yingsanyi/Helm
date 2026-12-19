@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("module");
+const { makeTaskRef } = require("../src/helm-tasks.js");
 
 const originalLoad = Module._load;
 let openSchedule, HelmTimelinePanel;
@@ -45,6 +46,8 @@ function fixture() {
       return this.el;
     }
   };
+  panel.hostView = desk.view;
+  desk.view.loadTodoState = async () => ({ day: desk.day, path: desk.doc.path, items: desk.tasks });
   function click(plan, index = "") {
     return desk.el.onclick({ target: { closest: () => ({ dataset: { plan, index } }) } });
   }
@@ -141,6 +144,57 @@ test("task scheduling uses the task reference, does not alter the task and does 
   await submit("suppressed", "12:00");
   assert.equal(panel.scheduleStore.days[day].length, 1);
   assert.doesNotMatch(desk.el.html, /data-plan="task"/);
+});
+
+test("today accepts older and undated namesakes without changing existing same-day schedules", async () => {
+  const { desk, panel, records, click, submit } = fixture();
+  const past = "2026-11-05";
+  desk.tasks = [day, past, "undated"].map((source) => ({ text: "Review", day: source, done: false }));
+  const existing = {
+    id: "legacy", taskKey: makeTaskRef(day, desk.tasks[0]).fingerprint,
+    startTime: "08:30", endTime: "", title: "Old title", category: "focus", done: true, createdAt: 123
+  };
+  const file = panel.getScheduleFilePath();
+  records.set(file, JSON.stringify({ version: 1, days: { [day]: [existing] } }));
+  await openSchedule(desk);
+  assert.equal(desk.el.html.match(/data-plan="task"/g).length, 2);
+  assert.match(desk.el.html, /2026-11-05/);
+  assert.match(desk.el.html, /无日期/);
+  click("prev");
+  assert.doesNotMatch(desk.el.html, /data-plan="task"/);
+  click("today");
+  click("task", "0");
+  await submit("Earlier", "10:00");
+  assert.equal(desk.el.html.match(/data-plan="task"/g).length, 1);
+  assert.match(desk.el.html, /无日期/);
+  click("task", "0");
+  await submit("Undated", "11:00");
+  assert.doesNotMatch(desk.el.html, /data-plan="task"/);
+  const saved = JSON.parse(records.get(file));
+  assert.deepEqual(Object.keys(saved.days), [day]);
+  assert.deepEqual(saved.days[day][0], existing);
+  assert.deepEqual(saved.days[day].slice(1).map((block) => block.taskDay), [past, "undated"]);
+  assert.equal(desk.tasks.some((task) => task.done), false);
+  await panel.loadScheduleStore();
+  await openSchedule(desk);
+  assert.doesNotMatch(desk.el.html, /data-plan="task"/);
+});
+
+test("a stale task form cannot use a matching title from another date or a rebound note", async () => {
+  const { desk, panel, records, messages, click, submit } = fixture();
+  const prior = { text: "Review", day: "2026-12-16", done: false };
+  desk.tasks = [prior, { ...prior, day }];
+  await openSchedule(desk);
+  click("task", "0");
+  desk.tasks = desk.tasks.slice(1);
+  await submit("Removed or hidden", "10:00");
+  assert.match(messages.pop(), /待办已变化/);
+  click("task", "0");
+  desk.doc.path = "Other/Todo.md";
+  await submit("Rebound", "10:00");
+  assert.match(messages.pop(), /待办已变化/);
+  assert.equal(records.size, 0);
+  assert.deepEqual(panel.scheduleStore.days, {});
 });
 
 test("malformed storage is never overwritten and a failed save keeps the draft open", async () => {
