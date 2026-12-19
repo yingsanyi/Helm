@@ -106,6 +106,7 @@ const sources = [
   "src/helm-trend-archive.js",
   "src/helm-trend-ui.js",
   "src/helm-desk-dialogs.js",
+  "src/helm-layout-editor.js",
   "src/helm-desk-model.js",
   "src/helm-desk-projects.js",
   "src/helm-desk-schedule.js",

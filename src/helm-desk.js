@@ -138,7 +138,7 @@ class SunDesk extends DeskDialogs {
         if (!this.active) return;
         this.calendarDays = new Map(Object.entries(saved.days).map(([day, blocks]) => [day, blocks.length]));
         this.paintCalendar();
-        if (this.data.sixthCard === "calendar") this.board();
+        if (this.calendarOnCard()) this.board();
       };
       this.unsubscribeSchedule = schedule.onScheduleSaved?.(update);
       void this.run(async () => {
@@ -401,8 +401,11 @@ class SunDesk extends DeskDialogs {
     this.nav();
     this.board();
   }
+  hasCard(id) {
+    return !this.page && this.data.layout.some((item) => item.id === id);
+  }
   calendarOnCard() {
-    return !this.page && this.data.sixthCard === "calendar" && this.data.layout.some((item) => item.id === 6);
+    return this.hasCard(9);
   }
   paintCalendar() {
     const calendar = this.$("deskCalendar");
@@ -419,7 +422,7 @@ class SunDesk extends DeskDialogs {
     }
     this.paintCalendar();
     if (this.calendarOnCard()) this.board();
-    const container = this.calendarOnCard() ? this.cards.get(6) : this.$("deskCalendar");
+    const container = this.calendarOnCard() ? this.cards.get(9) : this.$("deskCalendar");
     container?.querySelector(`[data-action="${action}"]`)?.focus({ preventScroll: true });
   }
   paintStats() {
@@ -428,10 +431,10 @@ class SunDesk extends DeskDialogs {
   }
   paintModules(expand = false) {
     const shelf = this.$("shelfCounts");
-    shelf.hidden = !this.calendarOnCard();
+    const card = this.hasCard(6);
+    shelf.hidden = !this.calendarOnCard() || card;
     const panel = this.$("modalContent");
     const open = this.dialog.open && panel.querySelector(".moduleDetailView");
-    const card = !this.page && this.data.sixthCard === "modules" && this.data.layout.some((item) => item.id === 6);
     if (shelf.hidden && !card && !expand && !open) return;
     this.moduleData = moduleCounts(this.view);
     if (!shelf.hidden) replaceContent(shelf, modulePreview(this.moduleData));
@@ -458,7 +461,7 @@ class SunDesk extends DeskDialogs {
     const open = this.dialog.open && panel.querySelector(".inkDetailView");
     const now = Date.now();
     this.inkPeriod = Math.floor(new Date(now).getHours() / 4);
-    if ((this.page || this.data.sixthCard !== "curve") && !expand && !open) return;
+    if (!this.hasCard(11) && !expand && !open) return;
     const data = this.activity = activityMap(this.view, this.data, this.inkRange, now);
     if (!expand && !open) return;
     const content = activityDetail(data, this.inkSelection, this.inkLimit);
@@ -563,8 +566,10 @@ class SunDesk extends DeskDialogs {
       this.shape = shape;
       this.cards.clear();
       board.dataset.cols = columns;
-      board.style.setProperty("--rows", rows.length);
-      board.innerHTML = rows
+      board.dataset.rows = rows.length;
+      board.style.setProperty("--rows", Math.max(rows.length, 1));
+      board.innerHTML = !rows.length ? '<div class="emptyWall">' +
+        btn("layout", icon("plus") + "选择首页挂卡", "", "solid") + "</div>" : rows
         .map(
           (row, i) =>
             `<section class="strand">${Art.rope(i, this.data.rope)}${row
@@ -581,9 +586,9 @@ class SunDesk extends DeskDialogs {
       if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
       this.wind.attach();
     }
-    for (const card of this.data.layout) {
+    for (const [index, card] of this.data.layout.entries()) {
       const el = this.cards.get(card.id);
-      const html = paper(this, card);
+      const html = paper(this, card, index + 1);
       if (el.deskHTML === html) continue;
       const tmp = this.host.ownerDocument.createElement("template");
       tmp.innerHTML = html;
@@ -603,7 +608,7 @@ class SunDesk extends DeskDialogs {
   }
   tickTrends() {
     if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open ||
-        this.motion?.matches || this.data.trendPaused || this.data.thirdCard === "books") return;
+        this.motion?.matches || this.data.trendPaused) return;
     const card = this.cards.get(3);
     const stories = card?.querySelector(".trendStories");
     if (stories && !card.matches(":hover, :focus-within")) advanceTrends(stories);
@@ -921,7 +926,7 @@ class SunDesk extends DeskDialogs {
             this.inkRange = id;
             this.inkSelection = "";
             this.inkLimit = BATCH_SIZE;
-            const area = this.dialog.open ? this.$("modalContent") : this.cards.get(6);
+            const area = this.dialog.open ? this.$("modalContent") : this.cards.get(11);
             this.paintActivity();
             this.board();
             area?.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });

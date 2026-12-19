@@ -6647,7 +6647,7 @@ var require_helm_board_core = __commonJS({
     }
     var PAD = 7;
     var MAX_NODES = 14;
-    var MAX_CARDS = 6;
+    var MAX_CARDS2 = 6;
     var TEXT_CAP = 96;
     var blockCache = /* @__PURE__ */ new Map();
     function clean(text) {
@@ -6811,7 +6811,7 @@ var require_helm_board_core = __commonJS({
           for (const node2 of (_a = data.nodes) != null ? _a : []) {
             if (node2.type === "card") {
               cards += 1;
-              labels.set(node2.id, cards <= MAX_CARDS ? await blockText(app, node2) : "");
+              labels.set(node2.id, cards <= MAX_CARDS2 ? await blockText(app, node2) : "");
             } else {
               labels.set(node2.id, labelOf(node2, ""));
             }
@@ -17846,7 +17846,7 @@ var require_helm_gallery = __commonJS({
     var BOARD_EXTENSION = "helm";
     var PAD = 7;
     var MAX_NODES = 14;
-    var MAX_CARDS = 6;
+    var MAX_CARDS2 = 6;
     var TEXT_CAP = 96;
     function anchorMenuBelow2(menu, anchor) {
       const rect = anchor && anchor.getBoundingClientRect && anchor.getBoundingClientRect();
@@ -17999,7 +17999,7 @@ var require_helm_gallery = __commonJS({
           for (const node2 of data.nodes ?? []) {
             if (node2.type === "card") {
               cards += 1;
-              labels.set(node2.id, cards <= MAX_CARDS ? await blockText(app, node2) : "");
+              labels.set(node2.id, cards <= MAX_CARDS2 ? await blockText(app, node2) : "");
             } else {
               labels.set(node2.id, labelOf(node2, ""));
             }
@@ -63619,6 +63619,8 @@ var require_helm_desk_art = __commonJS({
         palette: '<path d="M13 3C6 3 2 7 2 12s4 9 9 9c2 0 3-1 3-2.5S12.5 17 13 15.5c.6-1.5 2.2-1 4.2-1 7 .1 6.1-10.8-4.2-11.5Z"/><path d="M7 10h.1M10 7h.1M15 7h.1M18 10h.1M6.8 14h.1" stroke-width="2.5"/>',
         settings: '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
         plus: '<path d="M12 5v14M5 12h14"/>',
+        grip: '<path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01" stroke-width="3"/>',
+        moveDown: '<path d="M12 4v16m-7-7 7 7 7-7"/>',
         expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
         trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
         activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -69620,8 +69622,26 @@ var require_helm_desk_model = __commonJS({
     var ROPES = ["\u68C9\u7EF3", "\u7EC7\u5E26", "\u6EDA\u73E0\u94FE", "\u76AE\u7EF3"];
     var PHASES = ["\u6784\u601D", "\u5B9E\u9A8C", "\u64B0\u5199", "\u5BA1\u7A3F", "\u5B8C\u6210"];
     var SESSION = 25 * 60 * 1e3;
-    var FIFTH_CARDS2 = { low: "\u4F4E\u7A7A\u524D\u6CBF", finance: "\u7406\u8D22\u5FAE\u77B0\u4E0E\u51B3\u7B56" };
-    var SIXTH_CARDS2 = { modules: "\u6A21\u5757\u5206\u5E03", calendar: "\u6708\u5386", recent: "\u7EE7\u7EED\u7F16\u8F91", curve: "\u7B14\u8BB0\u6D3B\u52A8\u66F2\u7EBF" };
+    var MAX_CARDS2 = 6;
+    var CARDS2 = {
+      1: { title: "\u4ECA\u65E5\u7126\u70B9", icon: "focus", tag: "FOCUS" },
+      2: { title: "\u79D1\u7814\u8FDB\u5EA6\u7BA1\u7EBF", icon: "research", tag: "RESEARCH" },
+      3: { title: "\u8D8B\u52BF\u65E5\u62A5", icon: "trends", tag: "TRENDS" },
+      4: { title: "\u7075\u611F\u62FE\u5149", icon: "spark", tag: "SPARK" },
+      5: { title: "\u4F4E\u7A7A\u524D\u6CBF", icon: "drone", tag: "AIRSPACE" },
+      6: { title: "\u6A21\u5757\u5206\u5E03", icon: "distribution", tag: "MODULES" },
+      7: { title: "\u5728\u8BFB\u6587\u732E\u67B6", icon: "book", tag: "READING" },
+      8: { title: "\u7406\u8D22\u5FAE\u77B0\u4E0E\u51B3\u7B56", icon: "finance", tag: "FINANCE" },
+      9: { title: "\u6708\u5386", icon: "cal", tag: "CALENDAR" },
+      10: { title: "\u7EE7\u7EED\u7F16\u8F91", icon: "edit", tag: "RECENT" },
+      11: { title: "\u7B14\u8BB0\u6D3B\u52A8\u66F2\u7EBF", icon: "activityWave", tag: "ACTIVITY" }
+    };
+    var CARD_GROUPS = [
+      { title: "\u65E5\u7A0B\u4E0E\u7B14\u8BB0", ids: [1, 9, 4, 10] },
+      { title: "\u79D1\u7814\u4E0E\u9605\u8BFB", ids: [2, 7] },
+      { title: "\u8D44\u8BAF\u8FFD\u8E2A", ids: [3, 5] },
+      { title: "\u7EDF\u8BA1\u4E0E\u7406\u8D22", ids: [6, 11, 8] }
+    ];
     var pad = (value) => String(value).padStart(2, "0");
     function localDay(now = Date.now(), delta = 0) {
       const d = new Date(now);
@@ -69642,15 +69662,28 @@ var require_helm_desk_model = __commonJS({
     function defaultLayout() {
       return [1, 2, 3, 4, 5, 6].map((id) => ({ id, size: "M" }));
     }
-    function normalizeLayout(value) {
-      if (!Array.isArray(value)) return defaultLayout();
+    function validLayout(layout) {
+      return Array.isArray(layout) && layout.length <= MAX_CARDS2 && layout.every((card) => Number.isInteger(card?.id) && Object.hasOwn(CARDS2, card.id) && ["S", "M", "L"].includes(card.size)) && new Set(layout.map((card) => card.id)).size === layout.length;
+    }
+    function normalizeLayout(value, legacy = {}) {
+      const rows = Array.isArray(value) ? value : defaultLayout();
+      const result2 = [];
       const seen = /* @__PURE__ */ new Set();
-      for (const row of value) {
-        if (!Number.isInteger(row?.id) || row.id < 1 || row.id > 6 || seen.has(row.id) || !["S", "M", "L"].includes(row.size))
-          return defaultLayout();
-        seen.add(row.id);
+      for (const row of rows) {
+        if (!Number.isInteger(row?.id) || !Object.hasOwn(CARDS2, row.id)) continue;
+        let id = row.id;
+        if (id === 3 && legacy.thirdCard === "books") id = 7;
+        if (id === 5 && legacy.fifthCard === "finance") id = 8;
+        if (id === 6) {
+          const alternatives = { calendar: 9, recent: 10, curve: 11 };
+          if (Object.hasOwn(alternatives, legacy.sixthCard)) id = alternatives[legacy.sixthCard];
+        }
+        if (seen.has(id)) continue;
+        seen.add(id);
+        result2.push({ id, size: ["S", "M", "L"].includes(row.size) ? row.size : "M" });
+        if (result2.length === MAX_CARDS2) break;
       }
-      return [{ id: 1, size: "M" }, ...value.filter((row) => row.id !== 1).map(({ id, size: size2 }) => ({ id, size: size2 }))];
+      return rows.length && !result2.length ? defaultLayout() : result2;
     }
     function packRows(layout, columns) {
       const rows = [];
@@ -69701,11 +69734,8 @@ var require_helm_desk_model = __commonJS({
         sun: v.sun !== false,
         wind: !reduced && v.wind !== false,
         gust: !!v.gust,
-        layout: normalizeLayout(v.layout),
-        thirdCard: v.thirdCard === "books" ? "books" : "trends",
-        fifthCard: v.fifthCard === "finance" ? "finance" : "low",
+        layout: normalizeLayout(v.layout, v),
         trendPaused: v.trendPaused === true,
-        sixthCard: Object.hasOwn(SIXTH_CARDS2, v.sixthCard) ? v.sixthCard : "modules",
         recent: list("recent").filter((r) => Number.isFinite(r.at)).slice(0, 32),
         projects: list("projects").filter((p) => Number.isInteger(p.phase) && !!PHASES[p.phase]),
         books: list("books").slice(0, 3),
@@ -69801,6 +69831,9 @@ var require_helm_desk_model = __commonJS({
         const operation = this.tail.then(async () => {
           const next = JSON.parse(JSON.stringify(this.state));
           if (mutator(next) === false) return false;
+          if (!validLayout(next.layout)) throw Object.assign(new Error("Invalid card layout"), {
+            deskMessage: "\u6302\u5361\u4E0D\u80FD\u91CD\u590D\uFF0C\u9996\u9875\u6700\u591A\u9009\u62E9 " + MAX_CARDS2 + " \u5F20\u3002"
+          });
           const data = await this.plugin.readHostData();
           const old = data.sunDesk;
           if (old?.version != null && old.version !== 1) {
@@ -69865,8 +69898,10 @@ var require_helm_desk_model = __commonJS({
     }
     module2.exports = {
       THEMES,
-      FIFTH_CARDS: FIFTH_CARDS2,
-      SIXTH_CARDS: SIXTH_CARDS2,
+      CARDS: CARDS2,
+      CARD_GROUPS,
+      MAX_CARDS: MAX_CARDS2,
+      validLayout,
       ROPES,
       PHASES,
       SESSION,
@@ -70346,12 +70381,9 @@ var require_helm_desk_ui = __commonJS({
     var { calendarCard } = require_helm_calendar_card();
     var { moduleCard } = require_helm_module_counts();
     var { signal, trendHeadlines, trendLabel } = require_helm_trend_flow();
-    var { localDay, daysFrom, PHASES, readingWeek, FIFTH_CARDS: FIFTH_CARDS2, SIXTH_CARDS: SIXTH_CARDS2 } = require_helm_desk_model();
+    var { localDay, daysFrom, PHASES, readingWeek, CARDS: CARDS2 } = require_helm_desk_model();
     var { makeTaskRef } = require_helm_tasks();
     var { icon } = Art;
-    var labels = ["", "\u4ECA\u65E5\u7126\u70B9", "\u79D1\u7814\u8FDB\u5EA6\u7BA1\u7EBF", "\u8D8B\u52BF\u65E5\u62A5", "\u7075\u611F\u62FE\u5149", "\u4F4E\u7A7A\u524D\u6CBF", "\u7EE7\u7EED\u7F16\u8F91"];
-    var keys2 = ["", "FOCUS", "RESEARCH", "READING", "SPARK", "FINANCE", "RECENT"];
-    var symbols = ["", "focus", "research", "book", "spark", "finance", "edit"];
     var escape = (text) => String(text ?? "").replace(
       /[&<>"']/g,
       (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]
@@ -70416,7 +70448,7 @@ var require_helm_desk_ui = __commonJS({
         (item.done ? "\u53D6\u6D88\u5B8C\u6210 " : "\u5B8C\u6210 ") + itemLabel(item)
       );
     }
-    function focusCard(d, state) {
+    function focusCard(d, state, size2) {
       const focus = d.focus;
       const count = d.tasks.filter((t) => t.done).length;
       const matching = (t) => focus && focus.ref?.day === d.day && focus.path === d.doc?.path && makeTaskRef(t.day, t)?.fingerprint === focus.ref.fingerprint;
@@ -70425,7 +70457,7 @@ var require_helm_desk_ui = __commonJS({
         list = `<div class="chosen">${square("choose", "", "focus", "\u66F4\u6362\u4ECA\u65E5\u91CD\u70B9")}${taskButton(focus, "focus")}${square("open", focus.path, "edit", "\u6253\u5F00\u539F\u6587")}</div>`;
       else list = mini("choose", d.brokenFocus ? "\u91CD\u65B0\u9009\u62E9\u91CD\u70B9" : "\u9009\u62E9\u4ECA\u65E5\u91CD\u70B9", "", "mini pick-focus");
       const visible = d.tasks.filter((t) => !matching(t)).sort((a, b) => Number(a.done) - Number(b.done));
-      list += visible.slice(0, 2).map((t) => taskButton(t, d.tasks.indexOf(t))).join("");
+      list += visible.slice(0, size2 === "S" ? 1 : 2).map((t) => taskButton(t, d.tasks.indexOf(t))).join("");
       if (!visible.length) list += mini("addTask", "\uFF0B \u6DFB\u52A0\u5F85\u529E", "", "ghost");
       const pending = state.waiting.filter((w) => !w.closed).sort((a, b) => a.due.localeCompare(b.due));
       const due = pending.filter((w) => w.due <= d.day);
@@ -70438,18 +70470,20 @@ var require_helm_desk_ui = __commonJS({
       );
       return [
         d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "\u7ED1\u5B9A\u5F85\u529E", "todo", "counter", "\u9009\u62E9\u5F85\u529E\u7B14\u8BB0\u7684\u4FDD\u5B58\u76EE\u5F55") : btn("tasks", count + " / " + d.tasks.length, "", "counter", "\u5168\u90E8\u5F85\u529E\u4E0E\u53CD\u9988"),
-        `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${wlist || (d.idea ? mini("recall", "\u56DE\u770B\u4E00\u6761\u7075\u611F \u2197", "", "ghost") : mini("addWait", "\uFF0B \u767B\u8BB0\u7B49\u5F85\u53CD\u9988", "", "ghost"))}</div>`,
+        `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${size2 === "S" ? "" : wlist || (d.idea ? mini("recall", "\u56DE\u770B\u4E00\u6761\u7075\u611F \u2197", "", "ghost") : mini("addWait", "\uFF0B \u767B\u8BB0\u7B49\u5F85\u53CD\u9988", "", "ghost"))}</div>`,
         `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "\u4E13\u6CE8", "", "mini dark", "\u4E13\u6CE8\u8BA1\u65F6")}${square("reset", "", "reset", "\u91CD\u7F6E\u8BA1\u65F6")}</div>`
       ];
+    }
+    function swapTool(d, action, target) {
+      return d.data.layout.some((item) => item.id === target) ? "" : square(action, "", "swap", "\u5207\u6362\u5230" + CARDS2[target].title);
     }
     function cardParts(d, id, size2) {
       const state = d.data;
       const limit = size2 === "S" ? 1 : size2 === "L" ? 4 : 3;
       const idea = d.idea;
-      const week = readingWeek(state);
       switch (id) {
         case 1:
-          return focusCard(d, state);
+          return focusCard(d, state, size2);
         case 2:
           return [
             square("projects", "", "grid", "\u67E5\u770B\u9879\u76EE\u770B\u677F"),
@@ -70457,15 +70491,18 @@ var require_helm_desk_ui = __commonJS({
             (state.projects.length ? btn("progress", icon("plus") + "\u8BB0\u8FDB\u5C55") : btn("researchNote", icon("plus") + "\u65B0\u5EFA\u79D1\u7814\u7B14\u8BB0")) + mini("projects", "\u9879\u76EE\u770B\u677F", "", "textGreen")
           ];
         case 3:
-          if (state.thirdCard !== "books") return trendCard(d);
+          return trendCard(d);
+        case 7: {
+          const week = readingWeek(state);
           return [
-            '<div class="recentTools">' + btn("books", state.books.length + " / 3", "", "counter", "\u7BA1\u7406\u5728\u8BFB\u6587\u732E") + square("trendSwap", "", "swap", "\u5207\u6362\u5230\u8D8B\u52BF\u65E5\u62A5") + "</div>",
+            '<div class="recentTools">' + btn("books", state.books.length + " / 3", "", "counter", "\u7BA1\u7406\u5728\u8BFB\u6587\u732E") + swapTool(d, "trendSwap", 3) + "</div>",
             state.books.slice(0, Math.min(limit, 3)).map((b, i) => bookRow(d, b, i)).join("") || btn("addBook", icon("book") + "\u6DFB\u52A0\u5728\u8BFB\u6587\u732E", "", "emptyAction"),
             btn(
               "readLog",
               icon("book") + "\u672C\u5468\u7CBE\u8BFB " + week.count + " \u7BC7" + (week.minutes ? " \xB7 " + week.minutes + " \u5206\u949F" : "")
             ) + mini("books", "\u7BA1\u7406\u6587\u732E", "", "textGreen")
           ];
+        }
         case 4:
           return [
             idea ? small(idea.date.replaceAll("-", ".")) : d.plugin.moduleFolder?.("cards") === null ? btn("bindFolder", "\u7ED1\u5B9A\u76EE\u5F55", "cards", "counter", "\u9009\u62E9\u7075\u611F\u4E0E\u5361\u7247\u7684\u4FDD\u5B58\u76EE\u5F55") : small(""),
@@ -70473,9 +70510,10 @@ var require_helm_desk_ui = __commonJS({
             btn("extend", icon("edit") + "\u5EF6\u4F38\u7B14\u8BB0", idea?.key) + btn("shuffle", icon("reset") + "\u6362\u4E00\u6761", "", "textGreen")
           ];
         case 5:
-          if (state.fifthCard !== "finance") return lowCard(d);
+          return lowCard(d);
+        case 8:
           return [
-            '<div class="recentTools">' + square("finance", "", "eyeOff", "\u89E3\u9501\u7406\u8D22\u5FAE\u77B0") + square("lowSwap", "", "swap", "\u5207\u6362\u5230\u4F4E\u7A7A\u524D\u6CBF") + "</div>",
+            '<div class="recentTools">' + square("finance", "", "eyeOff", "\u89E3\u9501\u7406\u8D22\u5FAE\u77B0") + swapTool(d, "lowSwap", 5) + "</div>",
             btn(
               "finance",
               '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>\u6295\u8D44\u624B\u8BB0</strong>' + small("\u89E3\u9501\u540E\u67E5\u770B\u8D22\u52A1\u6982\u89C8"),
@@ -70485,9 +70523,12 @@ var require_helm_desk_ui = __commonJS({
             btn("finance", icon("file") + "\u51B3\u7B56\u65E5\u8BB0") + mini("finance", "\u6253\u5F00\u624B\u8BB0", "", "textGreen")
           ];
         case 6:
-          if (state.sixthCard === "calendar") return calendarCard(d, size2);
-          if (state.sixthCard === "modules") return moduleCard(d.moduleData, size2);
-          if (state.sixthCard === "curve") return activityCard(d, size2);
+          return moduleCard(d.moduleData, size2);
+        case 9:
+          return calendarCard(d, size2);
+        case 11:
+          return activityCard(d, size2);
+        case 10:
           return [
             '<div class="recentTools">' + square("inkDetail", "", "heatmap", "\u4E66\u67B6\u8DB3\u8FF9") + square("search", "", "search", "\u641C\u7D22\u7B14\u8BB0") + "</div>",
             state.recent.slice(0, size2 === "S" ? 2 : 4).map(
@@ -70522,7 +70563,7 @@ var require_helm_desk_ui = __commonJS({
       };
       const status = !ready ? service?.directory?.("low") ? "\u91CD\u65B0\u7ED1\u5B9A" : "\u7ED1\u5B9A\u76EE\u5F55" : low?.busy ? "\u66F4\u65B0\u4E2D\u2026" : low?.error ? "\u91CD\u8BD5\u66F4\u65B0" : data && data.day !== d.day ? data.day.slice(5).replace("-", ".") + " \u66F4\u65B0" : "\u66F4\u65B0";
       return [
-        '<div class="recentTools">' + square("lowSwap", "", "swap", "\u5207\u6362\u5230\u7406\u8D22\u5FAE\u77B0") + "</div>",
+        '<div class="recentTools">' + swapTool(d, "lowSwap", 8) + "</div>",
         '<div class="lowCard"><div class="lowScene" aria-hidden="true"></div>' + story("policy", "\u653F\u7B56", "\u8FFD\u8E2A\u4F4E\u7A7A\u653F\u7B56\u4E0E\u884C\u4E1A\u6807\u51C6") + story("technology", "\u6280\u672F", "\u5173\u6CE8\u65E0\u4EBA\u673A\u7814\u7A76\u4E0E\u98DE\u63A7\u8FDB\u5C55") + "</div>",
         btn(ready ? "lowRefresh" : "trendSetup", icon(ready ? "reset" : "settings") + escape(status), "low") + mini("lowHub", "\u67E5\u770B\u8981\u70B9 \u2197", "", "textGreen")
       ];
@@ -70551,21 +70592,15 @@ var require_helm_desk_ui = __commonJS({
         );
       });
       return [
-        '<div class="recentTools">' + btn("trendPause", icon("pause") + icon("play"), "", "square trendPause", "\u6682\u505C\u8D8B\u52BF\u52A8\u6548") + square("trendSwap", "", "swap", "\u5207\u6362\u5230\u5728\u8BFB\u6587\u732E\u67B6") + "</div>",
+        '<div class="recentTools">' + btn("trendPause", icon("pause") + icon("play"), "", "square trendPause", "\u6682\u505C\u8D8B\u52BF\u52A8\u6548") + swapTool(d, "trendSwap", 7) + "</div>",
         '<div class="trendStories">' + rows.join(signal) + "</div>",
         btn("trendSetup", icon("settings") + "\u5F52\u6863\u8BBE\u7F6E") + mini("trendHub", service?.busy ? "\u66F4\u65B0\u4E2D\u2026" : "\u67E5\u770B\u8981\u70B9 \u2197", "", "textGreen")
       ];
     }
-    function paper(d, card) {
+    function paper(d, card, position) {
       const [status, body, foot] = cardParts(d, card.id, card.size);
-      const { id } = card;
-      const trends = id === 3 && d.data.thirdCard !== "books";
-      const sixth = id === 6 ? d.data.sixthCard : "";
-      const low = id === 5 && d.data.fifthCard !== "finance";
-      const title = SIXTH_CARDS2[sixth] || (id === 3 && !trends ? "\u5728\u8BFB\u6587\u732E\u67B6" : id === 5 && !low ? FIFTH_CARDS2.finance : labels[id]);
-      const key = { modules: "MODULES", calendar: "CALENDAR", curve: "ACTIVITY" }[sixth] || (trends ? "TRENDS" : low ? "AIRSPACE" : keys2[id]);
-      const symbol = { modules: "distribution", calendar: "cal", curve: "activityWave" }[sixth] || (trends ? "trends" : low ? "drone" : symbols[id]);
-      return `<div class="paperTop">${span("TAG-0" + id)}${span(key)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+      const { title, icon: symbol, tag } = CARDS2[card.id];
+      return `<div class="paperTop">${span("TAG-" + String(position).padStart(2, "0"))}${span(tag)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
     }
     function timeline(d, all = false) {
       let last2 = "";
@@ -70597,7 +70632,6 @@ var require_helm_desk_ui = __commonJS({
     }
     module2.exports = {
       icon,
-      labels,
       escape,
       span,
       small,
@@ -71096,6 +71130,212 @@ var require_helm_desk_projects = __commonJS({
       }
     };
     module2.exports = { DeskProjects };
+  }
+});
+
+// src/helm-layout-editor.js
+var require_helm_layout_editor = __commonJS({
+  "src/helm-layout-editor.js"(exports2, module2) {
+    var { CARDS: CARDS2, CARD_GROUPS, MAX_CARDS: MAX_CARDS2, defaultLayout, validLayout } = require_helm_desk_model();
+    var { icon, span, mini, btn, escape } = require_helm_desk_ui();
+    var sizes = { S: "\u5C0F", M: "\u4E2D", L: "\u5927" };
+    var copyLayout = (cards) => cards.map(({ id, size: size2 }) => ({ id, size: size2 }));
+    function cardName(id) {
+      const card = CARDS2[id];
+      return icon(card.icon) + '<span class="layoutName">' + escape(card.title) + "</span>";
+    }
+    function sortRow({ id, size: size2 }, index, count) {
+      const title = CARDS2[id].title;
+      const arrow = (up) => {
+        const label = (up ? "\u4E0A\u79FB" : "\u4E0B\u79FB") + title;
+        const disabled = up ? index === 0 : index === count - 1;
+        return `<button type="button" class="layoutArrow" data-action="${up ? "up" : "down"}" data-id="${index}"
+      aria-label="${label}" title="${label}"${disabled ? " disabled" : ""}>${icon("moveDown")}</button>`;
+      };
+      return `<div class="sortRow" data-sort="${index}" data-card="${id}" draggable="true" role="listitem">
+    <span class="layoutGrip" aria-hidden="true">${icon("grip")}</span>${cardName(id)}
+    <select aria-label="${title}\u5C3A\u5BF8" data-size="${index}">${Object.entries(sizes).map(([value, text]) => `<option value="${value}"${size2 === value ? " selected" : ""}>${text}</option>`).join("")}</select>
+    ${arrow(true)}${arrow(false)}${btn("hideCard", icon("x"), index, "layoutRemove", "\u79FB\u51FA\u9996\u9875 \xB7 " + title)}
+  </div>`;
+    }
+    function catalogGroup(group2, index, editor) {
+      const { draft, replacing } = editor;
+      const full = draft.length === MAX_CARDS2;
+      const selected = (id) => draft.findIndex((item) => item.id === id);
+      const count = group2.ids.filter((id) => selected(id) !== -1).length;
+      const entries = group2.ids.map((id) => {
+        const at = selected(id);
+        const active = at !== -1;
+        const pending = replacing === id;
+        const action = active ? replacing ? "replaceCard" : "hideCard" : pending ? "cancelReplace" : "showCard";
+        const label = active ? replacing ? "\u66FF\u6362\u6B64\u5361" : "\u79FB\u51FA\u9996\u9875" : pending ? "\u53D6\u6D88\u66FF\u6362" : full ? "\u66FF\u6362\u4E00\u5F20\u6302\u5361" : "\u52A0\u5165\u9996\u9875";
+        const tail = active ? icon("check") : pending ? icon("x") : full ? span("\u66FF\u6362") : icon("plus");
+        return btn(
+          action,
+          cardName(id) + '<span class="catalogMark">' + tail + "</span>",
+          active ? at : id,
+          "catalogEntry" + (active ? " selectedCard" : pending ? " pendingCard" : ""),
+          label + " \xB7 " + CARDS2[id].title
+        );
+      });
+      return `<details data-group="${index}"${editor.expanded.has(index) ? " open" : ""}>
+    <summary>${icon("down")}${span(group2.title)}<small>${count} / ${group2.ids.length}</small></summary>
+    ${entries.join("")}</details>`;
+    }
+    function layoutMarkup(editor) {
+      const { draft, replacing } = editor;
+      const count = draft.length;
+      const heading = replacing ? "\u9009\u62E9\u8981\u6362\u4E0B\u7684\u6302\u5361" : "\u5DF2\u9009\u6302\u5361";
+      const hint = replacing ? "\u300C" + CARDS2[replacing].title + "\u300D\u5C06\u6CBF\u7528\u539F\u4F4D\u7F6E\u4E0E\u5C3A\u5BF8\u3002" : count ? "\u62D6\u52A8\u6216\u7528\u7BAD\u5934\u6392\u5E8F\u3002\u79FB\u51FA\u6302\u5361\u4F1A\u4FDD\u7559\u5185\u5BB9\u3002" : "\u4ECE\u6A21\u5757\u5E93\u6DFB\u52A0\u6302\u5361\uFF0C\u6216\u6062\u590D\u9ED8\u8BA4\u5E03\u5C40\u3002";
+      const rows = draft.map((item, i) => replacing ? btn(
+        "replaceCard",
+        span(String(i + 1).padStart(2, "0")) + cardName(item.id) + span("\u66FF\u6362"),
+        i,
+        "layoutTarget",
+        "\u66FF\u6362" + CARDS2[item.id].title
+      ) : sortRow(item, i, count));
+      return `<div class="layoutEditor">
+    <div class="layoutColumns">
+      <section class="layoutChosen">
+        <div class="layoutHeading"><h3>${heading}</h3>${replacing ? mini("cancelReplace", "\u53D6\u6D88\u66FF\u6362") : '<strong aria-live="polite">' + count + " / " + MAX_CARDS2 + "</strong>"}</div>
+        <p class="layoutHint" role="status">${hint}</p>
+        <div class="layoutRows"${replacing ? "" : ' role="list"'}>${rows.join("")}</div>
+      </section>
+      <section class="layoutGroups">
+        <div class="layoutHeading"><h3>\u6A21\u5757\u5E93</h3><small>${Object.keys(CARDS2).length} \u4E2A\u6A21\u5757</small></div>
+        ${CARD_GROUPS.map((group2, i) => catalogGroup(group2, i, editor)).join("")}
+      </section>
+    </div>
+    <div class="layoutFooter">${btn("defaultLayout", icon("reset") + "\u6062\u590D\u9ED8\u8BA4", "", "layoutReset")}
+      ${mini("close", "\u53D6\u6D88", "", "mutedBtn")}
+      <button type="button" class="solid" data-action="saveLayout"${replacing ? " disabled" : ""}>\u4FDD\u5B58</button>
+    </div>
+  </div>`;
+    }
+    var LayoutEditor = class {
+      constructor(desk) {
+        this.desk = desk;
+        this.draft = copyLayout(desk.data.layout);
+        this.original = JSON.stringify(this.draft);
+        this.expanded = /* @__PURE__ */ new Set([0, 1]);
+        this.replacing = null;
+      }
+      open() {
+        const panel = this.panel = this.desk.modal("\u7F16\u8F91\u6302\u5361\u5E03\u5C40", layoutMarkup(this), true);
+        panel.onchange = (event) => {
+          const select = event.target;
+          if (!select.matches("[data-size]") || !Object.hasOwn(sizes, select.value)) return;
+          const item = this.draft[Number(select.dataset.size)];
+          if (item) item.size = select.value;
+        };
+        let from = null;
+        const target = (event) => event.target.closest("[data-sort]");
+        const clear = () => {
+          from = null;
+          for (const el of panel.querySelectorAll(".dragSource,.dropTarget")) el.classList.remove("dragSource", "dropTarget");
+        };
+        panel.ondragstart = (event) => {
+          const row = target(event);
+          if (!row || this.replacing || this.desk.busy) return event.preventDefault();
+          from = Number(row.dataset.sort);
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", CARDS2[this.draft[from].id].title);
+          row.classList.add("dragSource");
+        };
+        panel.ondragover = (event) => {
+          const row = target(event);
+          if (from === null || !row) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          for (const el of panel.querySelectorAll(".dropTarget")) if (el !== row) el.classList.remove("dropTarget");
+          row.classList.toggle("dropTarget", Number(row.dataset.sort) !== from);
+        };
+        panel.ondragend = clear;
+        panel.ondrop = (event) => {
+          if (from === null) return;
+          event.preventDefault();
+          const index = from;
+          const row = target(event);
+          clear();
+          if (row && !this.desk.busy) this.move(index, Number(row.dataset.sort));
+        };
+      }
+      render(focus) {
+        const panel = this.panel;
+        this.expanded = new Set([...panel.querySelectorAll("details[open]")].map((el) => Number(el.dataset.group)));
+        const columns = panel.querySelector(".layoutColumns");
+        const scroll = columns?.scrollTop || 0;
+        const groups = panel.querySelector(".layoutGroups");
+        const groupScroll = groups?.scrollTop || 0;
+        panel.innerHTML = layoutMarkup(this);
+        const next = panel.querySelector(".layoutColumns");
+        if (next) next.scrollTop = scroll;
+        const catalog = panel.querySelector(".layoutGroups");
+        if (catalog) catalog.scrollTop = groupScroll;
+        const control = focus && panel.querySelector(focus);
+        if (control) {
+          control.focus({ preventScroll: true });
+          if (this.replacing) next.scrollTop = 0;
+          else control.scrollIntoView({ block: "nearest" });
+        }
+      }
+      move(from, to) {
+        if (this.replacing || !this.draft[from] || !this.draft[to] || from === to) return;
+        this.draft.splice(to, 0, this.draft.splice(from, 1)[0]);
+        const selector = '[data-sort="' + to + '"]';
+        const arrow = to > from ? "down" : "up";
+        const action = this.draft[to + (to > from ? 1 : -1)] ? '[data-action="' + arrow + '"]' : "select";
+        this.render(selector + " " + action);
+      }
+      async handle(action, value) {
+        if (!this.panel?.isConnected || !this.desk.dialog.open) return;
+        const id = Number(value);
+        const list = this.draft;
+        switch (action) {
+          case "defaultLayout":
+            this.draft = defaultLayout();
+            this.replacing = null;
+            return this.render('[data-action="defaultLayout"]');
+          case "saveLayout": {
+            if (this.replacing || !validLayout(list)) return;
+            const layout = copyLayout(list);
+            const ok = await this.desk.commit((state) => {
+              if (JSON.stringify(state.layout) !== this.original) return false;
+              state.layout = layout;
+            });
+            if (ok === false) return this.desk.toast("\u5176\u4ED6\u7A97\u53E3\u5DF2\u66F4\u6539\u5E03\u5C40\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u540E\u518D\u7F16\u8F91\u3002");
+            if (this.panel.isConnected) this.desk.close();
+            return;
+          }
+          case "up":
+          case "down":
+            return this.move(id, id + (action === "up" ? -1 : 1));
+          case "hideCard":
+            if (this.replacing || !list[id]) return;
+            list.splice(id, 1);
+            return this.render(list.length ? '[data-sort="' + Math.min(id, list.length - 1) + '"] .layoutRemove' : ".layoutGroups summary");
+          case "showCard":
+            if (!Object.hasOwn(CARDS2, id) || list.some((item) => item.id === id)) return;
+            if (list.length >= MAX_CARDS2) {
+              this.replacing = id;
+              return this.render(".layoutTarget");
+            }
+            list.push({ id, size: "M" });
+            return this.render('[data-size="' + (list.length - 1) + '"]');
+          case "replaceCard":
+            if (!this.replacing || !list[id] || list.some((item) => item.id === this.replacing)) return;
+            list[id].id = this.replacing;
+            this.replacing = null;
+            return this.render('[data-size="' + id + '"]');
+          case "cancelReplace": {
+            const previous = this.replacing;
+            this.replacing = null;
+            return this.render('[data-action="showCard"][data-id="' + previous + '"]');
+          }
+        }
+      }
+    };
+    module2.exports = { LayoutEditor };
   }
 });
 
@@ -71985,12 +72225,10 @@ var require_helm_low_ui = __commonJS({
 var require_helm_desk_dialogs = __commonJS({
   "src/helm-desk-dialogs.js"(exports2, module2) {
     var { DeskProjects } = require_helm_desk_projects();
+    var { LayoutEditor } = require_helm_layout_editor();
     var {
       THEMES,
-      FIFTH_CARDS: FIFTH_CARDS2,
-      SIXTH_CARDS: SIXTH_CARDS2,
       ROPES,
-      defaultLayout,
       localDay,
       visibleNote,
       eligiblePath,
@@ -72007,7 +72245,6 @@ var require_helm_desk_dialogs = __commonJS({
       span,
       small,
       escape,
-      labels,
       taskButton,
       itemLabel,
       empty
@@ -72327,92 +72564,29 @@ var require_helm_desk_dialogs = __commonJS({
         for (const t of el.querySelectorAll(".themePick"))
           t.setAttribute("aria-pressed", String(t.dataset.id === s.theme));
       }
-      layout() {
-        const list = this.layoutDraft;
-        const cardName = (id) => id === 6 ? SIXTH_CARDS2[this.sixthDraft] : id === 5 ? FIFTH_CARDS2[this.fifthDraft] : id === 3 && this.thirdDraft === "books" ? "\u5728\u8BFB\u6587\u732E\u67B6" : labels[id];
-        const cardPicker = (id) => {
-          if (id === 3) return '<select aria-label="\u5207\u6362\u8D8B\u52BF\u65E5\u62A5\u6216\u5728\u8BFB\u6587\u732E" data-third><option value="trends">\u8D8B\u52BF\u65E5\u62A5</option><option value="books"' + (this.thirdDraft === "books" ? " selected" : "") + ">\u5728\u8BFB\u6587\u732E\u67B6</option></select>";
-          if (id === 5 || id === 6) {
-            const select = id === 5 ? '<select aria-label="\u7B2C\u4E94\u5F20\u6302\u5361\u5185\u5BB9" data-fifth>' : '<select aria-label="\u7B2C\u516D\u5F20\u6302\u5361\u5185\u5BB9" data-sixth>';
-            const selected = id === 5 ? this.fifthDraft : this.sixthDraft;
-            return select + Object.entries(id === 5 ? FIFTH_CARDS2 : SIXTH_CARDS2).map(
-              ([key, title]) => `<option value="${key}"${selected === key ? " selected" : ""}>${title}</option>`
-            ).join("") + "</select>";
-          }
-          return span(labels[id]);
-        };
-        const html = list.map(
-          ({ id, size: size2 }, i) => `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${cardPicker(id)}${i ? `<select aria-label="${cardName(id)}\u5C3A\u5BF8" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size2 === v ? " selected" : ""}>${["\u5C0F", "\u4E2D", "\u5927"][n]}</option>`).join("")}</select>` + btn("up", "\u2191", i, "mini", "\u4E0A\u79FB") + btn("down", "\u2193", i, "mini", "\u4E0B\u79FB") + square("hideCard", i, "trash", "\u4ECE\u5E03\u5C40\u79FB\u9664") : small("\u56FA\u5B9A\u9996\u4F4D")}</div>`
-        ).join("");
-        const missing = defaultLayout().filter((c) => !list.some((row2) => row2.id === c.id));
-        const el = this.modal(
-          "\u7F16\u8F91\u6302\u5361\u5E03\u5C40",
-          html + '<div class="options">' + missing.map((c) => mini("showCard", "\uFF0B " + cardName(c.id), c.id)).join("") + '</div><div class="formEnd">' + mini("defaultLayout", "\u6062\u590D\u9ED8\u8BA4") + mini("close", "\u53D6\u6D88") + mini("saveLayout", "\u4FDD\u5B58", "", "solid") + "</div>",
-          true
-        );
-        el.onchange = (e) => {
-          if (e.target.matches("[data-third]")) this.thirdDraft = e.target.value;
-          if (e.target.matches("[data-fifth]")) this.fifthDraft = e.target.value;
-          if (e.target.matches("[data-sixth]")) this.sixthDraft = e.target.value;
-          if (e.target.matches("[data-size]")) list[+e.target.dataset.size].size = e.target.value;
-        };
-        let dragged;
-        el.ondragstart = (e) => {
-          dragged = Number(e.target.closest(".sortRow")?.dataset.sort);
-          if (!dragged) return e.preventDefault();
-          e.dataTransfer.setData("text/plain", String(dragged));
-        };
-        el.ondragover = (e) => {
-          if (dragged) e.preventDefault();
-        };
-        el.ondrop = (e) => {
-          e.preventDefault();
-          const at = Number(e.target.closest(".sortRow")?.dataset.sort);
-          if (dragged && at > 0) {
-            list.splice(at, 0, list.splice(dragged, 1)[0]);
-            this.layout();
-          }
-        };
+      swapCards(first2, second) {
+        return this.commit((s) => {
+          const pair = s.layout.filter((c) => c.id === first2 || c.id === second);
+          if (pair.length !== 1) return false;
+          pair[0].id = pair[0].id === first2 ? second : first2;
+        });
       }
       async handle(name, id, el) {
         switch (name) {
           case "look":
             return this.look();
           case "layout":
-            this.layoutDraft = this.data.layout.map((c) => ({ ...c }));
-            this.thirdDraft = this.data.thirdCard;
-            this.fifthDraft = this.data.fifthCard;
-            this.sixthDraft = this.data.sixthCard;
-            return this.layout();
+            this.layoutEditor = new LayoutEditor(this);
+            return this.layoutEditor.open();
           case "defaultLayout":
-            this.layoutDraft = defaultLayout();
-            this.thirdDraft = "trends";
-            this.fifthDraft = "low";
-            this.sixthDraft = "modules";
-            return this.layout();
           case "saveLayout":
-            await this.commit((s) => {
-              s.layout = this.layoutDraft.map((c) => ({ ...c }));
-              s.thirdCard = this.thirdDraft;
-              s.fifthCard = this.fifthDraft || s.fifthCard;
-              s.sixthCard = this.sixthDraft;
-            });
-            return this.close();
           case "up":
-          case "down": {
-            const index = +id, target = index + (name === "up" ? -1 : 1);
-            if (index && target > 0 && target < this.layoutDraft.length) {
-              this.layoutDraft.splice(target, 0, this.layoutDraft.splice(index, 1)[0]);
-              this.layout();
-            }
-            return;
-          }
+          case "down":
           case "hideCard":
-            if (+id > 0) this.layoutDraft.splice(+id, 1);
-            return this.layout();
           case "showCard":
-            this.layoutDraft.push({ id: +id, size: "M" });
-            return this.layout();
+          case "replaceCard":
+          case "cancelReplace":
+            return this.layoutEditor?.handle(name, id);
           case "markdownStyle":
             await this.plugin.setMarkdownStyle(id);
             return this.look();
@@ -72433,17 +72607,13 @@ var require_helm_desk_dialogs = __commonJS({
           case "open":
             return this.openNote(id);
           case "trendSwap":
-            return this.commit((s) => {
-              s.thirdCard = s.thirdCard === "books" ? "trends" : "books";
-            });
+            return this.swapCards(3, 7);
           case "trendPause":
             return this.commit((s) => {
               s.trendPaused = !s.trendPaused;
             });
           case "lowSwap":
-            return this.commit((s) => {
-              s.fifthCard = s.fifthCard === "finance" ? "low" : "finance";
-            });
+            return this.swapCards(5, 8);
           case "lowHub":
             return showLow(this, id);
           case "lowRefresh":
@@ -72930,11 +73100,11 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .cord i:nth-child(2){left:1%}.cord i:last-child{left:99%}
 .clipSlot{--tilt:-1deg;--sag:.67;--peg:7deg;position:relative;min-width:0;margin-top:calc(var(--rH)*var(--sag));margin-bottom:calc(var(--rH)*(.92 - var(--sag)));display:flex;isolation:isolate}
 .clipSlot:nth-child(3){--sag:.87}
-.clipSlot.c2{--tilt:.65deg;--peg:-3deg}
-.clipSlot.c3{--tilt:-.9deg;--peg:-7deg}
+.clipSlot:is(.c2,.c7){--tilt:.65deg;--peg:-3deg}
+.clipSlot:is(.c3,.c9){--tilt:-.9deg;--peg:-7deg}
 .clipSlot.c4{--tilt:.95deg;--peg:-4deg}
-.clipSlot.c5{--tilt:-.75deg;--peg:4deg}
-.clipSlot.c6{--tilt:1.05deg;--peg:-6deg}
+.clipSlot:is(.c5,.c8,.c10){--tilt:-.75deg;--peg:4deg}
+.clipSlot:is(.c6,.c11){--tilt:1.05deg;--peg:-6deg}
 .clothespin{
   display:block;position:absolute;z-index:3;pointer-events:none;top:calc(-.85 * var(--rH));left:50%;
   height:calc(1.22 * var(--rH));aspect-ratio:15/55;transform:translateX(-50%) rotate(var(--peg));filter:drop-shadow(1.2px 1.5px .65px #411c057d) drop-shadow(3px 5px 2px #53301657)
@@ -73145,7 +73315,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 @container (max-width:935px){
   #board{--pad:2.8cqw;--gap:2.3cqw;--inset:1.85cqw}
   .cardTitle{gap:6px}.book{gap:8px}.recent{gap:6px}.readValue{margin:3px 0 4px}
-  .c3 footer{font-size:.85em}
+  :is(.c3,.c7) footer{font-size:.85em}
   .c1 .task{font-size:.95em;gap:7px}
 }
 #board[data-cols="2"]{grid-template-rows:repeat(3,minmax(385px,1fr));--gap:3.8cqw;--pad:5cqw;--inset:3cqw;--fs:.94rem;--rH:46px}
@@ -73287,11 +73457,11 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   position:absolute;content:"";inset:0;pointer-events:none;z-index:-1;
   background:var(--fiber);opacity:.35;
 }
-.desk[data-theme="\u590D\u53E4\u6591\u9A73"] .c2{--shift:83px 172px;--stain-x:92%;--stain-y:0%}
-.desk[data-theme="\u590D\u53E4\u6591\u9A73"] .c3{--shift:165px 49px;--stain-x:10%;--stain-y:92%}
+.desk[data-theme="\u590D\u53E4\u6591\u9A73"] :is(.c2,.c7){--shift:83px 172px;--stain-x:92%;--stain-y:0%}
+.desk[data-theme="\u590D\u53E4\u6591\u9A73"] :is(.c3,.c9){--shift:165px 49px;--stain-x:10%;--stain-y:92%}
 .desk[data-theme="\u590D\u53E4\u6591\u9A73"] .c4{--shift:20px 146px;--stain-x:70%;--stain-y:90%}
-.desk[data-theme="\u590D\u53E4\u6591\u9A73"] .c5{--shift:203px 175px;--stain-x:96%;--stain-y:16%}
-.desk[data-theme="\u590D\u53E4\u6591\u9A73"] .c6{--shift:33px 201px;--stain-x:80%;--stain-y:99%}
+.desk[data-theme="\u590D\u53E4\u6591\u9A73"] :is(.c5,.c8,.c10){--shift:203px 175px;--stain-x:96%;--stain-y:16%}
+.desk[data-theme="\u590D\u53E4\u6591\u9A73"] :is(.c6,.c11){--shift:33px 201px;--stain-x:80%;--stain-y:99%}
 .desk[data-theme="\u590D\u53E4\u6591\u9A73"] :is(#timeline,.pageSheet,.modal){background-image:linear-gradient(#f1e1bc6b,#f7dfb954),var(--fiber)}
 .desk[data-theme="\u590D\u53E4\u6591\u9A73"] #timeline{box-shadow:inset 6px 0 18px #77471112}
 .desk[data-theme="\u590D\u53E4\u6591\u9A73"] .cardTitle h2,.desk[data-theme="\u590D\u53E4\u6591\u9A73"] .brand strong{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif}
@@ -73535,6 +73705,25 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board[data-cols="2"]{grid-template-rows:repeat(var(--rows,3),minmax(380px,1fr))}
 #board[data-cols="1"]{grid-template-rows:repeat(var(--rows,6),minmax(365px,1fr))}
 #board .clipSlot.size-S .paper{align-self:flex-start;min-height:220px;height:82%}
+#board .strand{grid-template-rows:minmax(0,1fr);min-height:0}
+#board .clipSlot{min-height:0}
+#board .c7 .book{flex:1 1 0;min-height:0;max-height:80px}
+#board .c7 .bookCover{max-height:100%;object-fit:contain}
+#board .c7 .readValue{margin:1px 0 3px}
+#board[data-rows="1"]{max-height:clamp(405px,54cqh,540px)}
+#board[data-rows="0"]{display:grid;grid-template-rows:1fr;place-items:center}
+/* Extra strands scroll below the fold. Their minimum height needs to grow
+   with the header, footer, and paper margins on taller displays. */
+@container desk (min-height:780px){
+  #board:not([data-rows="0"],[data-rows="1"],[data-rows="2"]){
+    grid-template-rows:repeat(var(--rows),minmax(clamp(380px,42cqh,460px),1fr))
+  }
+}
+.emptyWall .solid{padding:10px 20px}
+#board .c1 .paperBody{container:focus-body / size}
+#board .c1.size-S .cardTitle{margin-block:8px 4px}
+#board .c1.size-S .waitingBox{padding-top:5px;margin-top:0}
+#board .c1.size-S .paperBody{padding-bottom:6px;gap:3px}
 #board .paperBody{min-width:0}
 #board .size-S .mountains{height:50px}
 #board .size-S .quote{-webkit-line-clamp:2}
@@ -73543,7 +73732,15 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board .paper footer{white-space:nowrap}
 #board .c1 .taskList{gap:5px}
 #board .c1 .waitingBox{gap:5px}
-#board .c5 .cardTitle h2{font-size:clamp(.96rem,1.7cqw,1.22rem)}
+@container focus-body (max-height:11.4em){
+  #board .c1 .waitingBox{margin-top:0;padding-top:5px;gap:2px}
+  #board .c1 .taskList{gap:2px}
+  #board .c1 .task span{line-height:1.4}
+}
+@container focus-body (max-height:9.5em){
+  #board .c1 .waitingBox>.waiting:last-child:not(:nth-child(2)){display:none}
+}
+#board :is(.c5,.c8) .cardTitle h2{font-size:clamp(.96rem,1.7cqw,1.22rem)}
 #board .c4 .tags{max-height:2.2em;overflow:hidden}
 #board .c4 .tags span{display:block;max-width:36%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .navLink span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -73589,7 +73786,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #modeMenu .folderMode .ico{width:16px;height:16px}
 .field select[name="folder"]{width:100%;text-overflow:ellipsis}
 .desk .chosen{border-radius:6px}
-.chosen,.sortRow,.taskRow{display:flex;align-items:center;gap:7px}
+.chosen,.taskRow{display:flex;align-items:center;gap:7px}
 .chosen>.task{flex:1;min-width:0}
 .chosen .square{width:24px;height:27px}
 .chosen .ico,.ghost .ico{width:15px;height:15px}
@@ -73604,11 +73801,6 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .vaultLock strong{letter-spacing:.12em;font-size:1.04em}
 .eventLink{text-align:left;display:inline;overflow-wrap:anywhere}
 .scheduleLink{margin:7px auto 11px;flex-shrink:0;translate:calc(-1 * var(--pet-clearance,0px)) 0}
-.sortRow{padding:10px 4px;border-bottom:1px solid var(--line)}
-.sortRow span{flex:1}
-.sortRow[draggable=true]{cursor:grab}
-.sortRow[draggable=true]:before{content:"\u22EE\u22EE";letter-spacing:-2px;color:var(--soft)}
-.sortRow select{padding:5px}
 .statusLine{font-size:.87em;padding:10px 24px 16px;color:#914823}
 .modal button{flex-shrink:0}
 .modal .dataLine>div{flex-wrap:wrap;min-width:0}
@@ -73623,17 +73815,15 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #timeline .archive{height:44px;padding-right:calc(2 * var(--pet-clearance,0px))}
 @container desk (max-height:780px){
   #board[data-cols="3"]{grid-template-rows:repeat(var(--rows,2),minmax(322px,1fr))}
-  #board .c5 .cardTitle h2{font-size:1rem}
+  #board :is(.c5,.c8) .cardTitle h2{font-size:1rem}
 }
 @container (max-width:940px){
   #board .paper footer{font-size:.85em}
   #board .cardTitle h2{font-size:1rem}
-  #board .c5 .cardTitle h2{font-size:.98rem}
+  #board :is(.c5,.c8) .cardTitle h2{font-size:.98rem}
 }
 @container desk (max-width:390px){
   #board[data-cols="1"]{--pad:5cqw;--inset:4.6cqw}
-  .modal .sortRow{gap:4px}
-  .modal .sortRow .mini{padding:3px 7px}
   .modal .dataLine{flex-wrap:wrap}
   .formEnd{flex-wrap:wrap}
 }
@@ -73837,7 +74027,7 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 /* \u7B2C\u4E94\u5F20\u6302\u5361\u3002\u56FA\u5B9A\u9898\u56FE\u4E0E\u6B63\u6587\u7684\u7A7A\u95F4\uFF0C\u6362\u6E90\u548C\u79BB\u7EBF\u65F6\u90FD\u4E0D\u6539\u53D8\u7EB8\u5F20\u9AD8\u5EA6\u3002 */
 .lowCard{container:low / size;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
 .c5 .paper:has(.lowCard) .cardTitle{margin-bottom:2px}
-#board .c5:last-child .paper footer{padding-inline-end:clamp(0px,var(--pet-gutter,0px),27%)}
+#board :is(.c5,.c8):last-child .paper footer{padding-inline-end:clamp(0px,var(--pet-gutter,0px),27%)}
 .lowScene{
   position:relative;flex:1 1 0;min-height:0;max-height:9em;margin:0 -10px;pointer-events:none;
   background:var(--low-scene) center 55% / cover no-repeat;mix-blend-mode:multiply;
@@ -73963,10 +74153,102 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 .trendWarning{color:var(--gold)}
 .trendAuto{font-size:.92rem}
 .trendAuto input{appearance:auto;accent-color:var(--forest);width:16px;height:16px}
-.sortRow :is([data-third],[data-sixth]){margin-right:auto;max-width:40%}
 @container desk (max-width:400px){
-  .sortRow :is([data-third],[data-sixth]){max-width:34%;font-size:.83rem}
   .trendSection h3 small{width:100%;margin:0}
+}
+
+/* The wall order stays visible while each category can fold independently. */
+#modal:has(.layoutEditor){width:min(798px,94cqw);max-height:90cqh}
+#modalContent:has(>.layoutEditor){padding:0;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.layoutEditor{container:layout-editor / inline-size;display:flex;flex-direction:column;min-height:0}
+.layoutColumns{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);min-height:0;overflow:auto;overscroll-behavior:contain}
+.layoutChosen,.layoutGroups{min-width:0;padding:20px 24px 24px}
+.layoutGroups{
+  border-inline-start:1px solid var(--line);background:color-mix(in srgb,var(--wash) 25%,transparent);
+  max-height:min(54cqh,454px);overflow-y:auto;overscroll-behavior:contain
+}
+.layoutHeading,.layoutFooter,.layoutReset,.layoutGroups summary,.sortRow,.layoutTarget,.catalogEntry{
+  display:flex;align-items:center;gap:9px
+}
+.layoutHeading{justify-content:space-between;min-height:26px}
+#modal .layoutHeading h3{font-size:.99rem;margin:0;font-weight:650;letter-spacing:.02em}
+.layoutHeading strong{font-weight:600;color:var(--forest);font-variant-numeric:tabular-nums;font-size:.92rem}
+.layoutHeading small,.layoutGroups summary small{font-weight:450;color:var(--grey);font-size:.81rem;font-variant-numeric:tabular-nums}
+.layoutHint{font-size:.82rem;line-height:1.5;color:var(--grey);margin:5px 0 14px}
+.layoutRows{border-top:1px solid var(--line)}
+.sortRow,.layoutTarget{
+  width:100%;text-align:left;min-height:50px;border-bottom:1px solid var(--line);
+  color:var(--fg);font-weight:520;font-size:.91rem;gap:4px
+}
+.sortRow{cursor:grab;user-select:none}
+.layoutName{min-width:0;flex:1;text-align:left;overflow-wrap:anywhere;line-height:1.35}
+.sortRow>.ico,.layoutTarget>.ico{color:var(--forest);margin-right:5px}
+.layoutGrip{display:grid;place-items:center;color:var(--soft);margin:0 4px 0 -4px;padding:7px 0}
+.layoutGrip .ico{width:16px}
+.sortRow select{
+  width:51px;min-width:0;font-size:.86rem;cursor:pointer;line-height:1.4;
+  color:var(--fg);border-radius:6px;padding:4px 6px;margin-right:5px;font-weight:450;
+  background:color-mix(in srgb,var(--forest) 6%,transparent)
+}
+.sortRow button{display:grid;place-items:center;width:28px;height:30px;color:var(--grey);border-radius:6px}
+.sortRow button .ico{width:17px;height:17px;stroke-width:2}
+.sortRow [data-action=up] .ico{transform:rotate(180deg)}
+.sortRow .layoutRemove{margin-inline-start:4px}
+.sortRow button:disabled{opacity:.24;cursor:default}
+.sortRow button:not(:disabled):hover,.sortRow select:hover,.layoutTarget:hover,.catalogEntry:hover{
+  background:color-mix(in srgb,var(--forest) 9%,transparent);color:var(--forest)
+}
+.sortRow .layoutRemove:not(:disabled):hover{color:var(--gold)}
+.sortRow.dragSource{opacity:.42}
+.sortRow.dropTarget{box-shadow:inset 0 0 0 1px var(--moss);background:var(--wash);border-radius:6px}
+.layoutTarget{padding-inline:6px;gap:9px}
+.layoutTarget>span:first-child{font-size:.78rem;color:var(--grey);font-variant-numeric:tabular-nums}
+.layoutTarget>span:last-child{font-size:.82rem;color:var(--forest)}
+.layoutGroups details{border-bottom:1px solid var(--line)}
+.layoutGroups details:first-of-type{margin-top:7px}
+.layoutGroups details[open]{padding-bottom:6px}
+.layoutGroups summary{list-style:none;min-height:39px;cursor:pointer;font-size:.91rem;font-weight:610}
+.layoutGroups summary::-webkit-details-marker{display:none}
+.layoutGroups summary:hover{color:var(--forest)}
+.layoutGroups summary:focus-visible{outline:2px solid var(--moss);outline-offset:-2px;border-radius:5px}
+.layoutGroups summary .ico{width:15px;height:15px;color:var(--grey);transform:rotate(-90deg)}
+.layoutGroups [open] summary .ico{transform:none}
+.layoutGroups summary small{margin-left:auto}
+.catalogEntry{width:100%;font-size:.87rem;min-height:33px;border-radius:6px;padding:4px 6px 4px 23px;line-height:1.35}
+.catalogEntry>.ico,.catalogMark>.ico{height:16px;width:16px}
+.catalogEntry>.ico{color:var(--forest)}
+.catalogMark{display:grid;place-items:center;color:var(--forest);font-size:.77rem;white-space:nowrap}
+.selectedCard{color:var(--grey)}
+.selectedCard>.ico{color:var(--grey)}
+.pendingCard{background:var(--wash);color:var(--forest)}
+.layoutFooter{padding:14px 24px;justify-content:flex-end;flex:none;border-top:1px solid var(--line)}
+.layoutFooter .solid{min-width:76px}
+.layoutReset{margin-right:auto;color:var(--grey);font-size:.87rem;min-height:32px}
+.layoutReset .ico{height:15px;width:15px}
+@container layout-editor (max-width:710px){
+  .layoutColumns{display:block}
+  .layoutChosen,.layoutGroups{padding:15px 18px 18px}
+  .layoutGroups{max-height:none;overflow:visible;border-inline-start:0;border-top:1px solid var(--line)}
+  .layoutFooter{padding:11px 18px}
+  .sortRow,.layoutTarget{min-height:46px}
+  .sortRow button{width:31px;height:34px}
+  .catalogEntry{min-height:37px}
+}
+@container layout-editor (max-width:395px){
+  .layoutChosen,.layoutGroups{padding:12px}
+  .layoutFooter{padding:10px 12px;gap:4px}
+  .layoutFooter .solid,.layoutFooter .mutedBtn{min-width:54px;padding-inline:10px}
+  .layoutReset{gap:4px;font-size:.82rem}
+  .layoutHint{font-size:.78rem;margin-bottom:10px}
+  .sortRow,.layoutTarget{font-size:.84rem;gap:1px}
+  .layoutGrip{margin-inline:-3px 2px}
+  .sortRow>.ico{width:15px;margin-right:3px}
+  .sortRow select{width:41px;padding-inline:2px;margin-right:2px;font-size:.8rem}
+  .sortRow button{width:26px}
+  .sortRow .layoutRemove{margin-inline-start:0}
+}
+@container layout-editor (max-width:310px){
+  .sortRow>.ico{display:none}
 }
 `;
   }
@@ -74137,7 +74419,7 @@ var require_helm_desk2 = __commonJS({
             if (!this.active) return;
             this.calendarDays = new Map(Object.entries(saved.days).map(([day, blocks]) => [day, blocks.length]));
             this.paintCalendar();
-            if (this.data.sixthCard === "calendar") this.board();
+            if (this.calendarOnCard()) this.board();
           };
           this.unsubscribeSchedule = schedule.onScheduleSaved?.(update);
           void this.run(async () => {
@@ -74392,8 +74674,11 @@ var require_helm_desk2 = __commonJS({
         this.nav();
         this.board();
       }
+      hasCard(id) {
+        return !this.page && this.data.layout.some((item) => item.id === id);
+      }
       calendarOnCard() {
-        return !this.page && this.data.sixthCard === "calendar" && this.data.layout.some((item) => item.id === 6);
+        return this.hasCard(9);
       }
       paintCalendar() {
         const calendar = this.$("deskCalendar");
@@ -74410,7 +74695,7 @@ var require_helm_desk2 = __commonJS({
         }
         this.paintCalendar();
         if (this.calendarOnCard()) this.board();
-        const container = this.calendarOnCard() ? this.cards.get(6) : this.$("deskCalendar");
+        const container = this.calendarOnCard() ? this.cards.get(9) : this.$("deskCalendar");
         container?.querySelector(`[data-action="${action}"]`)?.focus({ preventScroll: true });
       }
       paintStats() {
@@ -74419,10 +74704,10 @@ var require_helm_desk2 = __commonJS({
       }
       paintModules(expand = false) {
         const shelf = this.$("shelfCounts");
-        shelf.hidden = !this.calendarOnCard();
+        const card = this.hasCard(6);
+        shelf.hidden = !this.calendarOnCard() || card;
         const panel = this.$("modalContent");
         const open = this.dialog.open && panel.querySelector(".moduleDetailView");
-        const card = !this.page && this.data.sixthCard === "modules" && this.data.layout.some((item) => item.id === 6);
         if (shelf.hidden && !card && !expand && !open) return;
         this.moduleData = moduleCounts(this.view);
         if (!shelf.hidden) replaceContent(shelf, modulePreview(this.moduleData));
@@ -74448,7 +74733,7 @@ var require_helm_desk2 = __commonJS({
         const open = this.dialog.open && panel.querySelector(".inkDetailView");
         const now = Date.now();
         this.inkPeriod = Math.floor(new Date(now).getHours() / 4);
-        if ((this.page || this.data.sixthCard !== "curve") && !expand && !open) return;
+        if (!this.hasCard(11) && !expand && !open) return;
         const data = this.activity = activityMap(this.view, this.data, this.inkRange, now);
         if (!expand && !open) return;
         const content = activityDetail(data, this.inkSelection, this.inkLimit);
@@ -74534,8 +74819,9 @@ var require_helm_desk2 = __commonJS({
           this.shape = shape;
           this.cards.clear();
           board.dataset.cols = columns;
-          board.style.setProperty("--rows", rows.length);
-          board.innerHTML = rows.map(
+          board.dataset.rows = rows.length;
+          board.style.setProperty("--rows", Math.max(rows.length, 1));
+          board.innerHTML = !rows.length ? '<div class="emptyWall">' + btn("layout", icon("plus") + "\u9009\u62E9\u9996\u9875\u6302\u5361", "", "solid") + "</div>" : rows.map(
             (row, i) => `<section class="strand">${Art.rope(i, this.data.rope)}${row.map((c) => {
               const x = (c.col + c.span / 2) / columns;
               const sag = (9 + 88 * x * (1 - x)) / 45;
@@ -74547,9 +74833,9 @@ var require_helm_desk2 = __commonJS({
           if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
           this.wind.attach();
         }
-        for (const card of this.data.layout) {
+        for (const [index, card] of this.data.layout.entries()) {
           const el = this.cards.get(card.id);
-          const html = paper(this, card);
+          const html = paper(this, card, index + 1);
           if (el.deskHTML === html) continue;
           const tmp = this.host.ownerDocument.createElement("template");
           tmp.innerHTML = html;
@@ -74568,7 +74854,7 @@ var require_helm_desk2 = __commonJS({
         this.renderTimer();
       }
       tickTrends() {
-        if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open || this.motion?.matches || this.data.trendPaused || this.data.thirdCard === "books") return;
+        if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open || this.motion?.matches || this.data.trendPaused) return;
         const card = this.cards.get(3);
         const stories = card?.querySelector(".trendStories");
         if (stories && !card.matches(":hover, :focus-within")) advanceTrends(stories);
@@ -74869,7 +75155,7 @@ var require_helm_desk2 = __commonJS({
                 this.inkRange = id;
                 this.inkSelection = "";
                 this.inkLimit = BATCH_SIZE;
-                const area = this.dialog.open ? this.$("modalContent") : this.cards.get(6);
+                const area = this.dialog.open ? this.$("modalContent") : this.cards.get(11);
                 this.paintActivity();
                 this.board();
                 area?.querySelector(`[data-action="inkRange"][data-id="${id}"]`)?.focus({ preventScroll: true });
@@ -75220,7 +75506,7 @@ var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } =
 var { SunDesk } = require_helm_desk2();
 var { TrendService } = require_helm_trends();
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require_helm_vault_tree();
-var { DeskStore, FIFTH_CARDS, SIXTH_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require_helm_desk_model();
+var { DeskStore, CARDS, MAX_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require_helm_desk_model();
 var { stripEncryptedBlocks: sanitizeDeskText } = require_privacy_boundary();
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require_helm_timeline();
 var {
@@ -80835,30 +81121,15 @@ var HelmSettingTab = class extends PluginSettingTab {
         });
       })
     );
-    const store = this.plugin.deskStore;
-    const cardChoice = (id, key, title, desc, options) => new Setting(containerEl).setName(title).setDesc(desc).addDropdown((choice) => {
-      const selected = () => store.state.layout.some((item) => item.id === id) ? store.state[key] : "hidden";
-      for (const [value, label] of Object.entries(options)) choice.addOption(value, label);
-      choice.addOption("hidden", "\u9690\u85CF");
-      choice.setValue(selected()).onChange(async (value) => {
-        try {
-          await store.change((state) => {
-            if (value === "hidden") {
-              state.layout = state.layout.filter((item) => item.id !== id);
-              return;
-            }
-            if (!Object.hasOwn(options, value)) return;
-            state[key] = value;
-            if (!state.layout.some((item) => item.id === id)) state.layout.push({ id, size: "M" });
-          });
-        } catch (_3) {
-          choice.setValue(selected());
-          new Notice("\u6302\u5361\u8BBE\u7F6E\u672A\u80FD\u4FDD\u5B58\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
-        }
-      });
-    });
-    cardChoice(5, "fifthCard", "\u9996\u9875\u7B2C\u4E94\u5F20\u6302\u5361", "\u9ED8\u8BA4\u5173\u6CE8\u65E0\u4EBA\u673A\u4E0E\u4F4E\u7A7A\u7ECF\u6D4E\u3002\u5207\u6362\u6302\u5361\u4E0D\u5F71\u54CD\u6295\u8D44\u624B\u8BB0\u548C\u8D44\u8BAF\u5F52\u6863\u3002", FIFTH_CARDS);
-    cardChoice(6, "sixthCard", "\u9996\u9875\u7B2C\u516D\u5F20\u6302\u5361", "\u9ED8\u8BA4\u663E\u793A\u6A21\u5757\u7B14\u8BB0\u6570\u91CF\uFF0C\u53F3\u4FA7\u663E\u793A\u6708\u5386\u3002\u9009\u62E9\u6708\u5386\u53EF\u4EA4\u6362\u4F4D\u7F6E\uFF0C\u4E5F\u53EF\u5207\u56DE\u7EE7\u7EED\u7F16\u8F91\u6216\u7B14\u8BB0\u6D3B\u52A8\u66F2\u7EBF\u3002", SIXTH_CARDS);
+    new Setting(containerEl).setName("\u9996\u9875\u6302\u5361\u5E03\u5C40").setDesc("\u4ECE " + Object.keys(CARDS).length + " \u4E2A\u6A21\u5757\u4E2D\u9009\u62E9\u6700\u591A " + MAX_CARDS + " \u5F20\u6302\u5361\uFF0C\u81EA\u5B9A\u4E49\u987A\u5E8F\u548C\u5C3A\u5BF8\u3002").addButton((button) => button.setButtonText("\u7F16\u8F91\u6302\u5361\u5E03\u5C40").onClick(async () => {
+      this.app.setting.close();
+      await this.plugin.activateView();
+      const desk = this.plugin.currentHelmLeaf()?.view?.sunDesk;
+      if (desk) {
+        if (desk.closeGallery) desk.exitPhotos();
+        await desk.action("layout");
+      } else new Notice("\u8BF7\u6253\u5F00 Helm \u5DE5\u4F5C\u53F0\u540E\u7F16\u8F91\u6302\u5361\u5E03\u5C40\u3002");
+    }));
     new Setting(containerEl).setName("\u754C\u9762\u4E3B\u9898").setDesc("\u4E0E\u9996\u9875\u7684\u300C\u6302\u7EF3\u4E0E\u5916\u89C2\u300D\u540C\u6B65\uFF0C\u5E94\u7528\u5230\u5404\u6A21\u5757\u3001\u65E5\u8BB0\u3001\u753B\u5E03\u548C\u542F\u7528\u7F8E\u5316\u7684 Markdown \u7B14\u8BB0\u3002");
     const themeGrid = containerEl.createDiv({ cls: "cl-theme-picker" });
     const renderThemeCards = () => {

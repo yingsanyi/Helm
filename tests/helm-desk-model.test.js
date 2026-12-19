@@ -7,6 +7,9 @@ const {
   packRows,
   defaultLayout,
   normalizeLayout,
+  CARDS,
+  CARD_GROUPS,
+  MAX_CARDS,
   viewData,
   recordAccess,
   remap,
@@ -39,17 +42,18 @@ function fixture() {
   return { plugin, files, store: new DeskStore(plugin) };
 }
 
-test("desk layout clamps sizes, preserves order and gives the main card exactly one seat", () => {
+test("all modules, including focus, can change size, move and leave the wall", () => {
   const input = [
     { id: 3, size: "L" },
     { id: 1, size: "S" },
     { id: 4, size: "M" }
   ];
   const layout = normalizeLayout(input);
-  assert.deepEqual(layout, [{ id: 1, size: "M" }, input[0], input[2]]);
-  for (const damaged of [null, [...input, input[1]], [{ id: 2, size: "X" }], [{ id: 7, size: "L" }]]) {
-    assert.deepEqual(normalizeLayout(damaged), defaultLayout());
-  }
+  assert.deepEqual(layout, input);
+  assert.deepEqual(normalizeLayout([]), []);
+  assert.deepEqual(normalizeLayout([input[0], input[2]]), [input[0], input[2]]);
+  assert.deepEqual(normalizeLayout(null), defaultLayout());
+  assert.deepEqual(normalizeLayout([...input, input[1], { id: 7, size: "X" }, { id: -1 }]), [...input, { id: 7, size: "M" }]);
   for (const [width, n] of [
     [594, 1],
     [595, 2],
@@ -60,7 +64,7 @@ test("desk layout clamps sizes, preserves order and gives the main card exactly 
     const rows = packRows(layout, n);
     assert.deepEqual(
       rows.flat().map((c) => c.id),
-      [1, 3, 4]
+      [3, 1, 4]
     );
     assert.ok(rows.every((r) => r.at(-1).span + r.at(-1).col <= n));
   }
@@ -71,6 +75,40 @@ test("desk layout clamps sizes, preserves order and gives the main card exactly 
       [4, 5, 6]
     ]
   );
+});
+
+test("all eleven presets appear once in the catalog and only six may be committed", async () => {
+  const { store, plugin } = fixture();
+  const ids = CARD_GROUPS.flatMap((group) => group.ids);
+  assert.equal(MAX_CARDS, 6);
+  assert.equal(ids.length, 11);
+  assert.deepEqual(ids.slice().sort((a, b) => a - b), Object.keys(CARDS).map(Number));
+  const full = ids.map((id) => ({ id, size: "M" }));
+  assert.deepEqual(normalizeLayout(full), full.slice(0, MAX_CARDS));
+  for (const invalid of [full, [full[0], full[0]], [{ id: 99, size: "S" }], [{ id: 1, size: "X" }]]) {
+    await assert.rejects(store.change((s) => { s.layout = invalid; }), /Invalid card layout/);
+  }
+  assert.deepEqual(store.state.layout, defaultLayout());
+  assert.equal(plugin.disk, undefined);
+});
+
+test("legacy alternatives become independent modules once, preserving hidden cards, order and size", async () => {
+  const { plugin } = fixture();
+  const old = {
+    version: 1, thirdCard: "books", fifthCard: "finance", sixthCard: "curve",
+    layout: [{ id: 1, size: "M" }, { id: 5, size: "L" }, { id: 6, size: "S" }, { id: 3, size: "M" }]
+  };
+  plugin.hostData.sunDesk = structuredClone(old);
+  const store = new DeskStore(plugin);
+  assert.deepEqual(store.state.layout, [
+    { id: 1, size: "M" }, { id: 8, size: "L" }, { id: 11, size: "S" }, { id: 7, size: "M" }
+  ]);
+  assert.deepEqual(plugin.hostData.sunDesk, old);
+  assert.equal(deskData({ ...old, sixthCard: "calendar" }).layout[2].id, 9);
+  assert.equal(deskData({ ...old, sixthCard: "recent" }).layout[2].id, 10);
+  await store.change((s) => { s.layout.push({ id: 3, size: "L" }, { id: 5, size: "S" }); });
+  assert.deepEqual(new DeskStore(plugin).state.layout, store.state.layout);
+  for (const key of ["thirdCard", "fifthCard", "sixthCard"]) assert(!Object.hasOwn(plugin.disk.sunDesk, key));
 });
 
 test("queued updates preserve unrelated plugin data, and a failed save cannot publish a phantom layout", async () => {

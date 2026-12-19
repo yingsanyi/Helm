@@ -71,6 +71,10 @@ function deskHost() {
       this.isConnected = true;
     }
     append(node) { this.children.push(node); }
+    cloneNode() { return Object.assign(new Element(this.tag), { id: this.id }); }
+    replaceWith(node) { this.isConnected = false; ids.set(this.id, node); }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
     replaceChildren() { this.children = []; this.innerHTML = ""; }
     setAttribute(name, value) { this[name] = value; }
     addEventListener(event, fn) { this[event] = fn; }
@@ -384,40 +388,122 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.equal(desk.root.classList.contains("showTimeline"), false);
 });
 
-test("the sixth hanging card can exchange places with the calendar and restore recent notes or the activity graph", async (t) => {
+test("layout edits remain drafts, allow the first slot to move, and never save an incomplete replacement", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const initial = structuredClone(plugin.hostData);
+  await desk.action("layout");
+  const editor = desk.layoutEditor;
+  const panel = desk.$("modalContent");
+  assert.equal(panel.innerHTML.match(/<details data-group=/g).length, 4);
+  assert.equal(panel.innerHTML.match(/class="sortRow"/g).length, 6);
+  assert.match(panel.innerHTML, /data-sort="0" data-card="1" draggable="true"/);
+  assert.doesNotMatch(panel.innerHTML, /固定首位|data-third|data-fifth|data-sixth/);
+  panel.onchange({ target: { matches: () => true, dataset: { size: "0" }, value: "L" } });
+  await desk.action("down", "0");
+  assert.deepEqual(editor.draft[1], { id: 1, size: "L" });
+  await desk.action("up", "1");
+  await desk.action("showCard", "1");
+  assert.equal(editor.replacing, null);
+  await desk.action("showCard", "11");
+  assert.equal(editor.draft.length, 6);
+  assert.equal(editor.replacing, 11);
+  await desk.action("saveLayout");
+  assert.equal(desk.dialog.open, true);
+  assert.deepEqual(plugin.hostData, initial);
+  await desk.action("cancelReplace");
+  await desk.action("showCard", "7");
+  await desk.action("replaceCard", "0");
+  assert.deepEqual(editor.draft[0], { id: 7, size: "L" });
+  await desk.action("close");
+  assert.deepEqual(plugin.hostData, initial);
+  await desk.action("layout");
+  assert.deepEqual(desk.layoutEditor.draft, desk.data.layout);
+  await desk.action("hideCard", "0");
+  await desk.action("showCard", "7");
+  await desk.action("saveLayout");
+  assert.deepEqual([...desk.cards.keys()], [2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(new DeskStore(plugin).state.layout, desk.data.layout);
+});
+
+test("former slot alternatives can coexist, including both chart types and a calendar", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const ids = [9, 6, 11, 3, 7, 10];
+  await plugin.deskStore.change((s) => { s.layout = ids.map((id) => ({ id, size: "M" })); });
+  assert.deepEqual([...desk.cards.keys()], ids);
+  assert.match(desk.cards.get(9).deskHTML, /TAG-01.*CALENDAR/);
+  assert.match(desk.cards.get(6).deskHTML, /moduleBars/);
+  assert.match(desk.cards.get(11).deskHTML, /tracePlot/);
+  assert.match(desk.cards.get(10).deskHTML, /TAG-06.*RECENT/);
+  assert.equal(desk.$("deskCalendar").hidden, true);
+  assert.equal(desk.$("shelfCounts").hidden, true);
+  for (const id of [3, 7]) assert.doesNotMatch(desk.cards.get(id).deskHTML, /trendSwap/);
+  await desk.action("trendSwap");
+  assert.deepEqual([...desk.cards.keys()], ids);
+  await desk.action("inkRange", "today");
+  assert.match(desk.cards.get(11).deskHTML, /--samples:6/);
+  const before = desk.cards.get(9).deskHTML;
+  await desk.action("calNext");
+  assert.notEqual(desk.cards.get(9).deskHTML, before);
+  await plugin.deskStore.change((s) => { s.layout = [8, 5].map((id) => ({ id, size: "M" })); });
+  for (const id of [5, 8]) assert.doesNotMatch(desk.cards.get(id).deskHTML, /lowSwap/);
+  assert.match(desk.cards.get(8).deskHTML, /vaultLock/);
+  assert.match(desk.cards.get(5).deskHTML, /lowScene/);
+  assert.equal(desk.$("deskCalendar").hidden, false);
+});
+
+test("an empty wall offers a way back and restore defaults still needs a save", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const initial = structuredClone(desk.data.layout);
+  await desk.action("layout");
+  for (const _item of initial) await desk.action("hideCard", "0");
+  await desk.action("saveLayout");
+  assert.deepEqual(new DeskStore(plugin).state.layout, []);
+  assert.equal(desk.cards.size, 0);
+  assert.match(desk.$("board").innerHTML, /data-action="layout"/);
+  desk.win.tick();
+  await desk.action("layout");
+  await desk.action("defaultLayout");
+  assert.deepEqual(desk.data.layout, []);
+  await desk.action("saveLayout");
+  assert.deepEqual(desk.data.layout, initial);
+});
+
+test("replacing a full layout slot updates the calendar, recent notes and activity with no stale previews", async (t) => {
   const { desk, plugin, note } = workspace(t);
   await settle();
   const initial = structuredClone(plugin.deskStore.state.recent);
   const order = structuredClone(desk.data.layout);
-  const sixth = () => desk.cards.get(6);
-  desk.layoutDraft = order;
-  desk.thirdDraft = "trends";
-  desk.sixthDraft = "calendar";
-  await desk.action("saveLayout");
+  const sixth = () => desk.cards.get(desk.data.layout[5].id);
+  async function replace(id) {
+    await desk.action("layout");
+    await desk.action("showCard", String(id));
+    await desk.action("replaceCard", "5");
+    await desk.action("saveLayout");
+    assert.equal(new DeskStore(plugin).state.layout[5].id, id);
+  }
+  await replace(9);
   assert.match(sixth().deskHTML, /monthGrid/);
   assert.equal(desk.$("deskCalendar").hidden, true);
   assert.equal(desk.$("shelfCounts").hidden, false);
   assert.match(desk.$("shelfCounts").innerHTML, /moduleBars/);
-  assert.equal(new DeskStore(plugin).state.sixthCard, "calendar");
-  desk.sixthDraft = "recent";
-  await desk.action("saveLayout");
-  assert.equal(new DeskStore(plugin).state.sixthCard, "recent");
+  await replace(10);
   assert.equal(sixth()["aria-label"], "继续编辑");
   assert.match(sixth().deskHTML, /Research/);
   assert.doesNotMatch(sixth().deskHTML, /Journal|Pending/);
   note.meta.frontmatter = { helm_private: true };
   desk.refresh();
   assert.doesNotMatch(sixth().deskHTML, /Research/);
-  desk.sixthDraft = "curve";
-  await desk.action("saveLayout");
+  await replace(11);
   assert.match(sixth().deskHTML, /tracePlot/);
   await desk.action("inkRange", "today");
   assert.equal(desk.activity.range, "today");
   assert.match(sixth().deskHTML, /--samples:6/);
   await desk.action("inkRange", "week");
   assert.match(sixth().deskHTML, /--samples:7/);
-  desk.sixthDraft = "modules";
-  await desk.action("saveLayout");
+  await replace(6);
   assert.match(sixth().deskHTML, /moduleBars/);
   assert.equal(desk.$("deskCalendar").hidden, false);
   assert.deepEqual(plugin.deskStore.state.recent, initial);
@@ -450,16 +536,16 @@ test("the fifth paper defaults to aviation and can restore the locked journal wi
     technology: [{ headline: "低空遥感研究", date: "2026-12-02", title: "研究", source: "乙", kind: "预印本" }]
   } } };
   desk.board();
-  const html = () => desk.cards.get(5).deskHTML;
+  const html = () => (desk.cards.get(5) || desk.cards.get(8)).deskHTML;
   assert.match(html(), /征求意见 &lt;img&gt;/);
   assert.match(html(), /低空遥感研究/);
   assert.doesNotMatch(html(), /<img|vaultLock|解锁/);
   await desk.action("lowSwap");
   assert.match(html(), /vaultLock/);
   assert.doesNotMatch(html(), /低空遥感研究|复盘日期|¥/);
-  assert.equal(new DeskStore(plugin).state.fifthCard, "finance");
+  assert.equal(new DeskStore(plugin).state.layout[4].id, 8);
   await desk.action("lowSwap");
-  assert.equal(new DeskStore(plugin).state.fifthCard, "low");
+  assert.equal(new DeskStore(plugin).state.layout[4].id, 5);
   assert.match(html(), /低空遥感研究/);
   assert.deepEqual(plugin.hostData.sunDesk.layout, layout);
   assert.deepEqual(plugin.hostData.sunJournal, journal);
@@ -475,10 +561,10 @@ test("the third card swaps content without resetting books, other settings or th
   });
   const layout = structuredClone(desk.data.layout);
   await desk.action("trendSwap");
-  assert.equal(desk.cards.get(3)["aria-label"], "在读文献架");
-  assert.match(desk.cards.get(3).deskHTML, /我的阅读记录/);
-  assert.match(desk.cards.get(3).deskHTML, /71%/);
-  assert.equal(new DeskStore(plugin).state.thirdCard, "books");
+  assert.equal(desk.cards.get(7)["aria-label"], "在读文献架");
+  assert.match(desk.cards.get(7).deskHTML, /我的阅读记录/);
+  assert.match(desk.cards.get(7).deskHTML, /71%/);
+  assert.deepEqual(new DeskStore(plugin).state.layout[2], { id: 7, size: "L" });
   await desk.action("trendSwap");
   assert.equal(desk.cards.get(3)["aria-label"], "趋势日报");
   assert.deepEqual(plugin.hostData.sunDesk.books, [savedBook]);
@@ -489,7 +575,7 @@ test("the third card swaps content without resetting books, other settings or th
 test("trend previews use escaped local Chinese highlights and only save an explicit pause", async (t) => {
   const { desk, plugin } = workspace(t);
   await settle();
-  const html = () => desk.cards.get(3).deskHTML;
+  const html = () => (desk.cards.get(3) || desk.cards.get(7)).deskHTML;
   assert.match(html(), /探索热门开源项目/);
   assert.match(html(), /data-action="trendSetup"/);
   const before = structuredClone(plugin.hostData);

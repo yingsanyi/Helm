@@ -95,6 +95,8 @@ const Art = (() => {
     settings:
       '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    grip: '<path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01" stroke-width="3"/>',
+    moveDown: '<path d="M12 4v16m-7-7 7 7 7-7"/>',
     expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
     trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
     activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',

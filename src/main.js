@@ -40,7 +40,7 @@ var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } =
 var { SunDesk } = require("./helm-desk.js");
 var { TrendService } = require("./helm-trends.js");
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require("./helm-vault-tree.js");
-var { DeskStore, FIFTH_CARDS, SIXTH_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
+var { DeskStore, CARDS, MAX_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
 var { stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require("./helm-timeline.js");
 
@@ -5750,32 +5750,17 @@ var HelmSettingTab = class extends PluginSettingTab {
         });
       })
     );
-    const store = this.plugin.deskStore;
-    const cardChoice = (id, key, title, desc, options) => new Setting(containerEl).setName(title)
-      .setDesc(desc)
-      .addDropdown((choice) => {
-        const selected = () => store.state.layout.some((item) => item.id === id) ? store.state[key] : "hidden";
-        for (const [value, label] of Object.entries(options)) choice.addOption(value, label);
-        choice.addOption("hidden", "隐藏");
-        choice.setValue(selected()).onChange(async (value) => {
-          try {
-            await store.change((state) => {
-              if (value === "hidden") {
-                state.layout = state.layout.filter((item) => item.id !== id);
-                return;
-              }
-              if (!Object.hasOwn(options, value)) return;
-              state[key] = value;
-              if (!state.layout.some((item) => item.id === id)) state.layout.push({ id, size: "M" });
-            });
-          } catch (_) {
-            choice.setValue(selected());
-            new Notice("挂卡设置未能保存，请稍后重试。");
-          }
-        });
-      });
-    cardChoice(5, "fifthCard", "首页第五张挂卡", "默认关注无人机与低空经济。切换挂卡不影响投资手记和资讯归档。", FIFTH_CARDS);
-    cardChoice(6, "sixthCard", "首页第六张挂卡", "默认显示模块笔记数量，右侧显示月历。选择月历可交换位置，也可切回继续编辑或笔记活动曲线。", SIXTH_CARDS);
+    new Setting(containerEl).setName("首页挂卡布局")
+      .setDesc("从 " + Object.keys(CARDS).length + " 个模块中选择最多 " + MAX_CARDS + " 张挂卡，自定义顺序和尺寸。")
+      .addButton((button) => button.setButtonText("编辑挂卡布局").onClick(async () => {
+        this.app.setting.close();
+        await this.plugin.activateView();
+        const desk = this.plugin.currentHelmLeaf()?.view?.sunDesk;
+        if (desk) {
+          if (desk.closeGallery) desk.exitPhotos();
+          await desk.action("layout");
+        } else new Notice("请打开 Helm 工作台后编辑挂卡布局。");
+      }));
     new Setting(containerEl).setName("界面主题").setDesc("与首页的「挂绳与外观」同步，应用到各模块、日记、画布和启用美化的 Markdown 笔记。");
     const themeGrid = containerEl.createDiv({ cls: "cl-theme-picker" });
     const renderThemeCards = () => {

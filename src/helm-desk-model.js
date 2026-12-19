@@ -6,8 +6,28 @@ const THEMES = HELM_THEMES.map((theme) => theme.name);
 const ROPES = ["棉绳", "织带", "滚珠链", "皮绳"];
 const PHASES = ["构思", "实验", "撰写", "审稿", "完成"];
 const SESSION = 25 * 60 * 1000;
-const FIFTH_CARDS = { low: "低空前沿", finance: "理财微瞰与决策" };
-const SIXTH_CARDS = { modules: "模块分布", calendar: "月历", recent: "继续编辑", curve: "笔记活动曲线" };
+// IDs are stable across reordering. Only the first six were present in the
+// original layout format, where three pairs/groups shared a position.
+const MAX_CARDS = 6;
+const CARDS = {
+  1: { title: "今日焦点", icon: "focus", tag: "FOCUS" },
+  2: { title: "科研进度管线", icon: "research", tag: "RESEARCH" },
+  3: { title: "趋势日报", icon: "trends", tag: "TRENDS" },
+  4: { title: "灵感拾光", icon: "spark", tag: "SPARK" },
+  5: { title: "低空前沿", icon: "drone", tag: "AIRSPACE" },
+  6: { title: "模块分布", icon: "distribution", tag: "MODULES" },
+  7: { title: "在读文献架", icon: "book", tag: "READING" },
+  8: { title: "理财微瞰与决策", icon: "finance", tag: "FINANCE" },
+  9: { title: "月历", icon: "cal", tag: "CALENDAR" },
+  10: { title: "继续编辑", icon: "edit", tag: "RECENT" },
+  11: { title: "笔记活动曲线", icon: "activityWave", tag: "ACTIVITY" }
+};
+const CARD_GROUPS = [
+  { title: "日程与笔记", ids: [1, 9, 4, 10] },
+  { title: "科研与阅读", ids: [2, 7] },
+  { title: "资讯追踪", ids: [3, 5] },
+  { title: "统计与理财", ids: [6, 11, 8] }
+];
 const pad = (value) => String(value).padStart(2, "0");
 
 function localDay(now = Date.now(), delta = 0) {
@@ -34,21 +54,31 @@ function defaultLayout() {
   return [1, 2, 3, 4, 5, 6].map((id) => ({ id, size: "M" }));
 }
 
-function normalizeLayout(value) {
-  if (!Array.isArray(value)) return defaultLayout();
+function validLayout(layout) {
+  return Array.isArray(layout) && layout.length <= MAX_CARDS &&
+    layout.every((card) => Number.isInteger(card?.id) && Object.hasOwn(CARDS, card.id) && ["S", "M", "L"].includes(card.size)) &&
+    new Set(layout.map((card) => card.id)).size === layout.length;
+}
+
+function normalizeLayout(value, legacy = {}) {
+  const rows = Array.isArray(value) ? value : defaultLayout();
+  const result = [];
   const seen = new Set();
-  for (const row of value) {
-    if (
-      !Number.isInteger(row?.id) ||
-      row.id < 1 ||
-      row.id > 6 ||
-      seen.has(row.id) ||
-      !["S", "M", "L"].includes(row.size)
-    )
-      return defaultLayout();
-    seen.add(row.id);
+  for (const row of rows) {
+    if (!Number.isInteger(row?.id) || !Object.hasOwn(CARDS, row.id)) continue;
+    let id = row.id;
+    if (id === 3 && legacy.thirdCard === "books") id = 7;
+    if (id === 5 && legacy.fifthCard === "finance") id = 8;
+    if (id === 6) {
+      const alternatives = { calendar: 9, recent: 10, curve: 11 };
+      if (Object.hasOwn(alternatives, legacy.sixthCard)) id = alternatives[legacy.sixthCard];
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push({ id, size: ["S", "M", "L"].includes(row.size) ? row.size : "M" });
+    if (result.length === MAX_CARDS) break;
   }
-  return [{ id: 1, size: "M" }, ...value.filter((row) => row.id !== 1).map(({ id, size }) => ({ id, size }))];
+  return rows.length && !result.length ? defaultLayout() : result;
 }
 
 // M matches the supplied three-across layout. A large card can span two slots.
@@ -116,11 +146,8 @@ function deskData(raw, reduced = false) {
     sun: v.sun !== false,
     wind: !reduced && v.wind !== false,
     gust: !!v.gust,
-    layout: normalizeLayout(v.layout),
-    thirdCard: v.thirdCard === "books" ? "books" : "trends",
-    fifthCard: v.fifthCard === "finance" ? "finance" : "low",
+    layout: normalizeLayout(v.layout, v),
     trendPaused: v.trendPaused === true,
-    sixthCard: Object.hasOwn(SIXTH_CARDS, v.sixthCard) ? v.sixthCard : "modules",
     recent: list("recent")
       .filter((r) => Number.isFinite(r.at))
       .slice(0, 32),
@@ -231,6 +258,9 @@ class DeskStore {
     const operation = this.tail.then(async () => {
       const next = JSON.parse(JSON.stringify(this.state));
       if (mutator(next) === false) return false;
+      if (!validLayout(next.layout)) throw Object.assign(new Error("Invalid card layout"), {
+        deskMessage: "挂卡不能重复，首页最多选择 " + MAX_CARDS + " 张。"
+      });
       const data = await this.plugin.readHostData();
       const old = data.sunDesk;
       if (old?.version != null && old.version !== 1) {
@@ -298,8 +328,10 @@ function newItem(fields) {
 
 module.exports = {
   THEMES,
-  FIFTH_CARDS,
-  SIXTH_CARDS,
+  CARDS,
+  CARD_GROUPS,
+  MAX_CARDS,
+  validLayout,
   ROPES,
   PHASES,
   SESSION,

@@ -3,12 +3,9 @@ const { activityCard } = require("./helm-activity-card.js");
 const { calendarCard } = require("./helm-calendar-card.js");
 const { moduleCard } = require("./helm-module-counts.js");
 const { signal, trendHeadlines, trendLabel } = require("./helm-trend-flow.js");
-const { localDay, daysFrom, PHASES, readingWeek, FIFTH_CARDS, SIXTH_CARDS } = require("./helm-desk-model.js");
+const { localDay, daysFrom, PHASES, readingWeek, CARDS } = require("./helm-desk-model.js");
 const { makeTaskRef } = require("./helm-tasks.js");
 const { icon } = Art;
-const labels = ["", "今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "低空前沿", "继续编辑"];
-const keys = ["", "FOCUS", "RESEARCH", "READING", "SPARK", "FINANCE", "RECENT"];
-const symbols = ["", "focus", "research", "book", "spark", "finance", "edit"];
 const escape = (text) =>
   String(text ?? "").replace(
     /[&<>"']/g,
@@ -81,7 +78,7 @@ function taskButton(item, key) {
     (item.done ? "取消完成 " : "完成 ") + itemLabel(item)
   );
 }
-function focusCard(d, state) {
+function focusCard(d, state, size) {
   const focus = d.focus;
   const count = d.tasks.filter((t) => t.done).length;
   const matching = (t) =>
@@ -95,7 +92,7 @@ function focusCard(d, state) {
   else list = mini("choose", d.brokenFocus ? "重新选择重点" : "选择今日重点", "", "mini pick-focus");
   const visible = d.tasks.filter((t) => !matching(t)).sort((a, b) => Number(a.done) - Number(b.done));
   list += visible
-    .slice(0, 2)
+    .slice(0, size === "S" ? 1 : 2)
     .map((t) => taskButton(t, d.tasks.indexOf(t)))
     .join("");
   if (!visible.length) list += mini("addTask", "＋ 添加待办", "", "ghost");
@@ -114,18 +111,22 @@ function focusCard(d, state) {
   return [
     d.plugin.moduleFolder?.("todo") === null ? btn("bindFolder", "绑定待办", "todo", "counter", "选择待办笔记的保存目录") :
       btn("tasks", count + " / " + d.tasks.length, "", "counter", "全部待办与反馈"),
-    `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${wlist || (d.idea ? mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"))}</div>`,
+    `<div class="taskList">${list}</div><div class="waitingBox">${waitHead}${size === "S" ? "" : wlist || (d.idea ? mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"))}</div>`,
     `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "专注", "", "mini dark", "专注计时")}${square("reset", "", "reset", "重置计时")}</div>`
   ];
 }
+function swapTool(d, action, target) {
+  return d.data.layout.some((item) => item.id === target) ? "" :
+    square(action, "", "swap", "切换到" + CARDS[target].title);
+}
+
 function cardParts(d, id, size) {
   const state = d.data;
   const limit = size === "S" ? 1 : size === "L" ? 4 : 3;
   const idea = d.idea;
-  const week = readingWeek(state);
   switch (id) {
     case 1:
-      return focusCard(d, state);
+      return focusCard(d, state, size);
     case 2:
       return [
         square("projects", "", "grid", "查看项目看板"),
@@ -137,10 +138,12 @@ function cardParts(d, id, size) {
           btn("researchNote", icon("plus") + "新建科研笔记")) + mini("projects", "项目看板", "", "textGreen")
       ];
     case 3:
-      if (state.thirdCard !== "books") return trendCard(d);
+      return trendCard(d);
+    case 7: {
+      const week = readingWeek(state);
       return [
         '<div class="recentTools">' + btn("books", state.books.length + " / 3", "", "counter", "管理在读文献") +
-          square("trendSwap", "", "swap", "切换到趋势日报") + "</div>",
+          swapTool(d, "trendSwap", 3) + "</div>",
         state.books
           .slice(0, Math.min(limit, 3))
           .map((b, i) => bookRow(d, b, i))
@@ -150,6 +153,7 @@ function cardParts(d, id, size) {
           icon("book") + "本周精读 " + week.count + " 篇" + (week.minutes ? " · " + week.minutes + " 分钟" : "")
         ) + mini("books", "管理文献", "", "textGreen")
       ];
+    }
     case 4:
       return [
         idea ? small(idea.date.replaceAll("-", ".")) : d.plugin.moduleFolder?.("cards") === null ?
@@ -165,10 +169,11 @@ function cardParts(d, id, size) {
           btn("shuffle", icon("reset") + "换一条", "", "textGreen")
       ];
     case 5:
-      if (state.fifthCard !== "finance") return lowCard(d);
+      return lowCard(d);
+    case 8:
       return [
         '<div class="recentTools">' + square("finance", "", "eyeOff", "解锁理财微瞰") +
-          square("lowSwap", "", "swap", "切换到低空前沿") + "</div>",
+          swapTool(d, "lowSwap", 5) + "</div>",
         btn(
           "finance",
           '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>投资手记</strong>' +
@@ -179,9 +184,12 @@ function cardParts(d, id, size) {
         btn("finance", icon("file") + "决策日记") + mini("finance", "打开手记", "", "textGreen")
       ];
     case 6:
-      if (state.sixthCard === "calendar") return calendarCard(d, size);
-      if (state.sixthCard === "modules") return moduleCard(d.moduleData, size);
-      if (state.sixthCard === "curve") return activityCard(d, size);
+      return moduleCard(d.moduleData, size);
+    case 9:
+      return calendarCard(d, size);
+    case 11:
+      return activityCard(d, size);
+    case 10:
       return [
         '<div class="recentTools">' + square("inkDetail", "", "heatmap", "书架足迹") +
           square("search", "", "search", "搜索笔记") + "</div>",
@@ -221,7 +229,7 @@ function lowCard(d) {
   const status = !ready ? (service?.directory?.("low") ? "重新绑定" : "绑定目录") : low?.busy ? "更新中…" : low?.error ? "重试更新" :
     data && data.day !== d.day ? data.day.slice(5).replace("-", ".") + " 更新" : "更新";
   return [
-    '<div class="recentTools">' + square("lowSwap", "", "swap", "切换到理财微瞰") + "</div>",
+    '<div class="recentTools">' + swapTool(d, "lowSwap", 8) + "</div>",
     '<div class="lowCard"><div class="lowScene" aria-hidden="true"></div>' +
       story("policy", "政策", "追踪低空政策与行业标准") +
       story("technology", "技术", "关注无人机研究与飞控进展") + "</div>",
@@ -256,24 +264,17 @@ function trendCard(d) {
   return [
     '<div class="recentTools">' +
       btn("trendPause", icon("pause") + icon("play"), "", "square trendPause", "暂停趋势动效") +
-      square("trendSwap", "", "swap", "切换到在读文献架") + "</div>",
+      swapTool(d, "trendSwap", 7) + "</div>",
     '<div class="trendStories">' + rows.join(signal) + "</div>",
     btn("trendSetup", icon("settings") + "归档设置") +
       mini("trendHub", service?.busy ? "更新中…" : "查看要点 ↗", "", "textGreen")
   ];
 }
 
-function paper(d, card) {
+function paper(d, card, position) {
   const [status, body, foot] = cardParts(d, card.id, card.size);
-  const { id } = card;
-  const trends = id === 3 && d.data.thirdCard !== "books";
-  const sixth = id === 6 ? d.data.sixthCard : "";
-  const low = id === 5 && d.data.fifthCard !== "finance";
-  const title = SIXTH_CARDS[sixth] || (id === 3 && !trends ? "在读文献架" :
-    id === 5 && !low ? FIFTH_CARDS.finance : labels[id]);
-  const key = { modules: "MODULES", calendar: "CALENDAR", curve: "ACTIVITY" }[sixth] || (trends ? "TRENDS" : low ? "AIRSPACE" : keys[id]);
-  const symbol = { modules: "distribution", calendar: "cal", curve: "activityWave" }[sixth] || (trends ? "trends" : low ? "drone" : symbols[id]);
-  return `<div class="paperTop">${span("TAG-0" + id)}${span(key)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+  const { title, icon: symbol, tag } = CARDS[card.id];
+  return `<div class="paperTop">${span("TAG-" + String(position).padStart(2, "0"))}${span(tag)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
 }
 function timeline(d, all = false) {
   let last = "";
@@ -307,7 +308,6 @@ function timeline(d, all = false) {
 }
 module.exports = {
   icon,
-  labels,
   escape,
   span,
   small,

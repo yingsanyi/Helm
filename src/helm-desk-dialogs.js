@@ -1,10 +1,8 @@
 const { DeskProjects } = require("./helm-desk-projects.js");
+const { LayoutEditor } = require("./helm-layout-editor.js");
 const {
   THEMES,
-  FIFTH_CARDS,
-  SIXTH_CARDS,
   ROPES,
-  defaultLayout,
   localDay,
   visibleNote,
   eligiblePath,
@@ -21,7 +19,6 @@ const {
   span,
   small,
   escape,
-  labels,
   taskButton,
   itemLabel,
   empty
@@ -422,113 +419,29 @@ class DeskDialogs extends DeskProjects {
     for (const t of el.querySelectorAll(".themePick"))
       t.setAttribute("aria-pressed", String(t.dataset.id === s.theme));
   }
-  layout() {
-    const list = this.layoutDraft;
-    const cardName = (id) => id === 6 ? SIXTH_CARDS[this.sixthDraft] :
-      id === 5 ? FIFTH_CARDS[this.fifthDraft] :
-      id === 3 && this.thirdDraft === "books" ? "在读文献架" : labels[id];
-    const cardPicker = (id) => {
-      if (id === 3) return '<select aria-label="切换趋势日报或在读文献" data-third><option value="trends">趋势日报</option><option value="books"' +
-        (this.thirdDraft === "books" ? " selected" : "") + '>在读文献架</option></select>';
-      if (id === 5 || id === 6) {
-        const select = id === 5 ? '<select aria-label="第五张挂卡内容" data-fifth>' : '<select aria-label="第六张挂卡内容" data-sixth>';
-        const selected = id === 5 ? this.fifthDraft : this.sixthDraft;
-        return select + Object.entries(id === 5 ? FIFTH_CARDS : SIXTH_CARDS).map(([key, title]) =>
-          `<option value="${key}"${selected === key ? " selected" : ""}>${title}</option>`
-        ).join("") + "</select>";
-      }
-      return span(labels[id]);
-    };
-    const html = list
-      .map(
-        ({ id, size }, i) =>
-          `<div class="sortRow" data-sort="${i}" draggable="${!!i}">${cardPicker(id)}${
-            i
-              ? `<select aria-label="${cardName(id)}尺寸" data-size="${i}">${["S", "M", "L"].map((v, n) => `<option value="${v}"${size === v ? " selected" : ""}>${["小", "中", "大"][n]}</option>`).join("")}</select>` +
-                btn("up", "↑", i, "mini", "上移") +
-                btn("down", "↓", i, "mini", "下移") +
-                square("hideCard", i, "trash", "从布局移除")
-              : small("固定首位")
-          }</div>`
-      )
-      .join("");
-    const missing = defaultLayout().filter((c) => !list.some((row) => row.id === c.id));
-    const el = this.modal(
-      "编辑挂卡布局",
-      html +
-        '<div class="options">' +
-        missing.map((c) => mini("showCard", "＋ " + cardName(c.id), c.id)).join("") +
-        '</div><div class="formEnd">' +
-        mini("defaultLayout", "恢复默认") +
-        mini("close", "取消") +
-        mini("saveLayout", "保存", "", "solid") +
-        "</div>",
-      true
-    );
-    el.onchange = (e) => {
-      if (e.target.matches("[data-third]")) this.thirdDraft = e.target.value;
-      if (e.target.matches("[data-fifth]")) this.fifthDraft = e.target.value;
-      if (e.target.matches("[data-sixth]")) this.sixthDraft = e.target.value;
-      if (e.target.matches("[data-size]")) list[+e.target.dataset.size].size = e.target.value;
-    };
-    let dragged;
-    el.ondragstart = (e) => {
-      dragged = Number(e.target.closest(".sortRow")?.dataset.sort);
-      if (!dragged) return e.preventDefault();
-      e.dataTransfer.setData("text/plain", String(dragged));
-    };
-    el.ondragover = (e) => {
-      if (dragged) e.preventDefault();
-    };
-    el.ondrop = (e) => {
-      e.preventDefault();
-      const at = Number(e.target.closest(".sortRow")?.dataset.sort);
-      if (dragged && at > 0) {
-        list.splice(at, 0, list.splice(dragged, 1)[0]);
-        this.layout();
-      }
-    };
+  swapCards(first, second) {
+    return this.commit((s) => {
+      const pair = s.layout.filter((c) => c.id === first || c.id === second);
+      if (pair.length !== 1) return false;
+      pair[0].id = pair[0].id === first ? second : first;
+    });
   }
   async handle(name, id, el) {
     switch (name) {
       case "look":
         return this.look();
       case "layout":
-        this.layoutDraft = this.data.layout.map((c) => ({ ...c }));
-        this.thirdDraft = this.data.thirdCard;
-        this.fifthDraft = this.data.fifthCard;
-        this.sixthDraft = this.data.sixthCard;
-        return this.layout();
+        this.layoutEditor = new LayoutEditor(this);
+        return this.layoutEditor.open();
       case "defaultLayout":
-        this.layoutDraft = defaultLayout();
-        this.thirdDraft = "trends";
-        this.fifthDraft = "low";
-        this.sixthDraft = "modules";
-        return this.layout();
       case "saveLayout":
-        await this.commit((s) => {
-          s.layout = this.layoutDraft.map((c) => ({ ...c }));
-          s.thirdCard = this.thirdDraft;
-          s.fifthCard = this.fifthDraft || s.fifthCard;
-          s.sixthCard = this.sixthDraft;
-        });
-        return this.close();
       case "up":
-      case "down": {
-        const index = +id,
-          target = index + (name === "up" ? -1 : 1);
-        if (index && target > 0 && target < this.layoutDraft.length) {
-          this.layoutDraft.splice(target, 0, this.layoutDraft.splice(index, 1)[0]);
-          this.layout();
-        }
-        return;
-      }
+      case "down":
       case "hideCard":
-        if (+id > 0) this.layoutDraft.splice(+id, 1);
-        return this.layout();
       case "showCard":
-        this.layoutDraft.push({ id: +id, size: "M" });
-        return this.layout();
+      case "replaceCard":
+      case "cancelReplace":
+        return this.layoutEditor?.handle(name, id);
       case "markdownStyle":
         await this.plugin.setMarkdownStyle(id);
         return this.look();
@@ -549,11 +462,11 @@ class DeskDialogs extends DeskProjects {
       case "open":
         return this.openNote(id);
       case "trendSwap":
-        return this.commit((s) => { s.thirdCard = s.thirdCard === "books" ? "trends" : "books"; });
+        return this.swapCards(3, 7);
       case "trendPause":
         return this.commit((s) => { s.trendPaused = !s.trendPaused; });
       case "lowSwap":
-        return this.commit((s) => { s.fifthCard = s.fifthCard === "finance" ? "low" : "finance"; });
+        return this.swapCards(5, 8);
       case "lowHub":
         return showLow(this, id);
       case "lowRefresh":
