@@ -3,6 +3,7 @@ const { fetchTrend } = require("./helm-trend-sources.js");
 const { archiveTrend, validTrendFolder } = require("./helm-trend-archive.js");
 const { overview } = require("./helm-trend-brief.js");
 const { summarizeTrends } = require("./helm-trend-digest.js");
+const { LowAltitude } = require("./helm-low-altitude.js");
 
 const SOURCES = ["github", "ai"];
 const NAMES = { github: "GitHub Trending", ai: "AI Trending" };
@@ -34,6 +35,7 @@ class TrendService {
     this.busy = false;
     this.stage = "";
     this.closed = false;
+    this.low = new LowAltitude(this);
   }
   subscribe(callback) {
     this.listeners.add(callback);
@@ -68,6 +70,7 @@ class TrendService {
         }
       }
       this.state = data;
+      await this.low.load();
     } catch (_) {
       this.configError = "日报配置无法读取，已暂停更新并保留原文件。";
     }
@@ -85,7 +88,7 @@ class TrendService {
       Array.isArray(this.vault.getAbstractFileByPath(folder)?.children);
   }
   async configure(folder, auto, create, summarize = this.state.summarize === true) {
-    if (this.busy) throw message("正在刷新日报，请稍后再试。");
+    if (this.busy || this.low.busy) throw message("正在刷新日报，请稍后再试。");
     if (this.configError) throw message(this.configError);
     if (!validTrendFolder(this.plugin, folder)) throw message("请使用普通笔记目录，避开隐藏、私密或排除目录。");
     this.busy = true;
@@ -104,12 +107,19 @@ class TrendService {
         for (const source of SOURCES) delete next[source];
       }
       await this.persist(next);
+      this.low.retry = 0;
+      this.low.error = this.low.configError || "";
       this.retry = {};
       this.errors = {};
     } finally {
       this.busy = false;
       this.notify();
     }
+  }
+  async checkUpdates(now = Date.now()) {
+    if (this.closed || this.busy || this.low.busy || !this.state.auto) return;
+    await this.low.refresh(false, now);
+    await this.refresh(false, now);
   }
   // Run once per local day while Obsidian is open. A failed source is retried
   // independently; never synthesize a historical ranking for days spent offline.

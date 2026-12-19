@@ -1,8 +1,9 @@
 const { isAiExcludedPath } = require("./privacy-boundary.js");
 const { openEditorsMatchSource } = require("./secure-file-guards.js");
 const { topicFor, overview } = require("./helm-trend-brief.js");
+const { LOW_NAME, CHANNELS, validLowRow } = require("./helm-low-brief.js");
 
-const sources = { github: "GitHub Trending", ai: "AI Trending" };
+const sources = { github: "GitHub Trending", ai: "AI Trending", low: LOW_NAME };
 const queues = new WeakMap();
 const special = /^(?:vault-scripts|node_modules|dist|build|__pycache__|venv|Helm 照片墙(?: \d+)?|(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?)$/i;
 const conflict = () => failure("归档文件正在编辑或已移动，请保存后重试。");
@@ -68,6 +69,52 @@ function plain(value) {
 async function digest(value) {
   const bytes = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// A bulletin is a dated collection, not a ranking. Keep the date of each
+// publication separate from the collection day, including for cached items.
+async function prepareLow(items, day) {
+  const rows = [];
+  const seen = new Set();
+  for (const item of items) {
+    if (!validLowRow(item?.channel, item, day) || seen.has(item.url)) continue;
+    const headline = plain(item.headline), point = plain(item.point);
+    if (!headline || !point) continue;
+    seen.add(item.url);
+    const meta = [item.date, plain(item.source), plain(item.kind)];
+    if (item.checked && item.checked !== day) meta.push("沿用 " + plain(item.checked) + " 的采集记录");
+    const source = meta.join(" · ");
+    const lines = ["**[" + headline + "](" + item.url + ")**", "", source, "", point];
+    if (item.title !== item.headline) lines.push("", "原题　" + plain(item.title));
+    const block = lines.join("\n");
+    rows.push({ channel: item.channel, id: await digest(item.url), hash: await digest(block), block });
+  }
+  if (!rows.length) throw failure("未取得有效的低空资讯，未写入归档。");
+  return rows;
+}
+
+// Only insert new or revised entries at the ownership marker. Annotations and
+// older versions never need to be parsed and rewritten.
+function composeLow(text, marker, rows, clock) {
+  const eol = marker.endsWith("\r\n") ? "\r\n" : "\n";
+  const start = text.indexOf(marker) + marker.length;
+  const prior = new Map();
+  for (const [, id, hash] of text.slice(start).matchAll(/^<!-- helm-low:item ([a-f0-9]{64}) ([a-f0-9]{64}) -->$/gm)) {
+    if (!prior.has(id)) prior.set(id, hash);
+  }
+  const fresh = rows.filter((row) => row.hash !== prior.get(row.id));
+  if (!fresh.length) return { text, added: 0, updated: 0 };
+  const updated = fresh.filter((row) => prior.has(row.id)).length;
+  const body = prior.size ? ["## " + clock + " · 补充更新"] :
+    ["条目日期取自公文、公告或发布记录。征求意见稿仍属草案，预印本结论有待验证。具体内容以所链接的原文为准。"];
+  for (const [key, title] of Object.entries(CHANNELS)) {
+    const group = fresh.filter((row) => row.channel === key);
+    if (!group.length) continue;
+    body.push("", (prior.size ? "### " : "## ") + title);
+    for (const row of group) body.push("", "<!-- helm-low:item " + row.id + " " + row.hash + " -->", row.block);
+  }
+  return { text: text.slice(0, start) + body.join("\n").replace(/\n/g, eol) + eol + eol + text.slice(start),
+    added: fresh.length - updated, updated };
 }
 
 async function prepare(source, items) {
@@ -187,6 +234,7 @@ async function withBrief(text, marker, source, rows, brief, eol) {
 }
 
 async function compose(original, marker, source, rows, clock, brief) {
+  if (source === "low") return composeLow(original, marker, rows, clock);
   const eol = marker.endsWith("\r\n") ? "\r\n" : "\n";
   const text = await withBrief(original, marker, source, rows, brief, eol);
   const start = text.indexOf(marker) + marker.length;
@@ -328,7 +376,7 @@ async function archiveTrend(plugin, folder, source, day, items, at, brief) {
   assertFolder(plugin, directory);
   const vault = plugin.app.vault;
   const job = (queues.get(vault) || Promise.resolve()).then(async () => {
-    const rows = await prepare(source, items);
+    const rows = source === "low" ? await prepareLow(items, day) : await prepare(source, items);
     return write(plugin, directory, source, day, rows, new Date(at).toTimeString().slice(0, 8), brief);
   });
   queues.set(vault, job.catch(() => {}));

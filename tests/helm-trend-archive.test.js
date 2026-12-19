@@ -158,6 +158,92 @@ test("manual mode and changing the report folder preserve old notes, block unsaf
   assert.equal(disk.get(config), "external data");
 });
 
+test("aviation reports are separate, incremental, allowlisted and safe with annotated or occupied note paths", async () => {
+  const { plugin, files, writes, put, leaves } = setup();
+  const path = folder + "/低空前沿/" + day;
+  const personal = put(path + ".md", "本人手记");
+  const policy = { title: "低空管理办法", channel: "policy", kind: "征求意见", source: "发改委",
+    date: "2026-12-11", url: "https://zfxxgk.ndrc.gov.cn/web/iteminfo.jsp?id=100",
+    headline: "低空管理办法公布草案", point: "草案 [[本地文件]] <img> [x](obsidian://open)" };
+  const tech = { title: "A new study", channel: "technology", kind: "预印本", source: "arXiv",
+    date: "2026-12-18", url: "https://arxiv.org/abs/2612.12345", headline: "无人机遥感研究", point: "小样本研究。" };
+  const save = (...items) => archiveTrend(plugin, folder, "low", day, items, at);
+  await assert.rejects(save({ ...policy, url: tech.url }, { ...tech, date: "2026-12-30" }));
+  const first = await save(policy, policy, tech);
+  assert.equal(first.added, 2);
+  assert.equal(first.path, path + " (2).md");
+  const report = files.get(first.path);
+  assert.match(report.text, /helm_trending: true\nsource: low/);
+  assert.match(report.text, /2026-12-11 · 发改委 · 征求意见/);
+  assert.match(report.text, /技术进展/);
+  assert.doesNotMatch(report.text, /<img|obsidian:|\[\[|排名/);
+  report.text += "个人批注\n";
+  const annotated = report.text;
+  await save(tech, policy);
+  assert.equal(writes.length, 1);
+  assert.equal(report.text, annotated);
+  const revised = { ...policy, point: "补充一条资料。" };
+  leaves.push({ view: { embeddedMd: { filePath: first.path, pendingSave: true } } });
+  await assert.rejects(save(revised));
+  leaves.length = 0;
+  assert.equal((await save(revised)).updated, 1);
+  assert(report.text.endsWith(annotated.slice(annotated.indexOf("条目日期"))));
+  assert.equal(personal.text, "本人手记");
+});
+
+test("aviation checks run on the shared scheduler, survive restart and leave the two original daily feeds untouched", async () => {
+  const { service, plugin, disk, files, config, writes } = dailyService();
+  const vault = plugin.app.vault;
+  const cache = service.low.config;
+  const oldWrite = vault.adapter.write;
+  vault.adapter.write = (p, value) => p === cache ? disk.set(p, value) : oldWrite(p, value);
+  await service.configure(folder, true, true);
+  await service.refresh(false, at);
+  const settings = disk.get(config);
+  const requests = [];
+  let offline = false;
+  const request = (opts) => {
+    requests.push(opts.url);
+    if (offline) return { status: 503 };
+    if (opts.url.startsWith("https://zfxxgk.ndrc.gov.cn/")) return { status: 200,
+      text: '<tr><td>1</td><td><a href="iteminfo.jsp?id=10101">关于印发《低空统计办法》的通知</a></td><td>2026-12-12</td><td>10号</td></tr>' };
+    if (opts.url.startsWith("https://rss.arxiv.org/")) return { status: 200, text: '<feed><entry><link href="https://arxiv.org/abs/2612.12345"/>' +
+      '<title>Drone delivery</title><published>2026-12-18T00:00:00Z</published><arxiv:announce_type>new</arxiv:announce_type>' +
+      '<summary>A field test of drone delivery.</summary></entry></feed>' };
+    return { status: 503 };
+  };
+  service.requestUrl = request;
+  await Promise.all([service.checkUpdates(at), service.checkUpdates(at)]);
+  assert.equal(requests.length, 6);
+  const initial = service.low.snapshot;
+  assert.equal(initial.policy.length, 1);
+  assert.equal(initial.technology.length, 1);
+  assert.match(initial.technology[0].headline, /无人机物流/);
+  assert.equal(disk.get(config), settings);
+  assert.equal(writes.length, 3);
+  assert.match(files.get(initial.path).text, /政策动态/);
+  const next = new TrendService(plugin, request);
+  await next.load();
+  assert.deepEqual(next.low.snapshot, initial);
+  await next.checkUpdates(at + 60000);
+  assert.equal(requests.length, 6);
+  offline = true;
+  await next.checkUpdates(at + 3600000);
+  assert.equal(requests.length, 12);
+  assert.ok(next.low.error);
+  assert.deepEqual(next.low.snapshot, initial);
+  assert.equal(writes.length, 3);
+  await next.configure("Daily/改址", false, true);
+  assert.equal(next.low.snapshot, null);
+  await next.checkUpdates(at + 7 * 3600000);
+  assert.equal(requests.length, 12);
+  disk.set(cache, "unknown format");
+  await next.low.refresh(true);
+  assert.equal(requests.length, 12);
+  assert.equal(disk.get(cache), "unknown format");
+  assert.ok(files.has(initial.path));
+});
+
 test("archives real ranks in two families, creates missing folders, coalesces duplicate IDs and parallel runs", async () => {
   const { run, plugin, files, writes } = setup();
   const results = await Promise.all(Array.from({ length: 5 }, (_, i) => run([first, first, second], at + i)));

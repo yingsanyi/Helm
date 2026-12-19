@@ -1020,6 +1020,51 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
   --ink-dim:var(--helm-muted,#c4bfae);--ink-empty:color-mix(in srgb,var(--ink-accent) 12%,var(--helm-surface,#242822))
 }
 
+/* 第五张挂卡。固定题图与正文的空间，换源和离线时都不改变纸张高度。 */
+.lowCard{container:low / size;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
+.c5 .paper:has(.lowCard) .cardTitle{margin-bottom:2px}
+#board .c5:last-child .paper footer{padding-inline-end:clamp(0px,var(--pet-gutter,0px),27%)}
+.lowScene{
+  position:relative;flex:1 1 0;min-height:0;max-height:9em;margin:0 -10px;pointer-events:none;
+  background:var(--low-scene) center 55% / cover no-repeat;mix-blend-mode:multiply;
+  mask-image:linear-gradient(transparent,#000 23% 77%,transparent),linear-gradient(90deg,transparent,#000 12% 88%,transparent);
+  mask-composite:intersect;filter:saturate(.98) brightness(1.065)
+}
+.desk[data-theme="画廊白"] .lowScene{filter:brightness(1.1) saturate(.64)}
+.desk[data-theme="复古斑驳"] .lowScene{filter:sepia(.45) brightness(1.1)}
+.desk[data-theme="清晰绿"] .lowScene{filter:brightness(1.09) hue-rotate(16deg)}
+.c5 .lowStory{
+  display:flex;flex-direction:column;flex:none;align-items:stretch;min-width:0;gap:.24em;text-align:left;
+  line-height:1.34;padding:.36em 0;color:inherit
+}
+.c5 .lowStory+.lowStory{border-top:1px solid var(--line)}
+.lowMeta{display:flex;align-items:center;gap:.6em;font-size:.88em;color:var(--forest);font-weight:650}
+.technology .lowMeta{color:var(--gold)}
+.lowMeta small,.lowMeta time{font-size:.9em;letter-spacing:.02em;color:var(--grey);font-weight:450}
+.lowMeta time{margin-left:auto;font-variant-numeric:tabular-nums}
+.lowHeadline{font-size:.97em;font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.lowStory:is(:hover,:focus-visible) .lowHeadline{color:var(--forest);text-decoration:underline;text-underline-offset:2px}
+@container low (max-height:11.3em){
+  .c5 .lowStory{padding:.26em 0;gap:.12em}
+}
+@container low (max-height:9.6em){
+  .c5 .lowStory{flex-direction:row;align-items:center;justify-content:flex-start;gap:.54em;padding:.46em 0}
+  .lowMeta{flex:none}.lowMeta small,.lowMeta time{display:none}
+}
+@container low (min-width:26em){
+  .lowScene{background-size:100% auto}
+  .c5 .lowStory{flex-direction:row;gap:1em;justify-content:flex-start;align-items:center}
+  .c5:last-child .lowStory{padding-inline-end:clamp(0px,var(--pet-gutter,0px),17%)}
+  .lowMeta{flex:none}.lowMeta small{display:none}
+}
+@container low (min-height:16em){
+  .lowHeadline{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+}
+.lowHub .lowItem{margin-top:16px;overflow-wrap:anywhere}
+.lowHub .lowItem p{margin:.36em 0;line-height:1.74;font-size:.92rem}
+.lowHub .lowItem+.lowItem{padding-top:14px;border-top:1px dashed var(--line)}
+.lowHub .lowItem .trendEvidence{color:var(--grey);margin-top:3px}
+
 /* 趋势日报，保留在读文献的同一挂位。 */
 .c3 .trendStories{
   container:stories / size;display:flex;flex-direction:column;justify-content:space-evenly;min-height:0;flex:1;

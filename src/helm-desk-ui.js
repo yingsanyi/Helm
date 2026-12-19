@@ -3,10 +3,10 @@ const { activityCard } = require("./helm-activity-card.js");
 const { calendarCard } = require("./helm-calendar-card.js");
 const { moduleCard } = require("./helm-module-counts.js");
 const { signal, trendHeadlines, trendLabel } = require("./helm-trend-flow.js");
-const { localDay, daysFrom, PHASES, readingWeek, SIXTH_CARDS } = require("./helm-desk-model.js");
+const { localDay, daysFrom, PHASES, readingWeek, FIFTH_CARDS, SIXTH_CARDS } = require("./helm-desk-model.js");
 const { makeTaskRef } = require("./helm-tasks.js");
 const { icon } = Art;
-const labels = ["", "今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "理财微瞰 & 决策", "继续编辑"];
+const labels = ["", "今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "低空前沿", "继续编辑"];
 const keys = ["", "FOCUS", "RESEARCH", "READING", "SPARK", "FINANCE", "RECENT"];
 const symbols = ["", "focus", "research", "book", "spark", "finance", "edit"];
 const escape = (text) =>
@@ -162,8 +162,10 @@ function cardParts(d, id, size) {
           btn("shuffle", icon("reset") + "换一条", "", "textGreen")
       ];
     case 5:
+      if (state.fifthCard !== "finance") return lowCard(d);
       return [
-        square("finance", "", "eyeOff", "解锁理财微瞰"),
+        '<div class="recentTools">' + square("finance", "", "eyeOff", "解锁理财微瞰") +
+          square("lowSwap", "", "swap", "切换到低空前沿") + "</div>",
         btn(
           "finance",
           '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>投资手记</strong>' +
@@ -197,6 +199,32 @@ function cardParts(d, id, size) {
         btn("morning", icon("template") + "晨间启动") + mini("templates", "从模板新建", "", "textGreen")
       ];
   }
+}
+
+function lowCard(d) {
+  const service = d.plugin.trends;
+  const low = service?.low;
+  const ready = !!service?.state?.folder;
+  const data = low?.snapshot;
+  const story = (channel, title, hint) => {
+    const item = data?.[channel]?.[0];
+    const date = item ? item.date.slice(5).replace("-", ".") : "";
+    const headline = item?.headline || (low?.busy ? low.stage : !ready ? hint : "暂无更新，点击查看来源");
+    return btn(ready ? "lowHub" : "trendSetup",
+      '<span class="lowMeta">' + escape(title) + small(item?.kind) + '<time>' + escape(date) + '</time></span>' +
+        '<span class="lowHeadline">' + escape(headline) + '</span>', ready ? channel : "low", "lowStory " + channel,
+      item ? item.date + " · " + item.source + " · " + item.title : hint);
+  };
+  const status = !ready ? "归档设置" : low?.busy ? "更新中…" : low?.error ? "重试更新" :
+    data && data.day !== d.day ? data.day.slice(5).replace("-", ".") + " 更新" : "更新";
+  return [
+    '<div class="recentTools">' + square("lowSwap", "", "swap", "切换到理财微瞰") + "</div>",
+    '<div class="lowCard"><div class="lowScene" aria-hidden="true"></div>' +
+      story("policy", "政策", "追踪低空政策与行业标准") +
+      story("technology", "技术", "关注无人机研究与飞控进展") + "</div>",
+    btn(ready ? "lowRefresh" : "trendSetup", icon(ready ? "reset" : "settings") + escape(status), "low") +
+      mini("lowHub", "查看要点 ↗", "", "textGreen")
+  ];
 }
 
 function trendCard(d) {
@@ -237,9 +265,11 @@ function paper(d, card) {
   const { id } = card;
   const trends = id === 3 && d.data.thirdCard !== "books";
   const sixth = id === 6 ? d.data.sixthCard : "";
-  const title = SIXTH_CARDS[sixth] || (id === 3 && !trends ? "在读文献架" : labels[id]);
-  const key = { modules: "MODULES", calendar: "CALENDAR", curve: "ACTIVITY" }[sixth] || (trends ? "TRENDS" : keys[id]);
-  const symbol = { modules: "distribution", calendar: "cal", curve: "activityWave" }[sixth] || (trends ? "trends" : symbols[id]);
+  const low = id === 5 && d.data.fifthCard !== "finance";
+  const title = SIXTH_CARDS[sixth] || (id === 3 && !trends ? "在读文献架" :
+    id === 5 && !low ? FIFTH_CARDS.finance : labels[id]);
+  const key = { modules: "MODULES", calendar: "CALENDAR", curve: "ACTIVITY" }[sixth] || (trends ? "TRENDS" : low ? "AIRSPACE" : keys[id]);
+  const symbol = { modules: "distribution", calendar: "cal", curve: "activityWave" }[sixth] || (trends ? "trends" : low ? "drone" : symbols[id]);
   return `<div class="paperTop">${span("TAG-0" + id)}${span(key)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
 }
 function timeline(d, all = false) {

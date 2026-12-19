@@ -6,6 +6,7 @@ const THEMES = HELM_THEMES.map((theme) => theme.name);
 const ROPES = ["棉绳", "织带", "滚珠链", "皮绳"];
 const PHASES = ["构思", "实验", "撰写", "审稿", "完成"];
 const SESSION = 25 * 60 * 1000;
+const FIFTH_CARDS = { low: "低空前沿", finance: "理财微瞰与决策" };
 const SIXTH_CARDS = { modules: "模块分布", calendar: "月历", recent: "继续编辑", curve: "笔记活动曲线" };
 const pad = (value) => String(value).padStart(2, "0");
 
@@ -117,6 +118,7 @@ function deskData(raw, reduced = false) {
     gust: !!v.gust,
     layout: normalizeLayout(v.layout),
     thirdCard: v.thirdCard === "books" ? "books" : "trends",
+    fifthCard: v.fifthCard === "finance" ? "finance" : "low",
     trendPaused: v.trendPaused === true,
     sixthCard: Object.hasOwn(SIXTH_CARDS, v.sixthCard) ? v.sixthCard : "modules",
     recent: list("recent")
@@ -296,6 +298,7 @@ function newItem(fields) {
 
 module.exports = {
   THEMES,
+  FIFTH_CARDS,
   SIXTH_CARDS,
   ROPES,
   PHASES,

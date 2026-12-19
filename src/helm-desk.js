@@ -20,6 +20,7 @@ const { todoScan, resolveTaskRef } = require("./helm-tasks.js");
 const { icon, btn, mini, span, small, escape, timeline, paper } = require("./helm-desk-ui.js");
 const { DeskDialogs } = require("./helm-desk-dialogs.js");
 const { showReports } = require("./helm-trend-ui.js");
+const { showLow } = require("./helm-low-ui.js");
 const { advanceTrends } = require("./helm-trend-flow.js");
 const { activityMap, activityDetail, BATCH_SIZE } = require("./helm-desk-activity.js");
 const { calendarPreview } = require("./helm-calendar-card.js");
@@ -33,6 +34,7 @@ const styles = [
   require("../build/helm-module-counts.css")
 ].join("\n");
 const albumAtlas = require("../build/album/prints.webp");
+const lowScene = require("../build/album/low-altitude.webp");
 
 const modes = ["灵感", "待办", "等待反馈", "理财", "收集箱"];
 const commands = { t: "待办", w: "等待反馈", r: "科研", f: "理财", i: "收集箱", s: "灵感" };
@@ -81,6 +83,7 @@ class SunDesk extends DeskDialogs {
     this.root.className = "desk";
     this.root.innerHTML = deskTemplate;
     this.root.style.setProperty("--album-atlas", 'url("' + albumAtlas + '")');
+    this.root.style.setProperty("--low-scene", 'url("' + lowScene + '")');
     this.shadow.append(this.root);
     this.$ = (id) => this.shadow.getElementById(id);
     this.shadow.querySelectorAll("[data-icon]").forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
@@ -146,6 +149,7 @@ class SunDesk extends DeskDialogs {
       if (!this.active) return;
       this.board();
       if (this.dialog.open && this.$("modalContent").querySelector(".trendHub")) showReports(this);
+      if (this.dialog.open && this.$("modalContent").querySelector(".lowHub")) showLow(this);
     });
     this.resize = new this.win.ResizeObserver(() => {
       if (this.disposed) return;
@@ -251,7 +255,7 @@ class SunDesk extends DeskDialogs {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!file) return "笔记已移动";
     if (this.app.metadataCache.getFileCache(file)?.frontmatter?.helm_trending === true) {
-      const report = /\/(GitHub|AI) Trending\/\d{4}-(\d\d)-(\d\d)(?: \(\d+\))?\.md$/.exec(path);
+      const report = /\/(GitHub|AI|低空前沿)(?: Trending)?\/\d{4}-(\d\d)-(\d\d)(?: \(\d+\))?\.md$/.exec(path);
       if (report) return report[1] + " · " + report[2] + "/" + report[3];
     }
     return file.basename;

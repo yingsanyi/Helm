@@ -17,7 +17,7 @@ function loadDesk() {
         "../build/helm-module-counts.css"].includes(request)) {
         return fs.readFileSync(require.resolve(request), "utf8");
       }
-      if (request === "../build/album/prints.webp") return "data:image/webp;base64," + fs.readFileSync(require.resolve(request)).toString("base64");
+      if (request === "../build/album/prints.webp" || request === "../build/album/low-altitude.webp") return "data:image/webp;base64," + fs.readFileSync(require.resolve(request)).toString("base64");
       if (request === "./helm-desk-wind.js") return {
         createDeskWind: () => ({
           attachments: 0,
@@ -348,7 +348,7 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   const { desk, note } = workspace(t);
   await settle();
   assert.deepEqual([...desk.cards.values()].map((card) => card["aria-label"]),
-    ["今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "理财微瞰 & 决策", "模块分布"]);
+    ["今日焦点", "科研进度管线", "趋势日报", "灵感拾光", "低空前沿", "模块分布"]);
   assert.match(desk.cards.get(3).deskHTML, /GitHub Trending/);
   assert.match(desk.cards.get(3).deskHTML, /AI Trending/);
   assert.match(desk.$("timeline").link, /data-action="schedule"/);
@@ -357,7 +357,7 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.match(desk.cards.get(1).deskHTML, /class="waiting"[^>]*><span>Today<\/span>/);
   assert.match(desk.cards.get(4).deskHTML, /A &lt;b&gt;test&lt;\/b&gt;/);
   assert.doesNotMatch(desk.cards.get(4).deskHTML, /secret/);
-  assert.match(desk.cards.get(5).deskHTML, /解锁/);
+  assert.match(desk.cards.get(5).deskHTML, /lowScene/);
   assert.doesNotMatch(desk.cards.get(5).deskHTML, /¥|%|复盘日期/);
   assert.match(desk.cards.get(6).deskHTML, /moduleBars/);
   assert.doesNotMatch(desk.cards.get(6).deskHTML, /tracePlot|近7天|今日活动/);
@@ -438,6 +438,31 @@ test("calendar navigation crosses year boundaries, returns to today and does not
   await desk.action("calToday");
   assert.equal(desk.calendarMonth, desk.day.slice(0, 7));
   assert.deepEqual(plugin.hostData, before);
+});
+
+test("the fifth paper defaults to aviation and can restore the locked journal without changing layout or its records", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const layout = structuredClone(desk.data.layout);
+  const journal = structuredClone(plugin.hostData.sunJournal);
+  plugin.trends = { state: { folder: "Daily" }, low: { snapshot: {
+    day: desk.day, policy: [{ headline: "征求意见 <img>", date: "2026-12-01", title: "政策", source: "甲", kind: "草案" }],
+    technology: [{ headline: "低空遥感研究", date: "2026-12-02", title: "研究", source: "乙", kind: "预印本" }]
+  } } };
+  desk.board();
+  const html = () => desk.cards.get(5).deskHTML;
+  assert.match(html(), /征求意见 &lt;img&gt;/);
+  assert.match(html(), /低空遥感研究/);
+  assert.doesNotMatch(html(), /<img|vaultLock|解锁/);
+  await desk.action("lowSwap");
+  assert.match(html(), /vaultLock/);
+  assert.doesNotMatch(html(), /低空遥感研究|复盘日期|¥/);
+  assert.equal(new DeskStore(plugin).state.fifthCard, "finance");
+  await desk.action("lowSwap");
+  assert.equal(new DeskStore(plugin).state.fifthCard, "low");
+  assert.match(html(), /低空遥感研究/);
+  assert.deepEqual(plugin.hostData.sunDesk.layout, layout);
+  assert.deepEqual(plugin.hostData.sunJournal, journal);
 });
 
 test("the third card swaps content without resetting books, other settings or the user's layout", async (t) => {

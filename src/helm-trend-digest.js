@@ -1,3 +1,5 @@
+const { lowUrl } = require("./helm-low-brief.js");
+
 // Use the board's transport, never its conversation, workspace context or tools.
 function activeProfile(plugin) {
   const ai = plugin?.childPlugins?.["helm-board"]?.settings?.ai;
@@ -37,6 +39,8 @@ function publicRow(source, item) {
   } else if (source === "ai") {
     if (!/^\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d{0,2})?$/.test(id) ||
         item.url !== "https://huggingface.co/papers/" + id) return null;
+  } else if (source === "low") {
+    if (!/^[a-f0-9]{16}$/.test(id) || !lowUrl(item.channel, item.url)) return null;
   } else return null;
   const title = clean(item.title);
   return title ? { id, title: title.slice(0, 350), summary: clean(item.summary) } : null;
@@ -59,6 +63,13 @@ const BASE = [
 ].join("\n");
 
 function itemPrompt(source, single) {
+  if (source === "low") return BASE + "\n" + [
+    '格式 {"items":[{"id":"原始编号","headline":"中文短标题","point":"中文要点"}]}。',
+    "逐条整理民用无人机和低空经济动态。短标题 10 至 16 字，点明具体变化或研究问题，勿用口号。",
+    "要点 35 至 105 字。公文说明涉及对象和事项，保留征求意见、试行等性质，区分发文、反馈截止和生效时间。",
+    "只有标题和文号时不猜测条款、义务或政策影响，不作合规判断。预印本只描述作者研究的方法和条件，勿写成已验证的产品。",
+    "软件介绍新功能与适用范围。不得杜撰数据、日期或研究效果。"
+  ].join("\n");
   return BASE + "\n" + [
     '格式 {"items":[{"id":"原始编号","headline":"中文短标题","point":"中文要点"}]}。每条资料各写一项。',
     single ? "本次只有一项，请在顶层同时返回 lead，用 20 至 36 字概括一条关键发现或取舍。" : "",
@@ -149,14 +160,14 @@ async function summarizeTrends(plugin, source, items, previous) {
       }
     }
     const pending = [...rows.values()].filter((row) => !output.has(row.id));
-    const needsOverview = rows.size > 1 && (pending.length || result.insights.length < 2);
+    const needsOverview = source !== "low" && rows.size > 1 && (pending.length || result.insights.length < 2);
     if (profile && !plugin.trends?.closed && (pending.length || needsOverview)) {
       const provider = require("../vendor/helm-board-core.js").createProvider(profile);
       const canContinue = () => !plugin.trends?.closed && activeProfile(plugin) === profile;
       // Keep calls sequential to avoid rate spikes. No cached prose, note metadata
       // or chat messages are ever part of either prompt.
       while (pending.length && canContinue()) {
-        const batch = pending.splice(0, source === "ai" ? 6 : 10);
+        const batch = pending.splice(0, source === "github" ? 10 : 6);
         const response = await complete(provider, batch.map((row) => excerpt(row, 3200)), itemPrompt(source, rows.size === 1), 3200);
         readItems(response?.items, new Map(batch.map((row) => [row.id, row])), output);
         if (rows.size === 1 && output.size) result.lead = chinese(response?.lead, 12, 72);
@@ -176,7 +187,7 @@ async function summarizeTrends(plugin, source, items, previous) {
   }
   result.items = [...rows.keys()].map((id) => output.get(id)).filter(Boolean);
   const completeItems = result.items.length > 0 && result.items.length === rows.size;
-  if (completeItems && (rows.size === 1 || result.insights.length >= 2)) result.status = "complete";
+  if (completeItems && (source === "low" || rows.size === 1 || result.insights.length >= 2)) result.status = "complete";
   else if (result.items.length || result.insights.length || result.lead) result.status = "partial";
   else if (!profile) result.status = "unconfigured";
   return result;

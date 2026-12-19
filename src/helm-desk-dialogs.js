@@ -1,6 +1,7 @@
 const { DeskProjects } = require("./helm-desk-projects.js");
 const {
   THEMES,
+  FIFTH_CARDS,
   SIXTH_CARDS,
   ROPES,
   defaultLayout,
@@ -36,6 +37,7 @@ const {
 const { stripEncryptedBlocks } = require("./privacy-boundary.js");
 const { HELM_MARKDOWN_STYLES } = require("./helm-themes.js");
 const { openReport, openHistory, showReports, setupReports, updateReports } = require("./helm-trend-ui.js");
+const { showLow, refreshLow } = require("./helm-low-ui.js");
 const { folderKey, folderNode, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
 
 const templates = [
@@ -416,14 +418,18 @@ class DeskDialogs extends DeskProjects {
   layout() {
     const list = this.layoutDraft;
     const cardName = (id) => id === 6 ? SIXTH_CARDS[this.sixthDraft] :
+      id === 5 ? FIFTH_CARDS[this.fifthDraft] :
       id === 3 && this.thirdDraft === "books" ? "在读文献架" : labels[id];
     const cardPicker = (id) => {
       if (id === 3) return '<select aria-label="切换趋势日报或在读文献" data-third><option value="trends">趋势日报</option><option value="books"' +
         (this.thirdDraft === "books" ? " selected" : "") + '>在读文献架</option></select>';
-      if (id === 6) return '<select aria-label="第六张挂卡内容" data-sixth>' +
-        Object.entries(SIXTH_CARDS).map(([key, title]) =>
-          `<option value="${key}"${this.sixthDraft === key ? " selected" : ""}>${title}</option>`
+      if (id === 5 || id === 6) {
+        const select = id === 5 ? '<select aria-label="第五张挂卡内容" data-fifth>' : '<select aria-label="第六张挂卡内容" data-sixth>';
+        const selected = id === 5 ? this.fifthDraft : this.sixthDraft;
+        return select + Object.entries(id === 5 ? FIFTH_CARDS : SIXTH_CARDS).map(([key, title]) =>
+          `<option value="${key}"${selected === key ? " selected" : ""}>${title}</option>`
         ).join("") + "</select>";
+      }
       return span(labels[id]);
     };
     const html = list
@@ -454,6 +460,7 @@ class DeskDialogs extends DeskProjects {
     );
     el.onchange = (e) => {
       if (e.target.matches("[data-third]")) this.thirdDraft = e.target.value;
+      if (e.target.matches("[data-fifth]")) this.fifthDraft = e.target.value;
       if (e.target.matches("[data-sixth]")) this.sixthDraft = e.target.value;
       if (e.target.matches("[data-size]")) list[+e.target.dataset.size].size = e.target.value;
     };
@@ -482,17 +489,20 @@ class DeskDialogs extends DeskProjects {
       case "layout":
         this.layoutDraft = this.data.layout.map((c) => ({ ...c }));
         this.thirdDraft = this.data.thirdCard;
+        this.fifthDraft = this.data.fifthCard;
         this.sixthDraft = this.data.sixthCard;
         return this.layout();
       case "defaultLayout":
         this.layoutDraft = defaultLayout();
         this.thirdDraft = "trends";
+        this.fifthDraft = "low";
         this.sixthDraft = "modules";
         return this.layout();
       case "saveLayout":
         await this.commit((s) => {
           s.layout = this.layoutDraft.map((c) => ({ ...c }));
           s.thirdCard = this.thirdDraft;
+          s.fifthCard = this.fifthDraft || s.fifthCard;
           s.sixthCard = this.sixthDraft;
         });
         return this.close();
@@ -535,8 +545,18 @@ class DeskDialogs extends DeskProjects {
         return this.commit((s) => { s.thirdCard = s.thirdCard === "books" ? "trends" : "books"; });
       case "trendPause":
         return this.commit((s) => { s.trendPaused = !s.trendPaused; });
+      case "lowSwap":
+        return this.commit((s) => { s.fifthCard = s.fifthCard === "finance" ? "low" : "finance"; });
+      case "lowHub":
+        return showLow(this, id);
+      case "lowRefresh":
+        return refreshLow(this);
+      case "lowOpen":
+        return openReport(this, "low");
+      case "lowHistory":
+        return openHistory(this, "low");
       case "trendSetup":
-        return setupReports(this);
+        return setupReports(this, id === "low");
       case "trendHub":
         return showReports(this);
       case "trendOpen":

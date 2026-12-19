@@ -1,4 +1,6 @@
 const { SOURCES, NAMES } = require("./helm-trends.js");
+const { LOW_NAME } = require("./helm-low-brief.js");
+const { showLow, refreshLow } = require("./helm-low-ui.js");
 const { hasTrendModel } = require("./helm-trend-digest.js");
 const { validTrendFolder } = require("./helm-trend-archive.js");
 const { folderOptions } = require("./helm-vault-tree.js");
@@ -37,21 +39,25 @@ function renderTakeaways(source, snapshot) {
 function openReport(desk, source) {
   const service = desk.plugin.trends;
   const { folder } = service.state;
-  const path = service.state[source]?.path || "";
-  const dir = folder + "/" + NAMES[source];
-  if (!SOURCES.includes(source) || !validTrendFolder(desk.plugin, dir) ||
+  const path = (source === "low" ? service.low.snapshot : service.state[source])?.path || "";
+  const dir = folder + "/" + (source === "low" ? LOW_NAME : NAMES[source]);
+  if (!folder || (!SOURCES.includes(source) && source !== "low") || !validTrendFolder(desk.plugin, dir) ||
       !path.startsWith(dir + "/") || !/^\d{4}-\d\d-\d\d(?: \(\d+\))?\.md$/.test(path.slice(dir.length + 1))) {
     return desk.toast("原归档位置已变化，请检查日报设置。");
   }
   const file = desk.app.vault.getAbstractFileByPath(path);
   if (!visibleNote(desk.plugin, file)) return desk.toast("日报尚未索引或已移动，请稍后再试。");
+  if (source === "low") {
+    const meta = desk.app.metadataCache.getFileCache(file)?.frontmatter;
+    if (meta?.helm_trending !== true || meta.source !== "low") return desk.toast("低空归档标记已改变，请检查原文件。");
+  }
   desk.close();
   desk.view.openEmbeddedNote(file, { viewMode: "read" });
 }
 
 function openHistory(desk, source) {
-  if (!SOURCES.includes(source)) return;
-  const dir = desk.plugin.trends.state.folder + "/" + NAMES[source];
+  if (!SOURCES.includes(source) && source !== "low") return;
+  const dir = desk.plugin.trends.state.folder + "/" + (source === "low" ? LOW_NAME : NAMES[source]);
   if (!validTrendFolder(desk.plugin, dir)) return desk.toast("归档目录不可用");
   const mod = desk.view.moduleForFolder(dir);
   if (!mod) return desk.toast("首次更新后可查看历史日报");
@@ -103,10 +109,10 @@ function updateReports(desk) {
   });
 }
 
-function setupReports(desk) {
+function setupReports(desk, fromLow = false) {
   const service = desk.plugin.trends;
   const { folder, auto } = service.state;
-  if (service.busy) return desk.toast("正在更新，请稍后设置");
+  if (service.busy || service.low?.busy) return desk.toast("正在更新，请稍后设置");
   if (service.configError) return desk.toast(service.configError);
   const options = folderOptions(desk.view).filter((f) => f.path && validTrendFolder(desk.plugin, f.path));
   const suggestion = options.some((f) => f.path === "Daily") ? "Daily/趋势日报" : "趋势日报";
@@ -116,17 +122,22 @@ function setupReports(desk) {
     '<label class="field">保存位置<select name="folder"><option value="">＋ 新建文件夹…</option>' + choices.join("") +
     '</select></label><label class="field" data-new-folder>新文件夹路径<input name="trendPath" value="' + escape(suggestion) + '" autocomplete="off"></label>' +
     '<p class="trendHint" data-example></p><label class="trendAuto"><input type="checkbox" name="auto"' +
-    (folder && !auto ? "" : " checked") + '>每天自动更新</label>' +
-    '<p class="trendHint">在 Obsidian 运行时按本地日期归档。更换目录不会移动旧文件。</p>' +
+    (folder && !auto ? "" : " checked") + '>自动更新趋势日报与低空前沿</label>' +
+    '<p class="trendHint">Obsidian 运行时，榜单每日更新，低空前沿每日首次启动及约每 6 小时检查一次。按本地日期归档，更换目录不会移动旧文件。</p>' +
     '<label class="trendAuto"><input type="checkbox" name="summarize"' +
     (service.state.summarize === true ? " checked" : "") + '>用画布模型生成全部中文要点</label>' +
     '<p class="trendHint">' + (hasTrendModel(desk.plugin) ? "" : "当前画布模型不可用。") +
-    "只发送公开榜单的编号、标题和摘要，不发送私人笔记或批注。模型调用可能产生费用，未变化的摘要会复用。关闭或调用失败时保留已生成的解读，并提供本地统计。</p>",
+    "只发送公开榜单和低空资讯的编号、标题和摘要，不发送私人笔记或批注。模型调用可能产生费用，未变化的摘要会复用。关闭或调用失败时提供本地统计或主题分类。</p>",
     async (v) => {
       await service.configure(v.folder || v.trendPath, !!v.auto, !v.folder, !!v.summarize);
       if (desk.active && el.isConnected) {
-        showReports(desk);
-        updateReports(desk);
+        if (fromLow) {
+          showLow(desk);
+          refreshLow(desk);
+        } else {
+          showReports(desk);
+          updateReports(desk);
+        }
       }
       return false;
     }, "保存并更新");
@@ -137,7 +148,7 @@ function setupReports(desk) {
     input.required = !select.value;
     const dir = select.value || input.value.trim();
     el.querySelector("[data-example]").textContent = dir ?
-      dir + "/GitHub Trending/" + desk.day + ".md\n" + dir + "/AI Trending/" + desk.day + ".md" : "";
+      [NAMES.github, NAMES.ai, LOW_NAME].map((title) => dir + "/" + title + "/" + desk.day + ".md").join("\n") : "";
   }
   select.onchange = input.oninput = update;
   update();

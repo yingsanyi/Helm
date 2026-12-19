@@ -119,6 +119,7 @@ const Art = (() => {
     book: '<path d="M12 6C9 4 5 4 2 5v14c3-1.1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>',
     spark: '<path d="M10 4c1.3 6 2 7 8 8-6 1-6.7 2-8 9-1-7-2-8-8-9 6-1 7-2 8-8Zm9-3v6m-3-3h6m-2 13v4m-2-2h4"/>',
     finance: '<path d="M3 4v16h18M6 15l5-6 4 3 6-8m-5 0h5v5"/>',
+    drone: '<path d="m6 6 12 12M18 6 6 18M9 5a4 4 0 1 0-4 4m10-4a4 4 0 1 1 4 4m0 6a4 4 0 1 1-4 4M5 15a4 4 0 1 0 4 4"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>',
     file: '<path d="M13 2H6q-2 0-2 2v16q0 2 2 2h12q2 0 2-2V9ZM13 2v7h7m-12 4h8m-8 4h6"/>',
     edit: '<path d="M12 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-7M9 15l1-4 9-9 3 3-9 9zM17 4l3 3"/>',
     reset: '<path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .7 6"/>',

@@ -173,6 +173,30 @@ test("partial results only contain plain Chinese prose and evidence IDs from thi
   assert.deepEqual(result.insights, [{ text: point, ids: [rows[0].id, rows[1].id] }]);
 });
 
+test("aviation only sends new verified public rows and never transmits cached headlines or paths", async (t) => {
+  const { plugin, calls } = setup(t);
+  const { makeBulletin } = require("../src/helm-low-altitude.js");
+  const now = new Date(2026, 11, 19, 12).getTime();
+  const policy = { title: "低空经济文件", date: "2026-12-01", source: "发改委", kind: "政策发布",
+    url: "https://zfxxgk.ndrc.gov.cn/web/iteminfo.jsp?id=101", summary: "文件摘要", path: "private-note.md" };
+  const tech = { title: "An urban air mobility simulator", date: "2026-12-12", source: "arXiv", kind: "预印本",
+    url: "https://arxiv.org/abs/2612.10998", summary: "Research on air mobility." };
+  const run = (prior) => makeBulletin([{ items: [policy, { ...tech, title: "wrong-source" }] },
+    { items: [tech, { ...tech, title: "bad-host", url: "https://invalid.example/abs/2612.10998" }] }], now, prior, plugin);
+  const first = await run();
+  assert.equal(first.digest.items.length, 2);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(calls[0].items[0]), ["id", "title", "summary"]);
+  assert.doesNotMatch(JSON.stringify(calls[0].items), /https:|private-note|wrong-source|bad-host/);
+  assert.equal((await run(first)).digest.items.length, 2);
+  assert.equal(calls.length, 1);
+  tech.summary = "Updated air mobility results";
+  await run(first);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].items.length, 1);
+  assert.doesNotMatch(JSON.stringify(calls[1].items), /文件摘要|工具把索引|private/);
+});
+
 test("provider failures keep prior successes, stop further billing and never expose request details", async (t) => {
   const { plugin, calls } = setup(t, (items, _, ordinal) => {
     if (ordinal === 1) return { text: JSON.stringify({ items: items.map(itemDigest) }) };
