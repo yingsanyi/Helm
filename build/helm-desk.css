@@ -309,7 +309,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .creation{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .creation button{border-radius:9px;border:1px solid var(--line);justify-content:start;padding:14px 10px 14px 14px;gap:10px;font-size:.87rem}
 .creation .ico{color:var(--forest)}
-#toastHelm{position:absolute;z-index:50;bottom:26px;left:50%;transform:translateX(-50%);background:#26372df5;color:#fffdf6;border-radius:10px;box-shadow:0 5px 14px #53321d28;font-size:.9rem;padding:13px 22px;max-width:88cqw;width:max-content}
+#toastHelm{position:absolute;z-index:50;pointer-events:none;bottom:26px;left:50%;transform:translateX(-50%);background:#26372df5;color:#fffdf6;border-radius:10px;box-shadow:0 5px 14px #53321d28;font-size:.9rem;padding:13px 22px;max-width:88cqw;width:max-content}
 .steps button{flex:1;display:grid;gap:6px;font-size:.8rem;color:#868276;padding:5px}
 .steps button i{min-width:20px}
 .steps button.lit{color:var(--forest)}.steps button.lit i{background:var(--forest)}
@@ -798,7 +798,23 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   .taskEntry:not(:hover):not(:focus-within) .taskHide{width:0;opacity:0;overflow:hidden}
 }
 .waitSummary{gap:6px}
-.waitSummary .waitHead{margin-right:auto;white-space:nowrap}
+.waitSummary .waitHead{white-space:nowrap}
+.waitAdd{gap:2px;white-space:nowrap}
+.waitAdd .ico{width:14px;height:14px}
+.waitSummary .waitAdd{
+  container:wait-add / inline-size;flex:0 1 3.9em;min-width:22px;height:22px;
+  color:var(--forest);background:color-mix(in srgb,var(--forest) 7%,transparent);
+  font-size:.84em;font-weight:550;border-radius:5px
+}
+.waitSummary .waitAdd:not(:last-child){margin-right:auto}
+.waitSummary .waitAdd:hover{background:var(--wash)}
+/* Keep the shortcut beside the count, even when paging and hidden tasks share the row. */
+@container wait-add (max-width:3.45em){.waitAdd span{display:none}}
+@container focus-body (max-width:17em){
+  .waitSummary{gap:3px}
+  .waitSummary:has(.taskPager) .waitHead{gap:2px}
+  .waitSummary:has(.taskPager):has(.hiddenCount) .waitHead .ico{display:none}
+}
 .hiddenCount{gap:3px;font-size:.84em;color:var(--grey)}
 .taskPager{display:flex;align-items:center;gap:2px;justify-content:center;color:var(--forest)}
 .taskPager span{font-size:.84em;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -809,6 +825,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #modalContent:has(>.taskManager){display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .taskManager{display:flex;flex-direction:column;min-height:0}
 .taskManager .options{margin:0 0 8px;gap:6px;flex:none}
+.taskManager .waitActions{display:flex;gap:6px}
 .taskManager .managedTasks{overflow:auto;min-height:0;overscroll-behavior:contain}
 .taskManager .taskRow{padding-block:5px}
 .taskManager .taskInfo{flex:1;min-width:0}
@@ -825,6 +842,11 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   .taskManager .taskTool .ico{display:block;width:15px;height:15px}
   .taskManager .taskTool span{display:none}
   .taskManager .options button{padding:4px 7px;min-height:30px;font-size:.8rem}
+}
+@container desk (max-width:380px){
+  .taskManager .options:has(.waitActions),.taskManager .waitActions{gap:4px}
+  .taskManager .options:has(.waitActions) button[data-action=tasks]{padding-inline:5px}
+  .waitActions .waitAdd span{display:none}
 }
 @container desk (max-height:410px){
   #modalContent:has(>.taskManager){display:block;overflow:auto;padding-block:10px}

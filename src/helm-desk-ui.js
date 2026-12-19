@@ -124,6 +124,10 @@ function taskWindow(d) {
   return { indices, total: order.length, count, page, pages, limit, columns, rows: Math.min(rows, order.length) };
 }
 
+function waitAdd(cls = "waitAdd") {
+  return btn("addWait", icon("plus") + span("登记"), "", cls, "登记等待反馈");
+}
+
 function focusCard(d, state, size) {
   const { focus } = d;
   const { indices, total, count, page, pages, columns, rows } = taskWindow(d);
@@ -151,10 +155,10 @@ function focusCard(d, state, size) {
     "查看已隐藏的 " + d.hiddenTasks.length + " 条待办") : "";
   const pager = taskPager(page, pages, "taskPrev", "taskNext");
   const feedback = size === "S" || total >= 5 ? "" : wlist || (d.idea ?
-    mini("recall", "回看一条灵感 ↗", "", "ghost") : mini("addWait", "＋ 登记等待反馈", "", "ghost"));
+    mini("recall", "回看一条灵感 ↗", "", "ghost") : "");
   return [
     status,
-    `<div class="taskList">${list}</div><div class="waitingBox"><div class="waitSummary">${waitHead}${hidden}${pager}</div>${feedback}</div>`,
+    `<div class="taskList">${list}</div><div class="waitingBox"><div class="waitSummary">${waitHead}${waitAdd()}${hidden}${pager}</div>${feedback}</div>`,
     `<div class="time">${icon("timer")}<b id="timerText">25:00</b></div><div>${btn("start", "专注", "", "mini dark", "专注计时")}${square("reset", "", "reset", "重置计时")}</div>`
   ];
 }
@@ -374,6 +378,7 @@ module.exports = {
   taskButton,
   taskWindow,
   taskPager,
+  waitAdd,
   paper,
   timeline
 };

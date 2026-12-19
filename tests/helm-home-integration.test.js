@@ -763,6 +763,38 @@ test("the desk clock only advances visible, unpaused trends outside reading focu
   assert.deepEqual(plugin.hostData, before);
 });
 
+test("feedback and registration share a row on empty and paged cards and in the feedback panel", async (t) => {
+  const { desk, tasks, plugin } = workspace(t);
+  await plugin.deskStore.change((s) => { s.waiting = []; });
+  await settle();
+  const checkSummary = () => {
+    const html = desk.cards.get(1).deskHTML;
+    assert.match(html, /class="waitSummary"><button [^>]*data-id="waiting"[^>]*>.*?等待反馈.*?<\/button><button [^>]*data-action="addWait"[^>]*aria-label="登记等待反馈"/);
+    assert.equal(html.match(/data-action="addWait"/g).length, 1);
+    return html;
+  };
+  assert.doesNotMatch(checkSummary(), /class="waiting"/);
+  let register;
+  desk.form = (title, fields, save) => {
+    assert.equal(title, "登记等待反馈");
+    register = save;
+  };
+  await desk.action("addWait");
+  await register({ text: "确认时间", since: desk.day, due: desk.day });
+  await settle();
+  assert.match(checkSummary(), /class="waiting".*确认时间/);
+
+  tasks.text += Array.from({ length: 6 }, (_, i) => "- [ ] 事项 " + i + "\n").join("");
+  await plugin.deskStore.change((s) => { s.layout.find((c) => c.id === 1).size = "S"; });
+  await settle();
+  assert.match(checkSummary(), /class="taskPager"/);
+  await desk.action("tasks", "waiting");
+  const panel = desk.$("modalContent").innerHTML;
+  assert.match(panel, /class="waitActions"><button [^>]*>等待反馈 1<\/button><button [^>]*data-action="addWait"/);
+  assert.equal(panel.match(/class="options"/g).length, 1);
+  assert.match(panel, /确认时间/);
+});
+
 test("all paper sizes page the checklist and check off the correct sorted task", async (t) => {
   const { desk, tasks, plugin } = workspace(t);
   tasks.text = "## " + desk.day + "\n" + [

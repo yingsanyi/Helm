@@ -22,6 +22,7 @@ const {
   taskButton,
   taskPager,
   taskWindow,
+  waitAdd,
   itemLabel,
   empty
 } = require("./helm-desk-ui.js");
@@ -280,9 +281,10 @@ class DeskDialogs extends DeskProjects {
     // or rebound by another pane behind the open dialog.
     this.taskSnapshot = { path: this.doc.path, items, mode, page };
     const tab = (key, title, count) => mini("tasks", title + " " + count, key, key === mode ? "solid" : "mini");
+    const waitTab = tab("waiting", "等待反馈", waiting.length);
     const tabs = tab("", "待办", this.tasks.length) + tab("hidden", "已隐藏", this.hiddenTasks.length) +
-      tab("waiting", "等待反馈", waiting.length);
-    const actions = feedback ? mini("addWait", "＋ 登记") : hidden ?
+      (feedback ? '<div class="waitActions">' + waitTab + waitAdd("mini waitAdd") + "</div>" : waitTab);
+    const actions = feedback ? "" : hidden ?
       (items.length ? mini("restoreTasks", "全部恢复") : "") :
       mini("choose", "选择重点") + mini("addTask", "＋ 待办") + mini("schedule", "今日排期") +
       mini("todoDoc", "待办笔记") + (items.some((item) => item.done) ? mini("hideDone", "隐藏已完成") : "");
@@ -301,8 +303,9 @@ class DeskDialogs extends DeskProjects {
     const none = feedback ? "暂无等待事项" : hidden ? "暂无隐藏的待办" :
       this.hiddenTasks.length ? "全部待办已隐藏，可在「已隐藏」中恢复。" : "暂无待办";
     this.modal("待办与反馈",
-      '<div class="taskManager"><div class="options">' + tabs + '</div><div class="options">' + actions +
-      '</div><div class="managedTasks">' + (rows || empty(none)) + "</div>" +
+      '<div class="taskManager"><div class="options">' + tabs + "</div>" +
+      (actions ? '<div class="options">' + actions + "</div>" : "") +
+      '<div class="managedTasks">' + (rows || empty(none)) + "</div>" +
       taskPager(page, pages, "panelPrev", "panelNext") + "</div>", true);
   }
   async changeTaskVisibility(name, id, el) {
