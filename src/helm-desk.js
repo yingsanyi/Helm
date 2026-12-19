@@ -10,8 +10,7 @@ const {
   visibleNote,
   eligiblePath,
   viewData,
-  packRows,
-  columnCount,
+  fitWall,
   radar,
   timerAction,
   addEvent
@@ -154,8 +153,8 @@ class SunDesk extends DeskDialogs {
     this.resize = new this.win.ResizeObserver(() => {
       if (this.disposed) return;
       this.syncMascotClearance();
-      const cols = columnCount(this.$("surface").clientWidth);
-      if (this.columns !== cols) this.board();
+      this.wallFont = parseFloat(this.win.getComputedStyle?.(host.ownerDocument.documentElement).fontSize) || 16;
+      if (!this.page) this.board(true);
       if (this.page) this.view.applyLayout?.();
       if (this.outerWidth !== host.clientWidth) {
         this.outerWidth = host.clientWidth;
@@ -187,6 +186,7 @@ class SunDesk extends DeskDialogs {
       this.visibility.observe(host);
     }
     this.resize.observe(this.$("surface"));
+    this.resize.observe(this.$("wallFrame"));
     this.resize.observe(this.$("pageFrame"));
     this.resize.observe(this.$("timeline"));
     this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -208,6 +208,7 @@ class SunDesk extends DeskDialogs {
     if (this.closeGallery) this.exitPhotos();
     this.close();
     this.hidePanels();
+    this.zoomedCard = null;
     this.page = page;
     this.$("surface").hidden = !!page;
     this.$("pageFrame").hidden = !page;
@@ -597,18 +598,33 @@ class SunDesk extends DeskDialogs {
     }
     if (canvas) renderLandscape(canvas);
   }
-  board() {
+  board(resizing = false) {
     if (this.page) return this.paintLandscape();
     if (this.$("shell").hidden || this.offscreen) return;
+    const frame = this.$("wallFrame");
+    const width = frame.clientWidth;
+    const height = frame.clientHeight;
+    if (!width || !height) return;
+    const stage = this.$("wallStage");
     const board = this.$("board");
-    const columns = (this.columns = columnCount(this.$("surface").clientWidth));
-    const rows = packRows(this.data.layout, columns);
-    const shape = JSON.stringify([columns, this.data.layout, this.data.rope]);
+    if (this.zoomedCard && !this.hasCard(this.zoomedCard)) this.zoomedCard = null;
+    const layout = this.zoomedCard ? [{ id: this.zoomedCard, size: "M" }] : this.data.layout;
+    const fit = fitWall(layout, width, height, this.host.clientHeight, this.wallFont);
+    const { columns, rows } = fit;
+    this.columns = columns;
+    stage.style.width = fit.width + "px";
+    stage.style.height = fit.height + "px";
+    stage.style.setProperty("--wall-scale", fit.scale);
+    board.dataset.compact = String(fit.scale < .88 || !!this.zoomedCard);
+    board.dataset.zoomed = String(!!this.zoomedCard);
+    const shape = JSON.stringify([columns, layout, this.data.rope]);
+    if (resizing && this.shape === shape) return;
     if (this.shape !== shape) {
       this.shape = shape;
       this.cards.clear();
       board.dataset.cols = columns;
       board.dataset.rows = rows.length;
+      board.style.setProperty("--columns", columns);
       board.style.setProperty("--rows", Math.max(rows.length, 1));
       board.innerHTML = !rows.length ? '<div class="emptyWall">' +
         btn("layout", icon("plus") + "选择首页挂卡", "", "solid") + "</div>" : rows
@@ -623,14 +639,14 @@ class SunDesk extends DeskDialogs {
               .join("")}</section>`
         )
         .join("");
-      for (const card of this.data.layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
+      for (const card of layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
       this.trendVisibility?.disconnect();
       if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
       this.wind.attach();
     }
-    for (const [index, card] of this.data.layout.entries()) {
+    for (const card of layout) {
       const el = this.cards.get(card.id);
-      const html = paper(this, card, index + 1);
+      const html = paper(this, card, this.data.layout.findIndex((item) => item.id === card.id) + 1);
       if (el.deskHTML === html) continue;
       const tmp = this.host.ownerDocument.createElement("template");
       tmp.innerHTML = html;
@@ -656,6 +672,12 @@ class SunDesk extends DeskDialogs {
     }
     this.paintLandscape();
     this.renderTimer();
+  }
+  zoomPaper(id) {
+    if (!this.hasCard(id)) return;
+    this.zoomedCard = this.zoomedCard === id ? null : id;
+    this.board();
+    this.cards.get(id)?.querySelector(".paperZoom")?.focus({ preventScroll: true });
   }
   tickTrends() {
     if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open ||
@@ -693,7 +715,10 @@ class SunDesk extends DeskDialogs {
     const dock = this.plugin.mascot?.dockEl;
     if (!dock || dock.ownerDocument !== timeline.ownerDocument) {
       timeline.style.setProperty("--pet-clearance", "0px");
-      surface.style.setProperty("--pet-gutter", "0px");
+      surface.dataset.petEdge = "";
+      surface.style.setProperty("--pet-left", "0px");
+      surface.style.setProperty("--pet-right", "0px");
+      surface.style.setProperty("--pet-bottom", "0px");
       return;
     }
     const pet = dock.getBoundingClientRect();
@@ -705,13 +730,21 @@ class SunDesk extends DeskDialogs {
       pet.top < rail.bottom - 42 && pet.bottom > rail.bottom - 138;
     const shift = near ? Math.max(0, center + 48 - pet.left) : 0;
     timeline.style.setProperty("--pet-clearance", shift + "px");
-    // The timeline becomes a drawer in narrow panes. Allow the bottom row
-    // to scroll clear of the floating pet without moving the pet itself.
+    // Leave a strip for a dock at the lower edge when the timeline is a drawer.
+    // Use the longer axis so a short screen doesn't lose more vertical space.
     const wall = surface.getBoundingClientRect();
     const atFoot = pet.width && pet.left < wall.right && pet.right > wall.left &&
       pet.bottom >= wall.bottom - 90 && pet.top < wall.bottom;
-    const gutter = atFoot ? Math.max(0, wall.bottom - pet.top - 38) : 0;
-    surface.style.setProperty("--pet-gutter", gutter + "px");
+    const left = pet.right - wall.left + 4;
+    const right = wall.right - pet.left + 4;
+    const edge = Math.min(left, right) < wall.width * .4 ? (left < right ? "left" : "right") : "";
+    const side = atFoot && wall.width > wall.height && edge;
+    const below = atFoot && !side;
+    surface.style.setProperty("--pet-left", (side === "left" ? left : 0) + "px");
+    surface.style.setProperty("--pet-right", (side === "right" ? right : 0) + "px");
+    const clearance = below ? Math.min(wall.height * .55, wall.bottom - pet.top + 4) : 0;
+    surface.style.setProperty("--pet-bottom", clearance + "px");
+    surface.dataset.petEdge = below ? edge || "center" : "";
   }
   togglePanel(nav) {
     const id = nav ? "Nav" : "Timeline";
@@ -862,7 +895,11 @@ class SunDesk extends DeskDialogs {
   keydown(e) {
     if (e.isComposing || e.keyCode === 229 || this.closeGallery) return;
     if (e.key === "Escape") {
-      if (!this.dialog.open) this.hidePanels();
+      if (!this.dialog.open) {
+        if (this.zoomedCard && !this.root.matches(".showNav,.showTimeline") && this.$("modeMenu").hidden) {
+          this.zoomPaper(this.zoomedCard);
+        } else this.hidePanels();
+      }
       e.stopPropagation();
       return;
     }
@@ -905,10 +942,12 @@ class SunDesk extends DeskDialogs {
         switch (name) {
           case "close":
             return this.close();
+          case "zoomPaper":
+            return this.zoomPaper(Number(id));
           case "home":
             this.hidePanels();
             if (this.page) return this.view.go("home");
-            this.$("surface").scrollTop = 0;
+            if (this.zoomedCard) this.zoomPaper(this.zoomedCard);
             return;
           case "manageShelf":
             this.hidePanels();

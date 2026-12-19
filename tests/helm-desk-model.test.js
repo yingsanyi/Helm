@@ -5,6 +5,7 @@ const {
   localDay,
   deskData,
   packRows,
+  fitWall,
   defaultLayout,
   normalizeLayout,
   CARDS,
@@ -75,6 +76,33 @@ test("all modules, including focus, can change size, move and leave the wall", (
       [4, 5, 6]
     ]
   );
+});
+
+test("the wall fits portrait, split, landscape and ultrawide panes without changing the user's layout", () => {
+  const viewports = [[966, 800], [1280, 954], [1920, 640], [3200, 2040], [876, 570], [750, 1060],
+    [468, 800], [390, 535], [320, 394], [650, 220], [230, 650]];
+  const sizes = ["S", "M", "L"];
+  for (let code = 0; code < 3 ** 6; code++) {
+    const layout = defaultLayout().map((item, i) => ({
+      ...item, size: sizes[Math.floor(code / 3 ** i) % 3]
+    }));
+    const saved = JSON.stringify(layout);
+    for (const [w, h] of viewports) {
+      const fit = fitWall(layout, w, h, h + 100);
+      assert.ok(fit.scale > 0 && Number.isFinite(fit.scale));
+      assert.ok(fit.height / fit.rows.length >= 350);
+      assert.ok(fit.width * fit.scale <= w + .01 && fit.height * fit.scale <= h + .01);
+      assert.deepEqual(fit.rows.flat().map((card) => card.id), [1, 2, 3, 4, 5, 6]);
+      assert.ok(fit.rows.every((row) => row.at(-1).col + row.at(-1).span <= fit.columns));
+    }
+    assert.equal(JSON.stringify(layout), saved);
+  }
+  assert.equal(fitWall(defaultLayout(), 966, 800, 900).scale, 1);
+  assert.ok(fitWall(defaultLayout(), 3200, 2040, 2160).scale > 1);
+  assert.ok(fitWall(defaultLayout(), 966, 800, 900, 20).scale < 1);
+  assert.equal(fitWall(defaultLayout(), 390, 535, 720).columns, 2);
+  assert.equal(fitWall(defaultLayout(), 966, 520, 620).columns, 3);
+  assert.deepEqual(fitWall([], 320, 415, 580).rows, []);
 });
 
 test("all eleven presets appear once in the catalog and only six may be committed", async () => {

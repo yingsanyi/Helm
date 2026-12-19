@@ -89,27 +89,40 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #new .ico{stroke-width:2.1}
 .mobileMenu,.timelineHead .square{display:none}
 #surface{
-  flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;isolation:isolate;container-type:inline-size;
+  flex:1;min-height:0;display:flex;flex-direction:column;overflow:clip;position:relative;isolation:isolate;container-type:inline-size;
   --slogan-space:clamp(32px,3.8cqh,44px);
   background:transparent;
 }
+#wallFrame{
+  flex:1;min-height:0;min-width:0;position:relative;overflow:clip;
+  margin-inline:var(--pet-left,0px) var(--pet-right,0px)
+}
+#wallStage{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--wall-scale,1));
+  transform-origin:center;container-type:inline-size
+}
 .desk-slogan{
-  margin:0;min-height:var(--slogan-space);padding:0 12px 8px;text-align:center;
+  margin:0;flex:none;min-height:max(var(--slogan-space),var(--pet-bottom,0px));padding:0 12px 8px;
+  align-content:center;text-align:center;
   font:clamp(13px,1.5cqw,15px)/1.5 Georgia,"Songti SC","STSong","Noto Serif CJK SC",serif;
   color:var(--dim);letter-spacing:.08em;text-wrap:balance;
   text-shadow:0 1px 3px rgb(var(--veil)/.8);
 }
 .desk-slogan strong{font-weight:600}
-#surface::after{content:"";display:block;height:var(--pet-gutter,0px)}
+#surface[data-pet-edge="center"] .desk-slogan{align-content:end;padding-bottom:5px}
+@container (max-width:540px){
+  #surface[data-pet-edge="right"] .desk-slogan{padding-right:min(var(--pet-bottom),34%)}
+  #surface[data-pet-edge="left"] .desk-slogan{padding-left:min(var(--pet-bottom),34%)}
+}
 :host-context(.theme-dark) .desk-slogan{color:#fff4db;text-shadow:0 1px 3px #231b11}
 #board{
   --rH:clamp(39px,5.25cqh,59px);--gap:clamp(17px,2.6cqw,42px);
   --inset:clamp(15px,1.96cqw,32px);--pad:clamp(24px,3.55cqw,68px);
   --fs:clamp(.86rem,1.44cqw,1.01rem);
-  height:calc(100% - var(--slogan-space));min-height:min-content;width:100%;padding:clamp(13px,2.55cqh,35px) 0 clamp(17px,2.1cqh,30px);
-  display:grid;grid-template-rows:repeat(2,minmax(328px,1fr));gap:clamp(12px,2.1cqh,31px);
+  height:100%;min-height:0;width:100%;padding:clamp(13px,2.55cqh,35px) 0 clamp(17px,2.1cqh,30px);
+  display:grid;grid-template-rows:repeat(var(--rows,2),minmax(0,1fr));gap:clamp(12px,2.1cqh,31px);
 }
-.strand{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 var(--pad);gap:var(--gap)}
+.strand{position:relative;display:grid;grid-template-columns:repeat(var(--columns,3),minmax(0,1fr));padding:0 var(--pad);gap:var(--gap)}
 .cord{position:absolute;z-index:0;top:0;left:.3%;width:99.4%;height:var(--rH);pointer-events:none}
 .cord svg{width:100%;height:100%;filter:drop-shadow(1px 3px 1.8px #592f1270)}
 .cord i{position:absolute;top:20%;width:clamp(9px,1.08cqw,15px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 24%,#ffefd0,#ce9f65 13%,#875426 40%,#432714 72%,#2a1711);box-shadow:1px 2px 2px #401e1294,4px 7px 7px #3d210e4d;transform:translate(-50%,-50%)}
@@ -145,6 +158,14 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 }
 .paper::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.055;pointer-events:none;background:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect filter='url(%23n)' width='100%25' height='100%25'/%3E%3C/svg%3E")}
 .paperTop{font:500 clamp(.68rem,1.18cqw,.8rem)/1.1 "Helvetica Neue",Arial,sans-serif;color:#8f8b79;letter-spacing:.13em;display:flex;justify-content:space-between}
+.paperZoom{display:none}
+#board[data-compact=true] .paperTop{position:relative;padding-right:22px}
+#board[data-compact=true] .paperZoom{
+  position:absolute;inset:-11px 0 -7px;display:flex;justify-content:flex-end;
+  color:var(--forest);cursor:zoom-in;border-radius:3px
+}
+#board[data-compact=true] .paperZoom .ico{width:16px;height:16px}
+#board[data-zoomed=true] .paperZoom{cursor:zoom-out}
 .cardTitle{display:flex;align-items:center;gap:8px;margin:clamp(12px,2cqh,24px) 0 clamp(8px,1.3cqh,16px);height:27px}
 .cardTitle h2{font-size:clamp(1rem,1.85cqw,1.28rem);letter-spacing:.015em;font-weight:680;white-space:nowrap;line-height:1.2;color:#262d25}
 .cardTitle>.ico{color:var(--forest);width:1.38em;height:1.38em;stroke-width:2}
@@ -328,7 +349,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   .mountains{height:65px}
 }
 @container desk (max-height:760px){
-  #board{padding:12px 0 19px;gap:10px;--rH:36px;grid-template-rows:repeat(2,minmax(306px,1fr))}
+  #board{padding:16px 0 19px;gap:10px;--rH:36px}
   .paper{padding-top:15px}.paper footer{min-height:37px}
   .cardTitle{margin:10px 0 7px}.chart{height:47px}
   .navLink{height:32px}.navgroup{margin-top:14px}.brand{height:58px}
@@ -340,15 +361,16 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   :is(.c3,.c7) footer{font-size:.85em}
   .c1 .task{font-size:.95em;gap:7px}
 }
-#board[data-cols="2"]{grid-template-rows:repeat(3,minmax(385px,1fr));--gap:3.8cqw;--pad:5cqw;--inset:3cqw;--fs:.94rem;--rH:46px}
-#board[data-cols="2"] .strand{grid-template-columns:repeat(2,minmax(0,1fr))}
-#board[data-cols="2"] .clipSlot{--sag:.79}
-#board[data-cols="1"]{grid-template-rows:repeat(6,minmax(365px,1fr));--pad:max(7cqw,calc(50cqw - 198px));--inset:clamp(17px,5cqw,27px);--fs:.93rem;--rH:44px}
-#board[data-cols="1"] .strand{grid-template-columns:minmax(0,1fr)}
-#board[data-cols="1"] .clipSlot{--sag:.88}
-#board:not([data-cols="3"]) .paper footer{min-height:48px}
-#board:not([data-cols="3"]) .bookCover{width:36px}
-#board:not([data-cols="3"]) .mountains{height:90px}
+#board[data-cols="2"]{--gap:3.6cqw;--pad:4cqw;--inset:2.7cqw;--fs:.91rem;--rH:40px}
+#board[data-cols="1"]{--pad:6cqw;--inset:clamp(15px,5cqw,27px);--fs:.93rem;--rH:42px}
+#board:is([data-cols="4"],[data-cols="5"],[data-cols="6"]){
+  padding-top:calc(.58 * var(--rH));
+  --gap:clamp(16px,1.6cqw,30px);--pad:clamp(24px,2.5cqw,50px);--inset:clamp(15px,1.25cqw,24px);
+  --fs:clamp(.86rem,4.8cqw / var(--columns),1.01rem)
+}
+#board:is([data-cols="4"],[data-cols="5"],[data-cols="6"]) .cardTitle h2{font-size:1.05rem}
+#board:is([data-cols="1"],[data-cols="2"]) .bookCover{width:36px}
+#board:is([data-cols="1"],[data-cols="2"]) .mountains{height:90px}
 @container desk (max-width:790px){
   #tools{padding-inline:10px;gap:8px}.toolEnd{gap:6px}
   #breeze span,#radar span{display:none}
@@ -723,24 +745,13 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .desk{position:absolute;inset:0;color-scheme:light;font-size:16px;line-height:1.5;text-align:left}
 #shell,#memory{height:100%;min-height:0}
 #memory{position:absolute;inset:0;isolation:isolate}
-#board{grid-template-rows:repeat(var(--rows,2),minmax(353px,1fr))}
-#board[data-cols="2"]{grid-template-rows:repeat(var(--rows,3),minmax(380px,1fr))}
-#board[data-cols="1"]{grid-template-rows:repeat(var(--rows,6),minmax(365px,1fr))}
 #board .clipSlot.size-S .paper{align-self:flex-start;min-height:220px;height:82%}
 #board .strand{grid-template-rows:minmax(0,1fr);min-height:0}
 #board .clipSlot{min-height:0}
 #board .c7 .book{flex:1 1 0;min-height:0;max-height:80px}
 #board .c7 .bookCover{max-height:100%;object-fit:contain}
 #board .c7 .readValue{margin:1px 0 3px}
-#board[data-rows="1"]{max-height:clamp(405px,54cqh,540px)}
 #board[data-rows="0"]{display:grid;grid-template-rows:1fr;place-items:center}
-/* Extra strands scroll below the fold. Their minimum height needs to grow
-   with the header, footer, and paper margins on taller displays. */
-@container desk (min-height:780px){
-  #board:not([data-rows="0"],[data-rows="1"],[data-rows="2"]){
-    grid-template-rows:repeat(var(--rows),minmax(clamp(380px,42cqh,460px),1fr))
-  }
-}
 .emptyWall .solid{padding:10px 20px}
 #board .c1 .paperBody{container:focus-body / size}
 #board .c1.size-S .cardTitle{margin-block:8px 4px}
@@ -771,9 +782,6 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board .c1 .taskList:has(.taskQueue){flex:1;min-height:0;gap:2px}
 #board .c1 .taskList:has(.taskQueue) .chosen{flex:none}
 #board .c1 .taskList:has(.taskQueue) + .waitingBox{flex:none;gap:3px;margin:0;padding-top:5px}
-#board .c1:last-child .waitingBox:has(.taskAll){
-  padding-inline-end:clamp(0px,var(--pet-gutter,0px),min(29%,100% - 12em))
-}
 .taskQueue{
   display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min(calc(100% / var(--task-rows)),2.25em);
   flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;scroll-snap-type:y proximity;
@@ -904,7 +912,6 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #timeline .event{line-height:1.55}
 #timeline .archive{height:44px;padding-right:calc(2 * var(--pet-clearance,0px))}
 @container desk (max-height:780px){
-  #board[data-cols="3"]{grid-template-rows:repeat(var(--rows,2),minmax(322px,1fr))}
   #board :is(.c5,.c8) .cardTitle h2{font-size:1rem}
 }
 @container (max-width:940px){
@@ -1116,7 +1123,6 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 /* 第五张挂卡。固定题图与正文的空间，换源和离线时都不改变纸张高度。 */
 .lowCard{container:low / size;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
 .c5 .paper:has(.lowCard) .cardTitle{margin-bottom:2px}
-#board :is(.c5,.c8):last-child .paper footer{padding-inline-end:clamp(0px,var(--pet-gutter,0px),27%)}
 .lowScene{
   position:relative;flex:1 1 0;min-height:0;max-height:9em;margin:0 -10px;pointer-events:none;
   background:var(--low-scene) center 55% / cover no-repeat;mix-blend-mode:multiply;
@@ -1147,7 +1153,6 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 @container low (min-width:26em){
   .lowScene{background-size:100% auto}
   .c5 .lowStory{flex-direction:row;gap:1em;justify-content:flex-start;align-items:center}
-  .c5:last-child .lowStory{padding-inline-end:clamp(0px,var(--pet-gutter,0px),17%)}
   .lowMeta{flex:none}.lowMeta small{display:none}
 }
 @container low (min-height:16em){

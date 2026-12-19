@@ -97,6 +97,42 @@ function packRows(layout, columns) {
   return rows;
 }
 
+// Plan in unscaled CSS pixels. Choose the packing that gives each paper the
+// most room, then scale the whole wall (including cords and pins) uniformly.
+function fitWall(layout, width, height, hostHeight = height, fontSize = 16) {
+  if (!(width > 0 && height > 0) || !layout.length) {
+    const columns = columnCount(width);
+    return { columns, rows: packRows(layout, columns), scale: 1, width, height };
+  }
+  const font = Math.max(1, fontSize / 16);
+  // This includes both paper and rope, with headroom for the header/footer
+  // that follow the pane's height in CSS. Font zoom increases the budget.
+  const rowHeight = Math.max(352, Math.min(460, 190 + hostHeight * .22)) * font;
+  const allLarge = layout.every((card) => card.size === "L");
+  const preferred = width > 3.25 * height ? MAX_CARDS : columnCount(width);
+  // Above desktop size, enlarge the lettering as well as the paper.
+  const desktopScale = Math.max(1, Math.min(width / 1440, height / 980) / font);
+  let best;
+  for (let columns = 1; columns <= MAX_CARDS; columns++) {
+    const rows = packRows(layout, columns);
+    // Extra columns which no strand uses would only buy empty wall space.
+    if (!rows.some((row) => row.at(-1).col + row.at(-1).span === columns)) continue;
+    const tracks = allLarge && columns > 1 ? columns / 2 : columns;
+    const pitch = tracks < 3 ? 294 : 282;
+    const room = Math.min(width / (tracks * pitch * font), height / (rows.length * rowHeight));
+    // Prefer the original three-across composition when it already fits.
+    const score = Math.min(1, room) - .01 * Math.abs(tracks - preferred);
+    if (best && best.score >= score) continue;
+    const scale = Math.min(desktopScale, room);
+    best = {
+      columns, rows, scale, score,
+      width: Math.min(width / scale, tracks * 560 * font),
+      height: Math.min(height / scale, rows.length * 560 * font)
+    };
+  }
+  return best;
+}
+
 function inside(path, dir) {
   if (!dir || !path || typeof dir !== "string" || typeof path !== "string") return false;
   const base = dir.replace(/^\/+|\/+$/g, "").toLowerCase();
@@ -342,6 +378,7 @@ module.exports = {
   defaultLayout,
   normalizeLayout,
   packRows,
+  fitWall,
   inside,
   excluded,
   visibleNote,

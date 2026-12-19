@@ -63572,7 +63572,7 @@ var require_helm_desk_art = __commonJS({
       </div>
     </header>
     <main id="surface">
-      <div id="board" aria-label="\u9996\u9875\u6302\u5899"></div>
+      <div id="wallFrame"><div id="wallStage"><div id="board" aria-label="\u9996\u9875\u6302\u5899"></div></div></div>
       <p class="desk-slogan"><strong>\u5728 0 \u4E0E 1 \u4E4B\u95F4\uFF0C\u7559\u4E00\u6247\u5411\u9633\u7684\u7A97\u3002</strong></p>
     </main>
     <main id="pageFrame" hidden>
@@ -69794,6 +69794,37 @@ var require_helm_desk_model = __commonJS({
       }
       return rows;
     }
+    function fitWall(layout, width, height, hostHeight = height, fontSize = 16) {
+      if (!(width > 0 && height > 0) || !layout.length) {
+        const columns = columnCount(width);
+        return { columns, rows: packRows(layout, columns), scale: 1, width, height };
+      }
+      const font = Math.max(1, fontSize / 16);
+      const rowHeight = Math.max(352, Math.min(460, 190 + hostHeight * 0.22)) * font;
+      const allLarge = layout.every((card) => card.size === "L");
+      const preferred = width > 3.25 * height ? MAX_CARDS2 : columnCount(width);
+      const desktopScale = Math.max(1, Math.min(width / 1440, height / 980) / font);
+      let best;
+      for (let columns = 1; columns <= MAX_CARDS2; columns++) {
+        const rows = packRows(layout, columns);
+        if (!rows.some((row) => row.at(-1).col + row.at(-1).span === columns)) continue;
+        const tracks = allLarge && columns > 1 ? columns / 2 : columns;
+        const pitch = tracks < 3 ? 294 : 282;
+        const room = Math.min(width / (tracks * pitch * font), height / (rows.length * rowHeight));
+        const score = Math.min(1, room) - 0.01 * Math.abs(tracks - preferred);
+        if (best && best.score >= score) continue;
+        const scale = Math.min(desktopScale, room);
+        best = {
+          columns,
+          rows,
+          scale,
+          score,
+          width: Math.min(width / scale, tracks * 560 * font),
+          height: Math.min(height / scale, rows.length * 560 * font)
+        };
+      }
+      return best;
+    }
     function inside(path, dir) {
       if (!dir || !path || typeof dir !== "string" || typeof path !== "string") return false;
       const base = dir.replace(/^\/+|\/+$/g, "").toLowerCase();
@@ -70007,6 +70038,7 @@ var require_helm_desk_model = __commonJS({
       defaultLayout,
       normalizeLayout,
       packRows,
+      fitWall,
       inside,
       excluded,
       visibleNote,
@@ -70713,7 +70745,14 @@ var require_helm_desk_ui = __commonJS({
     function paper(d, card, position) {
       const [status, body, foot] = cardParts(d, card.id, card.size);
       const { title, icon: symbol, tag } = CARDS2[card.id];
-      return `<div class="paperTop">${span("TAG-" + String(position).padStart(2, "0"))}${span(tag)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+      const zoom = btn(
+        "zoomPaper",
+        icon(d.zoomedCard ? "restoreShelf" : "expandShelf"),
+        card.id,
+        "paperZoom",
+        d.zoomedCard ? "\u8FD4\u56DE\u5168\u90E8\u6302\u5361" : "\u653E\u5927" + title
+      );
+      return `<div class="paperTop">${span("TAG-" + String(position).padStart(2, "0"))}${span(tag)}${zoom}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
     }
     function timeline(d, all = false) {
       let last2 = "";
@@ -73209,27 +73248,40 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #new .ico{stroke-width:2.1}
 .mobileMenu,.timelineHead .square{display:none}
 #surface{
-  flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;isolation:isolate;container-type:inline-size;
+  flex:1;min-height:0;display:flex;flex-direction:column;overflow:clip;position:relative;isolation:isolate;container-type:inline-size;
   --slogan-space:clamp(32px,3.8cqh,44px);
   background:transparent;
 }
+#wallFrame{
+  flex:1;min-height:0;min-width:0;position:relative;overflow:clip;
+  margin-inline:var(--pet-left,0px) var(--pet-right,0px)
+}
+#wallStage{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--wall-scale,1));
+  transform-origin:center;container-type:inline-size
+}
 .desk-slogan{
-  margin:0;min-height:var(--slogan-space);padding:0 12px 8px;text-align:center;
+  margin:0;flex:none;min-height:max(var(--slogan-space),var(--pet-bottom,0px));padding:0 12px 8px;
+  align-content:center;text-align:center;
   font:clamp(13px,1.5cqw,15px)/1.5 Georgia,"Songti SC","STSong","Noto Serif CJK SC",serif;
   color:var(--dim);letter-spacing:.08em;text-wrap:balance;
   text-shadow:0 1px 3px rgb(var(--veil)/.8);
 }
 .desk-slogan strong{font-weight:600}
-#surface::after{content:"";display:block;height:var(--pet-gutter,0px)}
+#surface[data-pet-edge="center"] .desk-slogan{align-content:end;padding-bottom:5px}
+@container (max-width:540px){
+  #surface[data-pet-edge="right"] .desk-slogan{padding-right:min(var(--pet-bottom),34%)}
+  #surface[data-pet-edge="left"] .desk-slogan{padding-left:min(var(--pet-bottom),34%)}
+}
 :host-context(.theme-dark) .desk-slogan{color:#fff4db;text-shadow:0 1px 3px #231b11}
 #board{
   --rH:clamp(39px,5.25cqh,59px);--gap:clamp(17px,2.6cqw,42px);
   --inset:clamp(15px,1.96cqw,32px);--pad:clamp(24px,3.55cqw,68px);
   --fs:clamp(.86rem,1.44cqw,1.01rem);
-  height:calc(100% - var(--slogan-space));min-height:min-content;width:100%;padding:clamp(13px,2.55cqh,35px) 0 clamp(17px,2.1cqh,30px);
-  display:grid;grid-template-rows:repeat(2,minmax(328px,1fr));gap:clamp(12px,2.1cqh,31px);
+  height:100%;min-height:0;width:100%;padding:clamp(13px,2.55cqh,35px) 0 clamp(17px,2.1cqh,30px);
+  display:grid;grid-template-rows:repeat(var(--rows,2),minmax(0,1fr));gap:clamp(12px,2.1cqh,31px);
 }
-.strand{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 var(--pad);gap:var(--gap)}
+.strand{position:relative;display:grid;grid-template-columns:repeat(var(--columns,3),minmax(0,1fr));padding:0 var(--pad);gap:var(--gap)}
 .cord{position:absolute;z-index:0;top:0;left:.3%;width:99.4%;height:var(--rH);pointer-events:none}
 .cord svg{width:100%;height:100%;filter:drop-shadow(1px 3px 1.8px #592f1270)}
 .cord i{position:absolute;top:20%;width:clamp(9px,1.08cqw,15px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 24%,#ffefd0,#ce9f65 13%,#875426 40%,#432714 72%,#2a1711);box-shadow:1px 2px 2px #401e1294,4px 7px 7px #3d210e4d;transform:translate(-50%,-50%)}
@@ -73265,6 +73317,14 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 }
 .paper::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.055;pointer-events:none;background:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect filter='url(%23n)' width='100%25' height='100%25'/%3E%3C/svg%3E")}
 .paperTop{font:500 clamp(.68rem,1.18cqw,.8rem)/1.1 "Helvetica Neue",Arial,sans-serif;color:#8f8b79;letter-spacing:.13em;display:flex;justify-content:space-between}
+.paperZoom{display:none}
+#board[data-compact=true] .paperTop{position:relative;padding-right:22px}
+#board[data-compact=true] .paperZoom{
+  position:absolute;inset:-11px 0 -7px;display:flex;justify-content:flex-end;
+  color:var(--forest);cursor:zoom-in;border-radius:3px
+}
+#board[data-compact=true] .paperZoom .ico{width:16px;height:16px}
+#board[data-zoomed=true] .paperZoom{cursor:zoom-out}
 .cardTitle{display:flex;align-items:center;gap:8px;margin:clamp(12px,2cqh,24px) 0 clamp(8px,1.3cqh,16px);height:27px}
 .cardTitle h2{font-size:clamp(1rem,1.85cqw,1.28rem);letter-spacing:.015em;font-weight:680;white-space:nowrap;line-height:1.2;color:#262d25}
 .cardTitle>.ico{color:var(--forest);width:1.38em;height:1.38em;stroke-width:2}
@@ -73448,7 +73508,7 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   .mountains{height:65px}
 }
 @container desk (max-height:760px){
-  #board{padding:12px 0 19px;gap:10px;--rH:36px;grid-template-rows:repeat(2,minmax(306px,1fr))}
+  #board{padding:16px 0 19px;gap:10px;--rH:36px}
   .paper{padding-top:15px}.paper footer{min-height:37px}
   .cardTitle{margin:10px 0 7px}.chart{height:47px}
   .navLink{height:32px}.navgroup{margin-top:14px}.brand{height:58px}
@@ -73460,15 +73520,16 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
   :is(.c3,.c7) footer{font-size:.85em}
   .c1 .task{font-size:.95em;gap:7px}
 }
-#board[data-cols="2"]{grid-template-rows:repeat(3,minmax(385px,1fr));--gap:3.8cqw;--pad:5cqw;--inset:3cqw;--fs:.94rem;--rH:46px}
-#board[data-cols="2"] .strand{grid-template-columns:repeat(2,minmax(0,1fr))}
-#board[data-cols="2"] .clipSlot{--sag:.79}
-#board[data-cols="1"]{grid-template-rows:repeat(6,minmax(365px,1fr));--pad:max(7cqw,calc(50cqw - 198px));--inset:clamp(17px,5cqw,27px);--fs:.93rem;--rH:44px}
-#board[data-cols="1"] .strand{grid-template-columns:minmax(0,1fr)}
-#board[data-cols="1"] .clipSlot{--sag:.88}
-#board:not([data-cols="3"]) .paper footer{min-height:48px}
-#board:not([data-cols="3"]) .bookCover{width:36px}
-#board:not([data-cols="3"]) .mountains{height:90px}
+#board[data-cols="2"]{--gap:3.6cqw;--pad:4cqw;--inset:2.7cqw;--fs:.91rem;--rH:40px}
+#board[data-cols="1"]{--pad:6cqw;--inset:clamp(15px,5cqw,27px);--fs:.93rem;--rH:42px}
+#board:is([data-cols="4"],[data-cols="5"],[data-cols="6"]){
+  padding-top:calc(.58 * var(--rH));
+  --gap:clamp(16px,1.6cqw,30px);--pad:clamp(24px,2.5cqw,50px);--inset:clamp(15px,1.25cqw,24px);
+  --fs:clamp(.86rem,4.8cqw / var(--columns),1.01rem)
+}
+#board:is([data-cols="4"],[data-cols="5"],[data-cols="6"]) .cardTitle h2{font-size:1.05rem}
+#board:is([data-cols="1"],[data-cols="2"]) .bookCover{width:36px}
+#board:is([data-cols="1"],[data-cols="2"]) .mountains{height:90px}
 @container desk (max-width:790px){
   #tools{padding-inline:10px;gap:8px}.toolEnd{gap:6px}
   #breeze span,#radar span{display:none}
@@ -73843,24 +73904,13 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .desk{position:absolute;inset:0;color-scheme:light;font-size:16px;line-height:1.5;text-align:left}
 #shell,#memory{height:100%;min-height:0}
 #memory{position:absolute;inset:0;isolation:isolate}
-#board{grid-template-rows:repeat(var(--rows,2),minmax(353px,1fr))}
-#board[data-cols="2"]{grid-template-rows:repeat(var(--rows,3),minmax(380px,1fr))}
-#board[data-cols="1"]{grid-template-rows:repeat(var(--rows,6),minmax(365px,1fr))}
 #board .clipSlot.size-S .paper{align-self:flex-start;min-height:220px;height:82%}
 #board .strand{grid-template-rows:minmax(0,1fr);min-height:0}
 #board .clipSlot{min-height:0}
 #board .c7 .book{flex:1 1 0;min-height:0;max-height:80px}
 #board .c7 .bookCover{max-height:100%;object-fit:contain}
 #board .c7 .readValue{margin:1px 0 3px}
-#board[data-rows="1"]{max-height:clamp(405px,54cqh,540px)}
 #board[data-rows="0"]{display:grid;grid-template-rows:1fr;place-items:center}
-/* Extra strands scroll below the fold. Their minimum height needs to grow
-   with the header, footer, and paper margins on taller displays. */
-@container desk (min-height:780px){
-  #board:not([data-rows="0"],[data-rows="1"],[data-rows="2"]){
-    grid-template-rows:repeat(var(--rows),minmax(clamp(380px,42cqh,460px),1fr))
-  }
-}
 .emptyWall .solid{padding:10px 20px}
 #board .c1 .paperBody{container:focus-body / size}
 #board .c1.size-S .cardTitle{margin-block:8px 4px}
@@ -73891,9 +73941,6 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board .c1 .taskList:has(.taskQueue){flex:1;min-height:0;gap:2px}
 #board .c1 .taskList:has(.taskQueue) .chosen{flex:none}
 #board .c1 .taskList:has(.taskQueue) + .waitingBox{flex:none;gap:3px;margin:0;padding-top:5px}
-#board .c1:last-child .waitingBox:has(.taskAll){
-  padding-inline-end:clamp(0px,var(--pet-gutter,0px),min(29%,100% - 12em))
-}
 .taskQueue{
   display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:min(calc(100% / var(--task-rows)),2.25em);
   flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overflow-anchor:none;scroll-snap-type:y proximity;
@@ -74024,7 +74071,6 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #timeline .event{line-height:1.55}
 #timeline .archive{height:44px;padding-right:calc(2 * var(--pet-clearance,0px))}
 @container desk (max-height:780px){
-  #board[data-cols="3"]{grid-template-rows:repeat(var(--rows,2),minmax(322px,1fr))}
   #board :is(.c5,.c8) .cardTitle h2{font-size:1rem}
 }
 @container (max-width:940px){
@@ -74236,7 +74282,6 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 /* \u7B2C\u4E94\u5F20\u6302\u5361\u3002\u56FA\u5B9A\u9898\u56FE\u4E0E\u6B63\u6587\u7684\u7A7A\u95F4\uFF0C\u6362\u6E90\u548C\u79BB\u7EBF\u65F6\u90FD\u4E0D\u6539\u53D8\u7EB8\u5F20\u9AD8\u5EA6\u3002 */
 .lowCard{container:low / size;min-height:0;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
 .c5 .paper:has(.lowCard) .cardTitle{margin-bottom:2px}
-#board :is(.c5,.c8):last-child .paper footer{padding-inline-end:clamp(0px,var(--pet-gutter,0px),27%)}
 .lowScene{
   position:relative;flex:1 1 0;min-height:0;max-height:9em;margin:0 -10px;pointer-events:none;
   background:var(--low-scene) center 55% / cover no-repeat;mix-blend-mode:multiply;
@@ -74267,7 +74312,6 @@ button.inkCell:not(:disabled):hover,.inkCell[aria-pressed=true],.inkCell:focus-v
 @container low (min-width:26em){
   .lowScene{background-size:100% auto}
   .c5 .lowStory{flex-direction:row;gap:1em;justify-content:flex-start;align-items:center}
-  .c5:last-child .lowStory{padding-inline-end:clamp(0px,var(--pet-gutter,0px),17%)}
   .lowMeta{flex:none}.lowMeta small{display:none}
 }
 @container low (min-height:16em){
@@ -74506,8 +74550,7 @@ var require_helm_desk2 = __commonJS({
       visibleNote,
       eligiblePath,
       viewData,
-      packRows,
-      columnCount,
+      fitWall,
       radar,
       timerAction,
       addEvent
@@ -74644,8 +74687,8 @@ var require_helm_desk2 = __commonJS({
         this.resize = new this.win.ResizeObserver(() => {
           if (this.disposed) return;
           this.syncMascotClearance();
-          const cols = columnCount(this.$("surface").clientWidth);
-          if (this.columns !== cols) this.board();
+          this.wallFont = parseFloat(this.win.getComputedStyle?.(host.ownerDocument.documentElement).fontSize) || 16;
+          if (!this.page) this.board(true);
           if (this.page) this.view.applyLayout?.();
           if (this.outerWidth !== host.clientWidth) {
             this.outerWidth = host.clientWidth;
@@ -74677,6 +74720,7 @@ var require_helm_desk2 = __commonJS({
           this.visibility.observe(host);
         }
         this.resize.observe(this.$("surface"));
+        this.resize.observe(this.$("wallFrame"));
         this.resize.observe(this.$("pageFrame"));
         this.resize.observe(this.$("timeline"));
         this.motion = this.win.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -74698,6 +74742,7 @@ var require_helm_desk2 = __commonJS({
         if (this.closeGallery) this.exitPhotos();
         this.close();
         this.hidePanels();
+        this.zoomedCard = null;
         this.page = page;
         this.$("surface").hidden = !!page;
         this.$("pageFrame").hidden = !page;
@@ -75061,18 +75106,33 @@ var require_helm_desk2 = __commonJS({
         }
         if (canvas) renderLandscape(canvas);
       }
-      board() {
+      board(resizing = false) {
         if (this.page) return this.paintLandscape();
         if (this.$("shell").hidden || this.offscreen) return;
+        const frame = this.$("wallFrame");
+        const width = frame.clientWidth;
+        const height = frame.clientHeight;
+        if (!width || !height) return;
+        const stage = this.$("wallStage");
         const board = this.$("board");
-        const columns = this.columns = columnCount(this.$("surface").clientWidth);
-        const rows = packRows(this.data.layout, columns);
-        const shape = JSON.stringify([columns, this.data.layout, this.data.rope]);
+        if (this.zoomedCard && !this.hasCard(this.zoomedCard)) this.zoomedCard = null;
+        const layout = this.zoomedCard ? [{ id: this.zoomedCard, size: "M" }] : this.data.layout;
+        const fit = fitWall(layout, width, height, this.host.clientHeight, this.wallFont);
+        const { columns, rows } = fit;
+        this.columns = columns;
+        stage.style.width = fit.width + "px";
+        stage.style.height = fit.height + "px";
+        stage.style.setProperty("--wall-scale", fit.scale);
+        board.dataset.compact = String(fit.scale < 0.88 || !!this.zoomedCard);
+        board.dataset.zoomed = String(!!this.zoomedCard);
+        const shape = JSON.stringify([columns, layout, this.data.rope]);
+        if (resizing && this.shape === shape) return;
         if (this.shape !== shape) {
           this.shape = shape;
           this.cards.clear();
           board.dataset.cols = columns;
           board.dataset.rows = rows.length;
+          board.style.setProperty("--columns", columns);
           board.style.setProperty("--rows", Math.max(rows.length, 1));
           board.innerHTML = !rows.length ? '<div class="emptyWall">' + btn("layout", icon("plus") + "\u9009\u62E9\u9996\u9875\u6302\u5361", "", "solid") + "</div>" : rows.map(
             (row, i) => `<section class="strand">${Art.rope(i, this.data.rope)}${row.map((c) => {
@@ -75081,14 +75141,14 @@ var require_helm_desk2 = __commonJS({
               return `<div class="clipSlot c${c.id} size-${c.size}" data-col="${c.col}" data-row="${i}" style="grid-column:span ${c.span};--sag:${sag.toFixed(3)}"><article class="paper" aria-label="\u7EB8\u5361 ${c.id}"><div class="paperTop"></div><div class="cardTitle"></div><div class="paperBody"></div><footer></footer></article><i class="clothespin" aria-hidden="true"></i></div>`;
             }).join("")}</section>`
           ).join("");
-          for (const card of this.data.layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
+          for (const card of layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
           this.trendVisibility?.disconnect();
           if (this.cards.has(3)) this.trendVisibility?.observe(this.cards.get(3));
           this.wind.attach();
         }
-        for (const [index, card] of this.data.layout.entries()) {
+        for (const card of layout) {
           const el = this.cards.get(card.id);
-          const html = paper(this, card, index + 1);
+          const html = paper(this, card, this.data.layout.findIndex((item) => item.id === card.id) + 1);
           if (el.deskHTML === html) continue;
           const tmp = this.host.ownerDocument.createElement("template");
           tmp.innerHTML = html;
@@ -75112,6 +75172,12 @@ var require_helm_desk2 = __commonJS({
         }
         this.paintLandscape();
         this.renderTimer();
+      }
+      zoomPaper(id) {
+        if (!this.hasCard(id)) return;
+        this.zoomedCard = this.zoomedCard === id ? null : id;
+        this.board();
+        this.cards.get(id)?.querySelector(".paperZoom")?.focus({ preventScroll: true });
       }
       tickTrends() {
         if (this.disposed || this.page || this.closeGallery || this.offscreen || this.trendsHidden || this.dialog.open || this.motion?.matches || this.data.trendPaused) return;
@@ -75144,7 +75210,10 @@ var require_helm_desk2 = __commonJS({
         const dock = this.plugin.mascot?.dockEl;
         if (!dock || dock.ownerDocument !== timeline2.ownerDocument) {
           timeline2.style.setProperty("--pet-clearance", "0px");
-          surface.style.setProperty("--pet-gutter", "0px");
+          surface.dataset.petEdge = "";
+          surface.style.setProperty("--pet-left", "0px");
+          surface.style.setProperty("--pet-right", "0px");
+          surface.style.setProperty("--pet-bottom", "0px");
           return;
         }
         const pet = dock.getBoundingClientRect();
@@ -75155,8 +75224,16 @@ var require_helm_desk2 = __commonJS({
         timeline2.style.setProperty("--pet-clearance", shift + "px");
         const wall = surface.getBoundingClientRect();
         const atFoot = pet.width && pet.left < wall.right && pet.right > wall.left && pet.bottom >= wall.bottom - 90 && pet.top < wall.bottom;
-        const gutter = atFoot ? Math.max(0, wall.bottom - pet.top - 38) : 0;
-        surface.style.setProperty("--pet-gutter", gutter + "px");
+        const left = pet.right - wall.left + 4;
+        const right = wall.right - pet.left + 4;
+        const edge = Math.min(left, right) < wall.width * 0.4 ? left < right ? "left" : "right" : "";
+        const side = atFoot && wall.width > wall.height && edge;
+        const below = atFoot && !side;
+        surface.style.setProperty("--pet-left", (side === "left" ? left : 0) + "px");
+        surface.style.setProperty("--pet-right", (side === "right" ? right : 0) + "px");
+        const clearance = below ? Math.min(wall.height * 0.55, wall.bottom - pet.top + 4) : 0;
+        surface.style.setProperty("--pet-bottom", clearance + "px");
+        surface.dataset.petEdge = below ? edge || "center" : "";
       }
       togglePanel(nav) {
         const id = nav ? "Nav" : "Timeline";
@@ -75299,7 +75376,11 @@ var require_helm_desk2 = __commonJS({
       keydown(e) {
         if (e.isComposing || e.keyCode === 229 || this.closeGallery) return;
         if (e.key === "Escape") {
-          if (!this.dialog.open) this.hidePanels();
+          if (!this.dialog.open) {
+            if (this.zoomedCard && !this.root.matches(".showNav,.showTimeline") && this.$("modeMenu").hidden) {
+              this.zoomPaper(this.zoomedCard);
+            } else this.hidePanels();
+          }
           e.stopPropagation();
           return;
         }
@@ -75342,10 +75423,12 @@ var require_helm_desk2 = __commonJS({
             switch (name) {
               case "close":
                 return this.close();
+              case "zoomPaper":
+                return this.zoomPaper(Number(id));
               case "home":
                 this.hidePanels();
                 if (this.page) return this.view.go("home");
-                this.$("surface").scrollTop = 0;
+                if (this.zoomedCard) this.zoomPaper(this.zoomedCard);
                 return;
               case "manageShelf":
                 this.hidePanels();

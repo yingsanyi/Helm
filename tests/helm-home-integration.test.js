@@ -66,8 +66,9 @@ function deskHost() {
         remove: (...names) => names.forEach((name) => this.classes.delete(name)),
         toggle: (name, enabled = !this.classes.has(name)) => enabled ? this.classes.add(name) : this.classes.delete(name)
       };
-      this.style = { setProperty() {} };
+      this.style = { setProperty(name, value) { this[name] = value; } };
       this.clientWidth = 1000;
+      this.clientHeight = 800;
       this.isConnected = true;
     }
     append(node) { this.children.push(node); }
@@ -376,16 +377,83 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.equal(desk.moduleData.notes.size, 1);
   assert.doesNotMatch(desk.cards.get(6).deskHTML, /Research/);
   assert.doesNotMatch(desk.cards.get(4).deskHTML, /test&lt;/);
-  for (const [width, columns] of [[836, 3], [835, 2], [595, 2], [594, 1]]) {
-    desk.$("surface").clientWidth = width;
+  for (const [width, height, columns] of [[966, 800, 3], [966, 520, 3], [620, 1100, 2], [350, 2100, 1]]) {
+    const frame = desk.$("wallFrame");
+    frame.clientWidth = width;
+    frame.clientHeight = height;
     desk.resize.trigger();
     assert.equal(desk.columns, columns);
     assert.equal(desk.cards.size, 6);
+    const stage = desk.$("wallStage").style;
+    assert.ok(parseFloat(stage.width) * stage["--wall-scale"] <= width + .01);
+    assert.ok(parseFloat(stage.height) * stage["--wall-scale"] <= height + .01);
   }
   await desk.action("timeline");
   assert.equal(desk.root.classList.contains("showTimeline"), true);
   desk.$("scrim").onclick();
   assert.equal(desk.root.classList.contains("showTimeline"), false);
+});
+
+test("height-only pane resizing scales intact cards and zoom is local to the current view", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const previous = structuredClone(plugin.hostData);
+  const frame = desk.$("wallFrame");
+  const stage = desk.$("wallStage");
+  const first = desk.cards.get(1);
+  const scale = stage.style["--wall-scale"];
+  frame.clientHeight = 510;
+  desk.resize.trigger();
+  assert.ok(stage.style["--wall-scale"] < scale);
+  assert.equal(desk.cards.get(1), first);
+  frame.clientWidth = 390;
+  desk.resize.trigger();
+  assert.equal(desk.$("board").dataset.compact, "true");
+  await desk.action("zoomPaper", "5");
+  assert.deepEqual([...desk.cards.keys()], [5]);
+  assert.match(desk.cards.get(5).deskHTML, /TAG-05.*返回全部挂卡/);
+  await desk.action("zoomPaper", "5");
+  assert.deepEqual([...desk.cards.keys()], [1, 2, 3, 4, 5, 6]);
+  await desk.action("zoomPaper", "1");
+  await desk.action("home");
+  assert.equal(desk.cards.size, 6);
+  frame.clientHeight = 0;
+  desk.resize.trigger();
+  assert.equal(desk.cards.size, 6);
+  frame.clientHeight = 730;
+  desk.resize.trigger();
+  assert.ok(parseFloat(stage.style.height) * stage.style["--wall-scale"] <= 730.01);
+  assert.deepEqual(plugin.hostData, previous);
+});
+
+test("the wall reserves room on the side or bottom for the dock and releases it when hidden", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const wall = desk.$("surface");
+  const rail = desk.$("timeline");
+  const dock = { width: 74, top: 16, bottom: 90, left: 224, right: 298 };
+  let height = 134;
+  const location = () => ({ ...dock, top: height - 118, bottom: height - 44 });
+  wall.getBoundingClientRect = () => ({ left: 0, right: 320, width: 320, height, bottom: height });
+  rail.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0 });
+  plugin.mascot = { dockEl: { ownerDocument: rail.ownerDocument, getBoundingClientRect: location } };
+  desk.syncMascotClearance();
+  assert.equal(wall.style["--pet-right"], "100px");
+  assert.equal(wall.style["--pet-bottom"], "0px");
+  height = 518;
+  desk.syncMascotClearance();
+  assert.equal(wall.dataset.petEdge, "right");
+  assert.equal(wall.style["--pet-bottom"], "122px");
+  Object.assign(dock, { left: 10, right: 84 });
+  desk.syncMascotClearance();
+  assert.equal(wall.dataset.petEdge, "left");
+  Object.assign(dock, { left: 123, right: 197 });
+  desk.syncMascotClearance();
+  assert.equal(wall.dataset.petEdge, "center");
+  plugin.mascot = null;
+  desk.syncMascotClearance();
+  assert.equal(wall.style["--pet-bottom"], "0px");
+  assert.equal(wall.dataset.petEdge, "");
 });
 
 test("layout edits remain drafts, allow the first slot to move, and never save an incomplete replacement", async (t) => {

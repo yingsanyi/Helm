@@ -1,9 +1,9 @@
 {
   "version": "0.1.7",
-  "sources": "1e9ce6bd1af371656036ea25b346a2c74344d77751414ea4908661145c40b7cd",
+  "sources": "e390a9966748066e65e5efc0965ebe689201deb0348c476ea209ee568a0d858c",
   "esbuild": "0.28.2",
   "products": {
-    "main.js": "324870c86f8dc95859a79bdbc215ffe95649d93bd1e70f6868c411bd5a7cce05",
+    "main.js": "8eb47722c9066fa182f5a53dee316408e78867981ddea38f3f3852b3859ec5fb",
     "styles.css": "1d6bcabdd6eea611c0655446d1296a5f65b799ea10d10e87340623b7d6e49eab",
     "manifest.json": "716ade218c1cb2aba1b6ff60faa0c51e513d4fa22bd9639be6c453b411e37cf9"
   }

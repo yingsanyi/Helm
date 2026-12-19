@@ -290,7 +290,9 @@ function trendCard(d) {
 function paper(d, card, position) {
   const [status, body, foot] = cardParts(d, card.id, card.size);
   const { title, icon: symbol, tag } = CARDS[card.id];
-  return `<div class="paperTop">${span("TAG-" + String(position).padStart(2, "0"))}${span(tag)}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
+  const zoom = btn("zoomPaper", icon(d.zoomedCard ? "restoreShelf" : "expandShelf"), card.id,
+    "paperZoom", d.zoomedCard ? "返回全部挂卡" : "放大" + title);
+  return `<div class="paperTop">${span("TAG-" + String(position).padStart(2, "0"))}${span(tag)}${zoom}</div><div class="cardTitle">${icon(symbol)}<h2>${title}</h2>${status}</div><div class="paperBody">${body}</div><footer>${foot}</footer>`;
 }
 function timeline(d, all = false) {
   let last = "";

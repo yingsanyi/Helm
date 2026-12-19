@@ -45,7 +45,7 @@ const deskTemplate = `<div id="shell">
       </div>
     </header>
     <main id="surface">
-      <div id="board" aria-label="首页挂墙"></div>
+      <div id="wallFrame"><div id="wallStage"><div id="board" aria-label="首页挂墙"></div></div></div>
       <p class="desk-slogan"><strong>在 0 与 1 之间，留一扇向阳的窗。</strong></p>
     </main>
     <main id="pageFrame" hidden>
