@@ -23,8 +23,8 @@ const deskTemplate = `<div id="shell">
       </div>
     </div>
     <div id="appearance">
-      <button data-action="look"><i data-icon="palette"></i>挂绳与外观<span id="paletteDots" aria-hidden="true"></span></button>
-      <button class="square" data-action="settings" title="插件设置" aria-label="插件设置"><i data-icon="settings"></i></button>
+      <button data-action="look" title="挂绳与外观" aria-label="挂绳与外观"><i data-icon="palette"></i>外观<span id="paletteDots" aria-hidden="true"></span></button>
+      <button data-action="deskSettings" title="工作台设置" aria-label="工作台设置"><i data-icon="settings"></i>设置</button>
     </div>
   </aside>
   <section class="center">
@@ -98,6 +98,8 @@ const Art = (() => {
     grip: '<path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01" stroke-width="3"/>',
     moveDown: '<path d="M12 4v16m-7-7 7 7 7-7"/>',
     expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
+    expandShelf: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>',
+    restoreShelf: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
     trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
     activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',
     distribution: '<path d="M2 19 10 5l8 14H2Zm11.5-8 2.5-4 6 12h-4M7 10l3 2 2.5-2" stroke-linejoin="round"/>',

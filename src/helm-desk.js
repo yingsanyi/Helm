@@ -1,6 +1,6 @@
 const { deskTemplate, Art } = require("./helm-desk-art.js");
 const { createDeskWind } = require("./helm-desk-wind.js");
-const { openInvestmentJournal, isReviewDue } = require("./helm-investment-journal.js");
+const { openInvestmentJournal } = require("./helm-investment-journal.js");
 const { mountPhotoWall } = require("./helm-photo-wall.js");
 const { openSchedule } = require("./helm-desk-schedule.js");
 const {
@@ -117,7 +117,7 @@ class SunDesk extends DeskDialogs {
       if (/^\/f(?:\s|$)/.test(value) && value.length > 2) {
         e.target.value = this.draft.capture = "";
         this.$("modeMenu").hidden = true;
-        this.finance();
+        void this.run(() => this.finance());
         return;
       }
       this.draft.capture = value;
@@ -491,34 +491,76 @@ class SunDesk extends DeskDialogs {
         a,
         (i ? icon(i) : '<i class="dot" style="--dot:#688b76"></i>') + span(title) + (badge ? small(badge) : ""),
         id,
-        "navLink" + (a === active ? " selected" : "")
+        "navLink" + (a === active ? " selected" : ""),
+        title
       );
-    const section = (cn, en, body) => `<div class="navgroup"><h3>${cn} <span>${en}</span></h3>${body}</div>`;
     const tree = this.fileRows("");
+    const focused = this.$("nav").classList.contains("shelfFocus");
+    const focusTitle = focused ? "还原侧栏" : "展开书架";
     const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">书架 <span>LIBRARY</span>' +
+      `<button type="button" data-action="shelfFocus" class="treeIcon" aria-pressed="${focused}" aria-label="${focusTitle}" title="${focusTitle}">${icon(focused ? "restoreShelf" : "expandShelf")}</button>` +
       btn("newModule", icon("plus"), "", "treeIcon", "新建文件夹") +
-      btn("manageShelf", icon("more"), "", "treeIcon", "管理书架") + '</h3><div class="vaultTree">' +
+      btn("manageShelf", icon("more"), "", "treeIcon", "管理书架") + '</h3><div class="vaultTree" role="region" aria-label="书架目录">' +
       (tree || '<button class="treeEmpty" type="button" data-action="newModule">新建文件夹</button>') + "</div></div>";
     const rhythm =
       link("home", this.plugin.settings.classicHome ? "首页" : "首页挂墙", "grid") +
-      link("inbox", "收集箱", "inbox", "", this.view.inboxFiles?.().length) + link("history", "复盘与罗盘", "compass") +
-      link("finance", "理财", "finance", "", isReviewDue(this.plugin) ? "有待复盘" : "");
+      link("inbox", "收集箱", "inbox", "", this.view.inboxFiles?.().length) +
+      link("history", "复盘与罗盘", "compass");
     const studio =
-      link("bindings", "目录绑定", "folder") +
       link("notes", "灵感库", "bulb", "", this.view._cardCount) +
       link("canvas", "画布", "canvas", "", this.view.boardCount?.()) +
-      link("journal", this.plugin.settings.secureJournalName || "拾光日记", "book") +
-      link("templates", "模板箱", "template") +
-      link("more", "更多工具", "settings");
+      link("journal", this.plugin.settings.secureJournalName || "拾光", "book");
     const groups = this.$("groups");
-    const content = section("节律", "RHYTHM", rhythm) + files + section("工坊", "STUDIO", studio);
+    const content = '<div class="navgroup rhythmGroup"><h3>节律 <span>RHYTHM</span></h3>' + rhythm + '</div>' + files +
+      '<div class="navgroup studioGroup"><h3>工坊 <span>STUDIO</span></h3><div class="studioLinks">' + studio + '</div></div>';
     if (groups.deskHTML !== content) {
-      const top = groups.querySelector(".vaultTree")?.scrollTop;
+      const old = groups.querySelector(".vaultTree");
+      if (old?.clientHeight) this.shelfTop = old.scrollTop;
       replaceContent(groups, content);
       this.view.renderNav?.(groups);
-      if (top) groups.querySelector(".vaultTree").scrollTop = top;
+      const shelf = groups.querySelector(".vaultTree");
+      if (shelf) {
+        shelf.onscroll = () => { if (shelf.clientHeight) this.shelfTop = shelf.scrollTop; };
+        this.restoreShelf();
+      }
     }
     this.view._treeDirty = false;
+  }
+  restoreShelf() {
+    const tree = this.$("groups").querySelector(".vaultTree");
+    if (!tree?.clientHeight) return;
+    tree.scrollTop = this.shelfTop || 0;
+    const selected = tree.querySelector(".treeRow.selected");
+    const key = selected?.querySelector(".treeLabel")?.dataset.id;
+    if (selected && key !== this.shelfSelection) this.revealRow(selected, !selected.classList.contains("treeFile"));
+    this.shelfSelection = key;
+  }
+  revealRow(row, expanded) {
+    const tree = row.closest(".vaultTree");
+    if (!tree?.clientHeight) return;
+    const rect = row.getBoundingClientRect();
+    const box = tree.getBoundingClientRect();
+    const space = expanded ? Math.min(3 * rect.height, Math.max(0, box.height - rect.height)) : 0;
+    // Reveal the next few children without scrolling the application or page.
+    if (rect.top < box.top) tree.scrollTop += rect.top - box.top;
+    else if (rect.bottom + space > box.bottom) tree.scrollTop += rect.bottom + space - box.bottom;
+    this.shelfTop = tree.scrollTop;
+  }
+  toggleShelfFocus() {
+    const groups = this.$("groups");
+    const tree = groups.querySelector(".vaultTree");
+    if (tree) {
+      const limit = tree.scrollHeight - tree.clientHeight;
+      if (limit > 0) this.shelfAtEnd = limit - tree.scrollTop < 2;
+    }
+    this.$("nav").classList.toggle("shelfFocus");
+    this.nav();
+    const resized = groups.querySelector(".vaultTree");
+    if (resized && this.shelfAtEnd) {
+      resized.scrollTop = resized.scrollHeight;
+      this.shelfTop = resized.scrollTop;
+    }
+    groups.querySelector('[data-action="shelfFocus"]')?.focus({ preventScroll: true });
   }
   fileRows(path, depth = 0) {
     const indent = 'style="--depth:' + Math.min(depth, 6) + '"';
@@ -676,6 +718,7 @@ class SunDesk extends DeskDialogs {
         void this.plugin.persistSettings?.();
       } else this.view.timeline?.saveSettingsPatch({ collapsed });
     }
+    if (nav) this.restoreShelf();
   }
   async photos() {
     if (this.closeGallery) return;
@@ -707,9 +750,10 @@ class SunDesk extends DeskDialogs {
     this.wind.attach();
     this.refresh();
   }
-  finance() {
+  async finance() {
     this.close();
     this.hidePanels();
+    if (!await this.ensureFinanceFolder() || !this.active) return;
     openInvestmentJournal(this.plugin, () => this.store.notify());
   }
   modes() {
@@ -717,6 +761,7 @@ class SunDesk extends DeskDialogs {
     const options = folderOptions(this.view);
     const research = this.plugin.moduleFolder ? this.plugin.moduleFolder("research") : suggestedFolder(options, "科研");
     menu.innerHTML = modes
+      .filter((m) => m !== "理财" || this.data.layout.some((item) => item.id === 8))
       .map((m) =>
         btn(
           "mode",
@@ -963,14 +1008,11 @@ class SunDesk extends DeskDialogs {
             this.nav();
             const toggle = [...this.$("groups").querySelectorAll('[data-action="toggleFolder"]')].find((b) => b.dataset.id === id);
             toggle?.focus({ preventScroll: true });
-            if (toggle && this.expanded.has(key)) {
-              const tree = toggle.closest(".vaultTree");
-              const row = toggle.closest(".treeRow").getBoundingClientRect();
-              const box = tree.getBoundingClientRect();
-              if (row.bottom + 2 * row.height > box.bottom) tree.scrollTop += row.top - box.top;
-            }
+            if (toggle) this.revealRow(toggle.closest(".treeRow"), this.expanded.has(key));
             return;
           }
+          case "shelfFocus":
+            return this.toggleShelfFocus();
           case "bindings":
             this.close();
             this.hidePanels();

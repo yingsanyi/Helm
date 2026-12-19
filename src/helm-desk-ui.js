@@ -5,6 +5,7 @@ const { moduleCard } = require("./helm-module-counts.js");
 const { signal, trendHeadlines, trendLabel } = require("./helm-trend-flow.js");
 const { localDay, daysFrom, PHASES, readingWeek, CARDS } = require("./helm-desk-model.js");
 const { makeTaskRef } = require("./helm-tasks.js");
+const { isReviewDue } = require("./helm-investment-data.js");
 const { icon } = Art;
 const escape = (text) =>
   String(text ?? "").replace(
@@ -170,19 +171,22 @@ function cardParts(d, id, size) {
       ];
     case 5:
       return lowCard(d);
-    case 8:
+    case 8: {
+      const needsFolder = d.plugin.moduleFolder?.("finance") === null;
+      const hint = needsFolder ? "绑定或新建理财目录" : isReviewDue(d.plugin) ? "有待复盘" : "解锁后查看财务概览";
       return [
-        '<div class="recentTools">' + square("finance", "", "eyeOff", "解锁理财微瞰") +
+        '<div class="recentTools">' + square("finance", "", needsFolder ? "folder" : "eyeOff", needsFolder ? hint : "解锁理财微瞰") +
           swapTool(d, "lowSwap", 5) + "</div>",
         btn(
           "finance",
           '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>投资手记</strong>' +
-            small("解锁后查看财务概览"),
+            small(hint),
           "",
           "vaultLock"
         ),
-        btn("finance", icon("file") + "决策日记") + mini("finance", "打开手记", "", "textGreen")
+        btn("finance", icon("file") + "决策日记") + mini("finance", needsFolder ? "绑定目录" : "打开手记", "", "textGreen")
       ];
+    }
     case 6:
       return moduleCard(d.moduleData, size);
     case 9:

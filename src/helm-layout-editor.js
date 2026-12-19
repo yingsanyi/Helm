@@ -49,7 +49,9 @@ function layoutMarkup(editor) {
   const { draft, replacing } = editor;
   const count = draft.length;
   const heading = replacing ? "选择要换下的挂卡" : "已选挂卡";
+  const needsFolder = editor.addingFinance() && editor.desk.plugin.moduleFolder?.("finance") === null;
   const hint = replacing ? "「" + CARDS[replacing].title + "」将沿用原位置与尺寸。" :
+    needsFolder ? "保存时请选择投资手记的文件夹，也可以新建。" :
     count ? "拖动或用箭头排序。移出挂卡会保留内容。" : "从模块库添加挂卡，或恢复默认布局。";
   const rows = draft.map((item, i) => replacing ?
     btn("replaceCard", span(String(i + 1).padStart(2, "0")) + cardName(item.id) + span("替换"),
@@ -81,6 +83,10 @@ class LayoutEditor {
     this.original = JSON.stringify(this.draft);
     this.expanded = new Set([0, 1]);
     this.replacing = null;
+  }
+
+  addingFinance() {
+    return this.draft.some((item) => item.id === 8) && !this.desk.data.layout.some((item) => item.id === 8);
   }
 
   open() {
@@ -165,6 +171,10 @@ class LayoutEditor {
       case "saveLayout": {
         if (this.replacing || !validLayout(list)) return;
         const layout = copyLayout(list);
+        if (this.addingFinance()) {
+          if (JSON.stringify(this.desk.data.layout) !== this.original) return this.desk.toast("其他窗口已更改布局，请重新打开后再编辑。");
+          if (!await this.desk.ensureFinanceFolder() || !this.panel.isConnected || !this.desk.dialog.open) return;
+        }
         const ok = await this.desk.commit((state) => {
           if (JSON.stringify(state.layout) !== this.original) return false;
           state.layout = layout;

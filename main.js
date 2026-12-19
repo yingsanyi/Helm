@@ -63550,8 +63550,8 @@ var require_helm_desk_art = __commonJS({
       </div>
     </div>
     <div id="appearance">
-      <button data-action="look"><i data-icon="palette"></i>\u6302\u7EF3\u4E0E\u5916\u89C2<span id="paletteDots" aria-hidden="true"></span></button>
-      <button class="square" data-action="settings" title="\u63D2\u4EF6\u8BBE\u7F6E" aria-label="\u63D2\u4EF6\u8BBE\u7F6E"><i data-icon="settings"></i></button>
+      <button data-action="look" title="\u6302\u7EF3\u4E0E\u5916\u89C2" aria-label="\u6302\u7EF3\u4E0E\u5916\u89C2"><i data-icon="palette"></i>\u5916\u89C2<span id="paletteDots" aria-hidden="true"></span></button>
+      <button data-action="deskSettings" title="\u5DE5\u4F5C\u53F0\u8BBE\u7F6E" aria-label="\u5DE5\u4F5C\u53F0\u8BBE\u7F6E"><i data-icon="settings"></i>\u8BBE\u7F6E</button>
     </div>
   </aside>
   <section class="center">
@@ -63622,6 +63622,8 @@ var require_helm_desk_art = __commonJS({
         grip: '<path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01" stroke-width="3"/>',
         moveDown: '<path d="M12 4v16m-7-7 7 7 7-7"/>',
         expandMap: '<path d="M6 18 18 6M6 6h12v12"/>',
+        expandShelf: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/>',
+        restoreShelf: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
         trends: '<path d="M3 19V5m0 14h18M6 14l5-5 3 3 7-8m-6 0h6v6"/>',
         activityWave: '<path d="M2 12h4l3-8 5 16 3-8h5" stroke-linecap="round" stroke-linejoin="round"/>',
         distribution: '<path d="M2 19 10 5l8 14H2Zm11.5-8 2.5-4 6 12h-4M7 10l3 2 2.5-2" stroke-linejoin="round"/>',
@@ -64197,12 +64199,27 @@ var require_helm_investment_data = __commonJS({
       decisions[action.index] = { ...previous, reviews: [...previous.reviews, item] };
       return { ...book, decisions };
     }
-    function containerPath(id) {
+    function containerPath(id, folder = "") {
       if (typeof id !== "string" || !CONTAINER_ID.test(id)) throw new JournalError("\u624B\u8BB0\u5173\u8054\u65E0\u6548\uFF0C\u672A\u8BBF\u95EE\u5176\u4ED6\u6587\u4EF6\u3002");
-      return "helm-" + id + "." + WORKSPACE_EXT2;
+      return (folder ? folder + "/" : "") + "helm-" + id + "." + WORKSPACE_EXT2;
     }
-    function availableIds(vault) {
-      return vault.getFiles().map((file) => /^helm-([a-f0-9]{32})\.helm-workspace$/.exec(file.path)?.[1]).filter(Boolean);
+    function journalFolder(plugin) {
+      const folder = plugin.moduleFolder?.("finance");
+      const configured = plugin.settings?.folderBindings?.finance;
+      if (configured != null && folder !== configured) return null;
+      return folder ?? "";
+    }
+    function availableIds(vault, folder = "") {
+      if (folder === null) return [];
+      const dir = folder ? vault.getAbstractFileByPath(folder) : vault.getRoot?.();
+      const prefix = folder ? folder + "/" : "";
+      const ids = [];
+      for (const file of dir?.children ?? vault.getFiles()) {
+        if (Array.isArray(file.children) || !file.path.startsWith(prefix)) continue;
+        const match = /^helm-([a-f0-9]{32})\.helm-workspace$/.exec(file.path.slice(prefix.length));
+        if (match) ids.push(match[1]);
+      }
+      return ids;
     }
     async function seal(book, session, options, password) {
       const bytes = new TextEncoder().encode(JSON.stringify(book));
@@ -64215,7 +64232,7 @@ var require_helm_investment_data = __commonJS({
         bytes.fill(0);
       }
     }
-    function serial(vault, operation) {
+    function withJournalLock(vault, operation) {
       const pending = queues.get(vault) || Promise.resolve();
       const result2 = pending.then(operation);
       const end = result2.catch(() => {
@@ -64247,6 +64264,7 @@ var require_helm_investment_data = __commonJS({
       constructor(plugin, options = {}) {
         this.plugin = plugin;
         this.vault = plugin.app.vault;
+        this.folder = journalFolder(plugin);
         this.options = { crypto: globalThis.crypto, ...options };
         this.closed = false;
         this.state = null;
@@ -64255,41 +64273,65 @@ var require_helm_investment_data = __commonJS({
       checkActive() {
         if (this.closed) throw new JournalError("\u624B\u8BB0\u5DF2\u9501\u5B9A\u3002");
       }
+      checkLocation(id, file) {
+        if (this.folder === null || this.folder !== journalFolder(this.plugin)) {
+          throw new JournalError("\u7406\u8D22\u76EE\u5F55\u5DF2\u53D8\u66F4\u6216\u4E0D\u53EF\u7528\uFF0C\u8BF7\u6838\u5BF9\u76EE\u5F55\u540E\u91CD\u65B0\u6253\u5F00\u3002");
+        }
+        if (id === void 0) return;
+        const path = containerPath(id, this.folder);
+        if (file?.path !== path || Array.isArray(file.children) || this.vault.getAbstractFileByPath(path) !== file) {
+          throw new JournalError("\u624B\u8BB0\u4F4D\u7F6E\u6709\u53D8\u5316\uFF0C\u8BF7\u6838\u5BF9\u539F\u5BC6\u6587\u6587\u4EF6\u540E\u91CD\u65B0\u6253\u5F00\u3002");
+        }
+      }
+      async readEnvelope(id, file) {
+        this.checkLocation(id, file);
+        const envelope = await this.vault.read(file);
+        this.checkLocation(id, file);
+        return envelope;
+      }
       unlock(password, mode = "open", recoveryId) {
-        return serial(this.vault, async () => {
+        return withJournalLock(this.vault, async () => {
           this.checkActive();
           if (this.state) throw new JournalError("\u624B\u8BB0\u5DF2\u6253\u5F00\u3002");
           const data = await this.plugin.readHostData();
+          this.checkActive();
+          this.checkLocation();
           const bound = data.sunJournal;
+          if (mode !== "open" && bound != null) throw new JournalError("\u5DF2\u6709\u6295\u8D44\u624B\u8BB0\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5E76\u89E3\u9501\u3002");
           let id = bound?.id;
           let file;
-          let envelope;
+          let initial2;
           if (mode === "create") {
-            if (bound != null) throw new JournalError("\u5DF2\u6709\u6295\u8D44\u624B\u8BB0\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5E76\u89E3\u9501\u3002");
+            if (!this.folder) throw new JournalError("\u8BF7\u5148\u7ED1\u5B9A\u7406\u8D22\u76EE\u5F55\uFF0C\u518D\u521B\u5EFA\u6295\u8D44\u624B\u8BB0\u3002");
             if (!password || password.length < 8) throw new JournalError("\u8BF7\u8BBE\u7F6E\u81F3\u5C11 8 \u4E2A\u5B57\u7B26\u7684\u5BC6\u7801\u3002");
             const random2 = this.options.crypto.getRandomValues(new Uint8Array(16));
             id = Array.from(random2, (b) => b.toString(16).padStart(2, "0")).join("");
-            const initial2 = await seal(emptyJournal(), null, this.options, password);
+            initial2 = await seal(emptyJournal(), null, this.options, password);
             this.checkActive();
-            file = await this.vault.create(containerPath(id), initial2);
-            envelope = await this.vault.read(file);
-            if (envelope !== initial2) throw new JournalError("\u65B0\u5EFA\u624B\u8BB0\u6838\u9A8C\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u540E\u91CD\u65B0\u5173\u8054\u3002");
+            this.checkLocation();
+            if (data.sunJournal !== bound) throw new JournalError("\u5DF2\u6709\u6295\u8D44\u624B\u8BB0\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u5E76\u89E3\u9501\u3002");
+            file = await this.vault.create(containerPath(id, this.folder), initial2);
           } else {
-            if (mode === "recover" && bound == null) id = recoveryId;
-            file = this.vault.getAbstractFileByPath(containerPath(id));
+            if (mode === "recover") id = recoveryId;
+            file = this.vault.getAbstractFileByPath(containerPath(id, this.folder));
             if (!file) throw new JournalError("\u672A\u627E\u5230\u5DF2\u5173\u8054\u7684\u624B\u8BB0\uFF0C\u8BF7\u68C0\u67E5\u540C\u6B65\u72B6\u6001\u6216\u6062\u590D\u539F\u5BC6\u6587\u6587\u4EF6\u3002");
-            envelope = await this.vault.read(file);
           }
+          const envelope = await this.readEnvelope(id, file);
+          if (mode === "create" && envelope !== initial2) throw new JournalError("\u65B0\u5EFA\u624B\u8BB0\u6838\u9A8C\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u540E\u91CD\u65B0\u5173\u8054\u3002");
+          this.checkActive();
           const unlocked = await unlockWorkspace(envelope, password, this.options);
           try {
+            this.checkActive();
             const book = readJournal(unlocked);
-            if (file.path !== containerPath(id) || await this.vault.read(file) !== envelope || data.sunJournal !== bound) {
+            if (await this.readEnvelope(id, file) !== envelope || data.sunJournal !== bound || bound && bound.id !== id) {
               throw new JournalError("\u624B\u8BB0\u5DF2\u5728\u5176\u4ED6\u7A97\u53E3\u66F4\u6539\uFF0C\u8BF7\u91CD\u65B0\u89E3\u9501\u3002");
             }
             this.checkActive();
+            this.checkLocation(id, file);
             this.reminderSaved = await publish(this.plugin, data, id, book);
             if (!this.reminderSaved && !bound) throw new JournalError("\u5173\u8054\u4FDD\u5B58\u5931\u8D25\u3002\u8BF7\u91CD\u65B0\u6253\u5F00\u5E76\u9009\u62E9\u5DF2\u6709\u624B\u8BB0\u3002");
             this.checkActive();
+            this.checkLocation(id, file);
             this.state = { id, file, envelope, key: unlocked.key, metadata: unlocked.metadata, book };
           } finally {
             for (const entry of unlocked.entries) entry.bytes.fill(0);
@@ -64298,7 +64340,7 @@ var require_helm_investment_data = __commonJS({
         });
       }
       save(action) {
-        return serial(this.vault, async () => {
+        return withJournalLock(this.vault, async () => {
           this.checkActive();
           const current = this.state;
           if (!current) throw new JournalError("\u8BF7\u5148\u89E3\u9501\u624B\u8BB0\u3002");
@@ -64306,18 +64348,22 @@ var require_helm_investment_data = __commonJS({
           const book = appendJournal(current.book, action);
           const envelope = await seal(book, current, this.options);
           const data = await this.plugin.readHostData();
+          const checkTarget = () => {
+            this.checkLocation(id, file);
+            if (data.sunJournal?.id !== id) throw new JournalError("\u624B\u8BB0\u5173\u8054\u5DF2\u66F4\u6539\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u3002");
+          };
           this.checkActive();
-          if (data.sunJournal?.id !== id || file.path !== containerPath(id)) {
-            throw new JournalError("\u624B\u8BB0\u4F4D\u7F6E\u6709\u53D8\u5316\uFF0C\u672A\u5199\u5165\u3002\u8BF7\u91CD\u65B0\u6253\u5F00\u3002");
-          }
+          checkTarget();
           await this.vault.process(file, (original) => {
             this.checkActive();
+            checkTarget();
             if (original !== current.envelope) throw new JournalError("\u5176\u4ED6\u7A97\u53E3\u5DF2\u4FEE\u6539\u624B\u8BB0\uFF0C\u672A\u8986\u76D6\u3002\u8BF7\u91CD\u65B0\u89E3\u9501\u540E\u518D\u8BD5\u3002");
             return envelope;
           });
-          if (await this.vault.read(file) !== envelope) {
+          if (await this.readEnvelope(id, file) !== envelope) {
             throw new JournalError("\u4FDD\u5B58\u540E\u6838\u9A8C\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u89E3\u9501\u68C0\u67E5\u5185\u5BB9\u3002");
           }
+          checkTarget();
           if (!this.closed) this.state = { ...current, envelope, book };
           this.reminderSaved = await publish(this.plugin, data, id, book);
         });
@@ -64332,6 +64378,8 @@ var require_helm_investment_data = __commonJS({
       InvestmentSession,
       JournalError,
       availableIds,
+      containerPath,
+      withJournalLock,
       isReviewDue,
       pendingDay,
       todayKey,
@@ -64441,8 +64489,10 @@ var require_helm_investment_journal = __commonJS({
         try {
           const data = await this.plugin.readHostData();
           if (!this.session.closed) this.showGate(!data.sunJournal);
-        } catch {
-          if (!this.session.closed) this.contentEl.setText("\u65E0\u6CD5\u8BFB\u53D6\u624B\u8BB0\u8BBE\u7F6E\uFF0C\u8BF7\u68C0\u67E5\u5B58\u50A8\u540E\u91CD\u65B0\u6253\u5F00\u3002");
+        } catch (error) {
+          if (!this.session.closed) {
+            this.contentEl.setText(error instanceof JournalError ? error.message : "\u65E0\u6CD5\u8BFB\u53D6\u624B\u8BB0\u8BBE\u7F6E\uFF0C\u8BF7\u68C0\u67E5\u5B58\u50A8\u540E\u91CD\u65B0\u6253\u5F00\u3002");
+          }
         }
       }
       resetLockTimer() {
@@ -64497,17 +64547,23 @@ var require_helm_investment_journal = __commonJS({
       showGate(first2) {
         this.clearPage();
         this.modalEl.addClass("hij-locked");
+        this.session.checkLocation();
+        const { folder } = this.session;
+        const choices = first2 ? availableIds(this.app.vault, folder) : [];
+        if (first2 && !folder && !choices.length) {
+          this.contentEl.setText("\u8BF7\u5148\u7ED1\u5B9A\u7406\u8D22\u76EE\u5F55\uFF0C\u518D\u521B\u5EFA\u6295\u8D44\u624B\u8BB0\u3002");
+          return;
+        }
         const form = this.contentEl.createEl("form", { attr: { autocomplete: "off" } });
-        const choices = first2 ? availableIds(this.app.vault) : [];
         let source;
         if (choices.length) {
-          source = field(form, "\u5173\u8054\u5DF2\u6709\u624B\u8BB0\uFF0C\u6216\u65B0\u5EFA", "select");
+          source = field(form, folder ? "\u5173\u8054\u5DF2\u6709\u624B\u8BB0\uFF0C\u6216\u65B0\u5EFA" : "\u6062\u590D\u6839\u76EE\u5F55\u4E2D\u7684\u65E7\u7248\u624B\u8BB0", "select");
           for (const id of choices) source.createEl("option", { text: "helm-" + id + ".helm-workspace", attr: { value: id } });
-          source.createEl("option", { text: "\u65B0\u5EFA\u72EC\u7ACB\u624B\u8BB0", attr: { value: "create" } });
+          if (folder) source.createEl("option", { text: "\u65B0\u5EFA\u72EC\u7ACB\u624B\u8BB0", attr: { value: "create" } });
         }
         const hint = form.createEl("p", { cls: "hij-muted" });
         const password = field(form, "\u624B\u8BB0\u5BC6\u7801", "password");
-        const confirmation = first2 ? field(form, "\u518D\u6B21\u8F93\u5165\u5BC6\u7801", "password") : null;
+        const confirmation = first2 && folder ? field(form, "\u518D\u6B21\u8F93\u5165\u5BC6\u7801", "password") : null;
         const confirm = button(form, "\u89E3\u9501", null, true);
         const refresh = () => {
           const creating = first2 && (!source || source.value === "create");
@@ -66575,6 +66631,7 @@ var require_helm_trend_archive = __commonJS({
 var require_helm_folder_bindings = __commonJS({
   "src/helm-folder-bindings.js"(exports2, module2) {
     var { isTaskFileAllowed: isTaskFileAllowed2 } = require_helm_tasks();
+    var { availableIds, containerPath, withJournalLock } = require_helm_investment_data();
     var REPORTS = { github: "GitHub Trending", ai: "AI Trending", low: "\u4F4E\u7A7A\u524D\u6CBF" };
     var DOMAINS = { \u79D1\u7814: "research", \u5DE5\u4F5C: "work", \u65E5\u5E38: "daily" };
     var MODULES = {
@@ -66586,13 +66643,14 @@ var require_helm_folder_bindings = __commonJS({
       canvas: ["\u753B\u5E03", "\u753B\u5E03", "\u65B0\u753B\u5E03\u4FDD\u5B58\u5728\u6B64\u3002\u8BF7\u9009\u62E9\u753B\u5E03\u4E13\u7528\u76EE\u5F55\uFF0C\u7ED1\u5B9A\u540E\u4F1A\u4ECE\u4E66\u67B6\u9690\u85CF\u3002", ["\u767D\u677F", "Canvas", "Boards"]],
       photos: ["\u62FE\u5149\u76F8\u7247\u5899", "\u62FE\u5149\u76F8\u518C", "\u8BF7\u9009\u62E9\u76F8\u518C\u4E13\u7528\u76EE\u5F55\u3002\u7F3A\u5C11\u7D22\u5F15\u65F6\u4F1A\u65B0\u5EFA\uFF0C\u5DF2\u6709\u7167\u7247\u53EF\u5728\u300C\u6DFB\u52A0\u7167\u7247\u300D\u4E2D\u624B\u52A8\u6302\u4E0A\u3002", ["\u7167\u7247", "Photos", "Helm \u7167\u7247\u5899"]],
       journal: ["\u62FE\u5149\u65E5\u8BB0", "\u62FE\u5149\u65E5\u8BB0", "\u9009\u62E9\u540E\u4ECD\u9700\u8BBE\u7F6E\u6216\u9A8C\u8BC1\u8BBF\u95EE\u5BC6\u7801\u3002\u65E5\u8BB0\u4EE5\u666E\u901A Markdown \u4FDD\u5B58\u5728\u672C\u5730\u3002", ["\u65E5\u8BB0", "Journal"]],
+      finance: ["\u7406\u8D22\u624B\u8BB0", "\u6295\u8D44\u624B\u8BB0", "\u8BF7\u9009\u62E9\u624B\u8BB0\u7684\u4FDD\u5B58\u76EE\u5F55\u3002\u521B\u5EFA\u624B\u8BB0\u65F6\u4F1A\u5728\u6B64\u5199\u5165\u72EC\u7ACB\u5BC6\u6587\uFF0C\u5176\u4ED6\u6587\u4EF6\u4FDD\u6301\u539F\u6837\u3002", ["\u7406\u8D22", "\u6295\u8D44", "Finance"]],
       github: ["GitHub \u9879\u76EE", "\u8D8B\u52BF\u65E5\u62A5/GitHub Trending", "\u6BCF\u5929\u4E00\u4EFD\u9879\u76EE\u5BFC\u8BFB\uFF0C\u76F4\u63A5\u4FDD\u5B58\u5728\u6240\u9009\u76EE\u5F55\u3002", ["GitHub"]],
       ai: ["AI \u8BBA\u6587", "\u8D8B\u52BF\u65E5\u62A5/AI Trending", "\u6BCF\u5929\u4E00\u4EFD\u8BBA\u6587\u5BFC\u8BFB\uFF0C\u76F4\u63A5\u4FDD\u5B58\u5728\u6240\u9009\u76EE\u5F55\u3002", ["AI \u8BBA\u6587"]],
       low: ["\u4F4E\u7A7A\u524D\u6CBF", "\u8D8B\u52BF\u65E5\u62A5/\u4F4E\u7A7A\u524D\u6CBF", "\u653F\u7B56\u4E0E\u6280\u672F\u8D44\u8BAF\u5408\u5E76\u6210\u4E00\u4EFD\u65E5\u62A5\uFF0C\u76F4\u63A5\u4FDD\u5B58\u5728\u6240\u9009\u76EE\u5F55\u3002", ["\u4F4E\u7A7A\u7ECF\u6D4E", "\u65E0\u4EBA\u673A"]]
     };
     var special = /* @__PURE__ */ new Set(["cards", "canvas", "photos", "journal"]);
     var legacyCards = "00-Inbox/\u901F\u8BB0";
-    var keys2 = ["todo", "cards", "research", "work", "daily", "canvas"];
+    var keys2 = ["todo", "cards", "research", "work", "daily", "canvas", "finance"];
     var problem = (deskMessage) => Object.assign(new Error(deskMessage), { deskMessage });
     var fold = (p) => p.normalize("NFKC").toLowerCase();
     var inside = (p, base) => p === base || p.startsWith(base + "/");
@@ -66613,7 +66671,7 @@ var require_helm_folder_bindings = __commonJS({
       if (saved.folderBindings && typeof saved.folderBindings === "object") {
         for (const key of keys2) {
           const path = saved.folderBindings[key];
-          if (safePath(path) || key === "todo" && path === "") result2[key] = path;
+          if (safePath(path) || ["todo", "finance"].includes(key) && path === "") result2[key] = path;
         }
         return result2;
       }
@@ -66636,7 +66694,19 @@ var require_helm_folder_bindings = __commonJS({
       if (Object.hasOwn(REPORTS, key)) return plugin.trends?.directory?.(key) || null;
       if (key === "photos") return plugin.settings.sunPhotoFolder || null;
       if (key === "journal") return plugin.settings.secureJournalFolder || null;
+      if (key === "finance" && plugin.settings.folderBindings?.finance == null && journalAt(plugin, "")) return "";
       return plugin.settings.folderBindings?.[key] ?? null;
+    }
+    function journalAt(plugin, folder) {
+      const id = plugin.hostData?.sunJournal?.id;
+      if (!id || typeof folder !== "string") return false;
+      try {
+        const path = containerPath(id, folder);
+        const file = plugin.app.vault.getAbstractFileByPath(path);
+        return file?.path === path && !Array.isArray(file.children);
+      } catch {
+        return false;
+      }
     }
     function allowed(plugin, key, path) {
       if (!Object.hasOwn(MODULES, key) || !safePath(path)) return false;
@@ -66673,6 +66743,10 @@ var require_helm_folder_bindings = __commonJS({
     function boundPath(plugin, key) {
       const path = configured(plugin, key);
       if (key === "todo" && path === "") return "";
+      if (key === "finance") {
+        if (plugin.hostData?.sunJournal != null && !journalAt(plugin, path)) return null;
+        if (path === "") return plugin.hostData?.sunJournal || availableIds(plugin.app.vault).length ? "" : null;
+      }
       if (!path || !exists(plugin.app.vault, path) || !allowed(plugin, key, path)) return null;
       if (key === "photos" && !plugin.app.vault.getAbstractFileByPath(path + "/helm-photos.json")) return null;
       return path;
@@ -66692,11 +66766,24 @@ var require_helm_folder_bindings = __commonJS({
         }
       }
       visit(plugin.app.vault.getRoot());
+      if (key === "finance" && (journalAt(plugin, "") || !plugin.hostData?.sunJournal && availableIds(plugin.app.vault).length)) {
+        options.unshift({ path: "", label: "\u4ED3\u5E93\u6839\u76EE\u5F55 \xB7 \u6062\u590D\u65E7\u7248\u624B\u8BB0", match: true });
+      }
       return options.sort((a, b) => Number(b.match) - Number(a.match) || a.path.localeCompare(b.path, "zh-CN"));
     }
     async function checkChoice(plugin, key, { folder, create: create2 }) {
       const vault = plugin.app.vault;
       if (typeof create2 !== "boolean") throw problem("\u8BF7\u9009\u62E9\u5DF2\u6709\u76EE\u5F55\u6216\u65B0\u5EFA\u6587\u4EF6\u5939\u3002");
+      if (key === "finance") {
+        const current = configured(plugin, key);
+        if (plugin.hostData?.sunJournal != null) {
+          if (current !== folder && journalAt(plugin, current)) {
+            throw problem("\u624B\u8BB0\u4ECD\u5728\u539F\u76EE\u5F55\u3002\u8BF7\u5148\u5728 Obsidian \u4E2D\u79FB\u52A8\u539F\u5BC6\u6587\u6587\u4EF6\uFF0C\u518D\u7ED1\u5B9A\u5B83\u6240\u5728\u7684\u76EE\u5F55\u3002");
+          }
+          if (create2 || !journalAt(plugin, folder)) throw problem("\u8BF7\u9009\u4E2D\u5305\u542B\u539F\u624B\u8BB0\u5BC6\u6587\u7684\u6587\u4EF6\u5939\uFF0C\u6216\u5148\u6062\u590D\u539F\u6587\u4EF6\u3002");
+        }
+        if (folder === "" && !create2 && availableIds(vault).length) return;
+      }
       if (Object.hasOwn(REPORTS, key) && (plugin.trends?.configError || plugin.trends?.busy || plugin.trends?.low?.busy)) {
         throw problem(plugin.trends.configError || "\u6B63\u5728\u66F4\u65B0\u8D44\u8BAF\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002");
       }
@@ -66716,6 +66803,7 @@ var require_helm_folder_bindings = __commonJS({
       await checkChoice(plugin, key, choice);
       const vault = plugin.app.vault;
       const { folder, create: create2 } = choice;
+      if (key === "finance" && folder === "" && !create2) return "";
       if (create2) {
         let prefix = "";
         for (const part of folder.split("/")) {
@@ -66744,7 +66832,14 @@ var require_helm_folder_bindings = __commonJS({
       if (key === "photos") {
         return require_helm_photo_library().bindPhotoFolder(plugin, choice);
       }
+      if (key === "finance") return withJournalLock(plugin.app.vault, () => bindDirectory(plugin, key, choice));
+      return bindDirectory(plugin, key, choice);
+    }
+    async function bindDirectory(plugin, key, choice) {
       const path = await ensurePath(plugin, key, choice);
+      if (key === "finance" && plugin.hostData?.sunJournal && !journalAt(plugin, path)) {
+        throw problem("\u624B\u8BB0\u4F4D\u7F6E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u539F\u6587\u4EF6\u6240\u5728\u76EE\u5F55\u3002");
+      }
       if (key === "journal") return path;
       if (Object.hasOwn(REPORTS, key)) {
         await plugin.trends.bindDirectory(key, path, choice);
@@ -70383,6 +70478,7 @@ var require_helm_desk_ui = __commonJS({
     var { signal, trendHeadlines, trendLabel } = require_helm_trend_flow();
     var { localDay, daysFrom, PHASES, readingWeek, CARDS: CARDS2 } = require_helm_desk_model();
     var { makeTaskRef } = require_helm_tasks();
+    var { isReviewDue } = require_helm_investment_data();
     var { icon } = Art;
     var escape = (text) => String(text ?? "").replace(
       /[&<>"']/g,
@@ -70511,17 +70607,20 @@ var require_helm_desk_ui = __commonJS({
           ];
         case 5:
           return lowCard(d);
-        case 8:
+        case 8: {
+          const needsFolder = d.plugin.moduleFolder?.("finance") === null;
+          const hint = needsFolder ? "\u7ED1\u5B9A\u6216\u65B0\u5EFA\u7406\u8D22\u76EE\u5F55" : isReviewDue(d.plugin) ? "\u6709\u5F85\u590D\u76D8" : "\u89E3\u9501\u540E\u67E5\u770B\u8D22\u52A1\u6982\u89C8";
           return [
-            '<div class="recentTools">' + square("finance", "", "eyeOff", "\u89E3\u9501\u7406\u8D22\u5FAE\u77B0") + swapTool(d, "lowSwap", 5) + "</div>",
+            '<div class="recentTools">' + square("finance", "", needsFolder ? "folder" : "eyeOff", needsFolder ? hint : "\u89E3\u9501\u7406\u8D22\u5FAE\u77B0") + swapTool(d, "lowSwap", 5) + "</div>",
             btn(
               "finance",
-              '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>\u6295\u8D44\u624B\u8BB0</strong>' + small("\u89E3\u9501\u540E\u67E5\u770B\u8D22\u52A1\u6982\u89C8"),
+              '<svg width="38" height="42" viewBox="0 0 38 42" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="17" width="26" height="21" rx="4"/><path d="M11 17V12a8 8 0 0116 0v5M19 25v6"/><circle cx="19" cy="25" r="1.7"/></svg><strong>\u6295\u8D44\u624B\u8BB0</strong>' + small(hint),
               "",
               "vaultLock"
             ),
-            btn("finance", icon("file") + "\u51B3\u7B56\u65E5\u8BB0") + mini("finance", "\u6253\u5F00\u624B\u8BB0", "", "textGreen")
+            btn("finance", icon("file") + "\u51B3\u7B56\u65E5\u8BB0") + mini("finance", needsFolder ? "\u7ED1\u5B9A\u76EE\u5F55" : "\u6253\u5F00\u624B\u8BB0", "", "textGreen")
           ];
+        }
         case 6:
           return moduleCard(d.moduleData, size2);
         case 9:
@@ -71186,7 +71285,8 @@ var require_helm_layout_editor = __commonJS({
       const { draft, replacing } = editor;
       const count = draft.length;
       const heading = replacing ? "\u9009\u62E9\u8981\u6362\u4E0B\u7684\u6302\u5361" : "\u5DF2\u9009\u6302\u5361";
-      const hint = replacing ? "\u300C" + CARDS2[replacing].title + "\u300D\u5C06\u6CBF\u7528\u539F\u4F4D\u7F6E\u4E0E\u5C3A\u5BF8\u3002" : count ? "\u62D6\u52A8\u6216\u7528\u7BAD\u5934\u6392\u5E8F\u3002\u79FB\u51FA\u6302\u5361\u4F1A\u4FDD\u7559\u5185\u5BB9\u3002" : "\u4ECE\u6A21\u5757\u5E93\u6DFB\u52A0\u6302\u5361\uFF0C\u6216\u6062\u590D\u9ED8\u8BA4\u5E03\u5C40\u3002";
+      const needsFolder = editor.addingFinance() && editor.desk.plugin.moduleFolder?.("finance") === null;
+      const hint = replacing ? "\u300C" + CARDS2[replacing].title + "\u300D\u5C06\u6CBF\u7528\u539F\u4F4D\u7F6E\u4E0E\u5C3A\u5BF8\u3002" : needsFolder ? "\u4FDD\u5B58\u65F6\u8BF7\u9009\u62E9\u6295\u8D44\u624B\u8BB0\u7684\u6587\u4EF6\u5939\uFF0C\u4E5F\u53EF\u4EE5\u65B0\u5EFA\u3002" : count ? "\u62D6\u52A8\u6216\u7528\u7BAD\u5934\u6392\u5E8F\u3002\u79FB\u51FA\u6302\u5361\u4F1A\u4FDD\u7559\u5185\u5BB9\u3002" : "\u4ECE\u6A21\u5757\u5E93\u6DFB\u52A0\u6302\u5361\uFF0C\u6216\u6062\u590D\u9ED8\u8BA4\u5E03\u5C40\u3002";
       const rows = draft.map((item, i) => replacing ? btn(
         "replaceCard",
         span(String(i + 1).padStart(2, "0")) + cardName(item.id) + span("\u66FF\u6362"),
@@ -71219,6 +71319,9 @@ var require_helm_layout_editor = __commonJS({
         this.original = JSON.stringify(this.draft);
         this.expanded = /* @__PURE__ */ new Set([0, 1]);
         this.replacing = null;
+      }
+      addingFinance() {
+        return this.draft.some((item) => item.id === 8) && !this.desk.data.layout.some((item) => item.id === 8);
       }
       open() {
         const panel = this.panel = this.desk.modal("\u7F16\u8F91\u6302\u5361\u5E03\u5C40", layoutMarkup(this), true);
@@ -71299,6 +71402,10 @@ var require_helm_layout_editor = __commonJS({
           case "saveLayout": {
             if (this.replacing || !validLayout(list)) return;
             const layout = copyLayout(list);
+            if (this.addingFinance()) {
+              if (JSON.stringify(this.desk.data.layout) !== this.original) return this.desk.toast("\u5176\u4ED6\u7A97\u53E3\u5DF2\u66F4\u6539\u5E03\u5C40\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u540E\u518D\u7F16\u8F91\u3002");
+              if (!await this.desk.ensureFinanceFolder() || !this.panel.isConnected || !this.desk.dialog.open) return;
+            }
             const ok = await this.desk.commit((state) => {
               if (JSON.stringify(state.layout) !== this.original) return false;
               state.layout = layout;
@@ -72564,11 +72671,19 @@ var require_helm_desk_dialogs = __commonJS({
         for (const t of el.querySelectorAll(".themePick"))
           t.setAttribute("aria-pressed", String(t.dataset.id === s.theme));
       }
-      swapCards(first2, second) {
+      async ensureFinanceFolder() {
+        return !this.plugin.ensureModuleFolder || await this.plugin.ensureModuleFolder("finance") !== null;
+      }
+      async swapCards(first2, second) {
+        const onWall = (id) => this.data.layout.some((card) => card.id === id);
+        if (onWall(first2) === onWall(second)) return false;
+        const from = onWall(first2) ? first2 : second;
+        const to = from === first2 ? second : first2;
+        if (to === 8 && (!await this.ensureFinanceFolder() || !this.active)) return false;
         return this.commit((s) => {
-          const pair = s.layout.filter((c) => c.id === first2 || c.id === second);
-          if (pair.length !== 1) return false;
-          pair[0].id = pair[0].id === first2 ? second : first2;
+          const card = s.layout.find((item) => item.id === from);
+          if (!card || s.layout.some((item) => item.id === to)) return false;
+          card.id = to;
         });
       }
       async handle(name, id, el) {
@@ -72632,17 +72747,24 @@ var require_helm_desk_dialogs = __commonJS({
             return openHistory(this, id);
           case "trendRefresh":
             return updateReports(this);
+          case "deskSettings":
+            return this.modal("\u5DE5\u4F5C\u53F0\u8BBE\u7F6E", createMenu([
+              ["bindings", "folder", "\u76EE\u5F55\u7ED1\u5B9A"],
+              ["layout", "grid", "\u7F16\u8F91\u6302\u5361\u5E03\u5C40"],
+              ["look", "palette", "\u6302\u7EF3\u4E0E\u5916\u89C2"],
+              ["templates", "template", "\u6A21\u677F\u7BB1"],
+              ["more", "more", "\u66F4\u591A\u5DE5\u5177"],
+              ["settings", "settings", "\u63D2\u4EF6\u8BBE\u7F6E"]
+            ]));
           case "more":
             return this.modal(
               "\u66F4\u591A\u5DE5\u5177",
               createMenu([
                 ["assistant", "spark", "AI \u52A9\u624B"],
                 ["journal", "book", "\u62FE\u5149\u65E5\u8BB0"],
-                ["bindings", "folder", "\u76EE\u5F55\u7ED1\u5B9A"],
                 ["trendHub", "trends", "\u8D8B\u52BF\u65E5\u62A5"],
+                ["lowHub", "drone", "\u4F4E\u7A7A\u524D\u6CBF"],
                 ["books", "book", "\u5728\u8BFB\u6587\u732E\u67B6"],
-                ["settings", "settings", "\u63D2\u4EF6\u8BBE\u7F6E"],
-                ["layout", "grid", "\u7F16\u8F91\u5E03\u5C40"],
                 ["newModule", "plus", "\u65B0\u5EFA\u6587\u4EF6\u5939"],
                 ["schedule", "cal", "\u65F6\u95F4\u6392\u671F"],
                 ["atlas", "canvas", "\u6700\u8FD1\u753B\u5E03"],
@@ -73745,31 +73867,28 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #board .c4 .tags span{display:block;max-width:36%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .navLink span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .navLink small{flex-shrink:0}
-.navLink[data-action=finance] small{font-size:.7rem;letter-spacing:normal}
-/* \u6587\u4EF6\u6811\u4FDD\u7559\u7A97\u7EB1\u80CC\u666F\uFF0C\u957F\u6587\u4EF6\u5939\u540D\u548C\u591A\u5C42\u76EE\u5F55\u4E0D\u6324\u538B\u547D\u4EE4\u680F\u3002 */
-#nav .navScroll{scrollbar-width:thin;padding-bottom:7px}
-#nav .navgroup{margin-top:clamp(10px,1.75cqh,22px)}
-#shell #nav .navLink{height:clamp(29px,3.65cqh,41px)}
-#nav .navgroup h3{margin-bottom:5px}
-#nav .navgroup .treeHeading{display:flex;align-items:center;margin-bottom:3px}
-#nav .treeHeading button{margin-left:auto}
-#nav .vaultTree{max-height:clamp(144px,28cqh,385px);overflow:auto;scroll-padding-block:4px}
-@container desk (min-height:740px){
-  #nav #groups{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
-  #nav .navgroup{flex:none}
-  #nav .treeGroup{display:flex;flex-direction:column;flex:0 1 auto;min-height:92px}
-  #nav .vaultTree{max-height:none}
-  #nav .treeHeading{flex:none}
-  #nav .photoPromo{padding:18px 0 6px}
+/* The shelf owns the available space and scrolls independently of its tools. */
+#nav .navScroll{padding-block:4px 5px;overflow:hidden}
+#nav #groups{display:flex;flex-direction:column;min-height:0;flex:1}
+#nav .navgroup{flex:none;margin-top:clamp(8px,1.18cqh,16px)}
+#shell #nav .navLink{height:clamp(28px,3.55cqh,38px)}
+#nav .navgroup h3{margin-bottom:4px}
+#nav .treeGroup{display:flex;flex-direction:column;flex:1;min-height:0}
+#nav .navgroup .treeHeading{display:flex;flex:none;align-items:center;margin-bottom:3px}
+#nav .treeHeading button:first-of-type{margin-left:auto}
+#nav .vaultTree{
+  flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;
+  margin-inline:-5px -9px;padding-inline-end:7px;scroll-padding-block:3px;scrollbar-width:thin;
 }
-#nav .treeRow{padding-left:calc(var(--depth)*10px);display:flex;align-items:center;min-height:clamp(30px,3.7cqh,39px);border-radius:6px;color:var(--ink)}
+#nav .treeRow{padding-left:min(calc(var(--depth)*10px),25%);display:flex;align-items:center;min-height:clamp(27px,3.24cqh,34px);border-radius:6px;color:var(--ink)}
 #nav .treeRow:hover,#nav .treeRow:focus-within{background:rgb(var(--veil)/.64)}
 #nav .treeIcon{width:23px;height:27px;flex:none;color:var(--dim);border-radius:5px}
 #nav .treeIcon:hover{background:var(--highlight);color:var(--forest)}
 #nav .treeIcon .ico{width:14px;height:14px}
+#nav .treeHeading .treeIcon[aria-pressed=true]{background:rgb(var(--veil)/.7);color:var(--forest)}
 #nav .treeIcon[aria-expanded=false] .ico{transform:rotate(-90deg)}
 #nav .treeIcon[aria-expanded=true]{color:var(--forest)}
-#nav .treeLabel{flex:1;min-width:0;justify-content:flex-start;gap:7px;padding-block:5px;font-size:.91rem;font-weight:510}
+#nav .treeLabel{flex:1;min-width:0;justify-content:flex-start;gap:6px;padding-block:3px;font-size:.9rem;font-weight:510}
 #nav .treeLabel .ico{width:15px;height:15px;color:var(--forest)}
 #nav .treeLabel span,#modeBtn span,#modeMenu .folderMode span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #nav .treeFile .treeLabel{padding-left:23px;font-size:.86rem;font-weight:450}
@@ -73777,7 +73896,41 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 #nav .treeEmpty{font-size:.84rem;padding:6px 11px}
 #nav .treeNew{opacity:.76}
 @media (hover:hover) and (pointer:fine){
-  #nav .treeRow:not(:hover):not(:focus-within) .treeNew{opacity:0}
+  #nav .treeRow:not(:hover):not(:focus-within) .treeNew{width:0;opacity:0;overflow:hidden}
+}
+#nav .studioLinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#shell #nav .studioLinks .navLink{
+  height:48px;flex-direction:column;gap:4px;justify-content:center;min-width:0;padding:3px 0;
+  font-size:.76rem;position:relative;letter-spacing:0
+}
+#nav .studioLinks .navLink>span{max-width:100%}
+#shell #nav .studioLinks small{
+  position:absolute;top:0;right:-1px;margin:0;min-width:0;max-width:46%;padding:0 3px;font-size:10px;
+  line-height:1.3;border-radius:5px;overflow:hidden;text-overflow:ellipsis;background:rgb(var(--veil)/.93);color:var(--forest)
+}
+#nav .photoPromo{padding:16px 0 5px}
+#nav.shelfFocus :is(.rhythmGroup,.studioGroup,.photoPromo){display:none}
+@container desk (max-height:745px){
+  #nav .photoPromo{padding:9px 0 2px}
+  #nav .photoPromo button{height:40px;min-height:0;transform:rotate(-2deg);border-width:3px 3px 5px}
+  #nav .photoPromo button::before{height:10px;top:-7px}
+  #nav .photoPromo span{margin-bottom:6px}
+  #nav .brand{height:50px}
+  #shell #nav .searchNav{height:30px}
+}
+@container desk (max-height:620px){
+  #nav :is(.rhythmGroup,.studioGroup) h3,#nav .brand small{display:none}
+  #nav .brand{height:40px}
+  #nav .brand img{width:26px;height:30px}
+  #nav .navgroup{margin-top:5px}
+  #nav .photoPromo{padding-top:6px}
+  #shell #nav #appearance{padding-block:0}
+}
+@container desk (max-height:405px){
+  #nav .navScroll{overflow-y:auto}
+  #nav #groups{flex-shrink:0;flex-basis:auto}
+  #nav .treeGroup{min-height:124px}
+  #nav.shelfFocus #groups{flex-basis:0}
 }
 #modeBtn{max-width:46%}
 #modeMenu{max-height:min(58cqh,480px);overflow:auto;overscroll-behavior:contain}
@@ -73868,10 +74021,9 @@ kbd{font:500 .76rem inherit;font-family:inherit;font-size:.74rem;margin-left:aut
 .desk[data-page]:not([data-page=""]) #sunRoom{
   mask-image:linear-gradient(100deg,#000 3%,#000a 19%,#0002 49%,#0003 95%),linear-gradient(#000c,transparent 33%);
 }
-#nav #appearance{display:flex;align-items:center;gap:2px}
-#shell #nav #appearance button[data-action="look"]{min-width:0;flex:1;gap:6px;padding-inline:5px;font-size:.86rem}
-#shell #nav #appearance .square{flex:none;width:27px;padding:0;justify-content:center}
-#shell #nav #appearance .square .ico{margin:0}
+#nav #appearance{display:flex;align-items:center;justify-content:space-between;gap:2px}
+#shell #nav #appearance button{min-width:0;width:auto;gap:5px;padding-inline:5px;font-size:.85rem}
+#shell #nav #appearance button .ico{width:16px;height:16px;margin:0;color:inherit}
 #nav .treeHeading .treeIcon+.treeIcon{margin-left:1px}
 #nav .treeRow.selected,#nav .treeRow.is-drop-target,#nav .navLink.is-drop-target{
   background:color-mix(in srgb,var(--forest) 91%,transparent);color:white;
@@ -74287,7 +74439,7 @@ var require_helm_desk2 = __commonJS({
   "src/helm-desk.js"(exports2, module2) {
     var { deskTemplate, Art } = require_helm_desk_art();
     var { createDeskWind } = require_helm_desk_wind();
-    var { openInvestmentJournal, isReviewDue } = require_helm_investment_journal();
+    var { openInvestmentJournal } = require_helm_investment_journal();
     var { mountPhotoWall } = require_helm_photo_wall();
     var { openSchedule } = require_helm_desk_schedule();
     var {
@@ -74398,7 +74550,7 @@ var require_helm_desk2 = __commonJS({
           if (/^\/f(?:\s|$)/.test(value) && value.length > 2) {
             e.target.value = this.draft.capture = "";
             this.$("modeMenu").hidden = true;
-            this.finance();
+            void this.run(() => this.finance());
             return;
           }
           this.draft.capture = value;
@@ -74761,22 +74913,66 @@ var require_helm_desk2 = __commonJS({
           a,
           (i ? icon(i) : '<i class="dot" style="--dot:#688b76"></i>') + span(title) + (badge ? small(badge) : ""),
           id,
-          "navLink" + (a === active ? " selected" : "")
+          "navLink" + (a === active ? " selected" : ""),
+          title
         );
-        const section = (cn, en, body) => `<div class="navgroup"><h3>${cn} <span>${en}</span></h3>${body}</div>`;
         const tree = this.fileRows("");
-        const files = '<div class="navgroup treeGroup"><h3 class="treeHeading">\u4E66\u67B6 <span>LIBRARY</span>' + btn("newModule", icon("plus"), "", "treeIcon", "\u65B0\u5EFA\u6587\u4EF6\u5939") + btn("manageShelf", icon("more"), "", "treeIcon", "\u7BA1\u7406\u4E66\u67B6") + '</h3><div class="vaultTree">' + (tree || '<button class="treeEmpty" type="button" data-action="newModule">\u65B0\u5EFA\u6587\u4EF6\u5939</button>') + "</div></div>";
-        const rhythm = link("home", this.plugin.settings.classicHome ? "\u9996\u9875" : "\u9996\u9875\u6302\u5899", "grid") + link("inbox", "\u6536\u96C6\u7BB1", "inbox", "", this.view.inboxFiles?.().length) + link("history", "\u590D\u76D8\u4E0E\u7F57\u76D8", "compass") + link("finance", "\u7406\u8D22", "finance", "", isReviewDue(this.plugin) ? "\u6709\u5F85\u590D\u76D8" : "");
-        const studio = link("bindings", "\u76EE\u5F55\u7ED1\u5B9A", "folder") + link("notes", "\u7075\u611F\u5E93", "bulb", "", this.view._cardCount) + link("canvas", "\u753B\u5E03", "canvas", "", this.view.boardCount?.()) + link("journal", this.plugin.settings.secureJournalName || "\u62FE\u5149\u65E5\u8BB0", "book") + link("templates", "\u6A21\u677F\u7BB1", "template") + link("more", "\u66F4\u591A\u5DE5\u5177", "settings");
+        const focused = this.$("nav").classList.contains("shelfFocus");
+        const focusTitle = focused ? "\u8FD8\u539F\u4FA7\u680F" : "\u5C55\u5F00\u4E66\u67B6";
+        const files = `<div class="navgroup treeGroup"><h3 class="treeHeading">\u4E66\u67B6 <span>LIBRARY</span><button type="button" data-action="shelfFocus" class="treeIcon" aria-pressed="${focused}" aria-label="${focusTitle}" title="${focusTitle}">${icon(focused ? "restoreShelf" : "expandShelf")}</button>` + btn("newModule", icon("plus"), "", "treeIcon", "\u65B0\u5EFA\u6587\u4EF6\u5939") + btn("manageShelf", icon("more"), "", "treeIcon", "\u7BA1\u7406\u4E66\u67B6") + '</h3><div class="vaultTree" role="region" aria-label="\u4E66\u67B6\u76EE\u5F55">' + (tree || '<button class="treeEmpty" type="button" data-action="newModule">\u65B0\u5EFA\u6587\u4EF6\u5939</button>') + "</div></div>";
+        const rhythm = link("home", this.plugin.settings.classicHome ? "\u9996\u9875" : "\u9996\u9875\u6302\u5899", "grid") + link("inbox", "\u6536\u96C6\u7BB1", "inbox", "", this.view.inboxFiles?.().length) + link("history", "\u590D\u76D8\u4E0E\u7F57\u76D8", "compass");
+        const studio = link("notes", "\u7075\u611F\u5E93", "bulb", "", this.view._cardCount) + link("canvas", "\u753B\u5E03", "canvas", "", this.view.boardCount?.()) + link("journal", this.plugin.settings.secureJournalName || "\u62FE\u5149", "book");
         const groups = this.$("groups");
-        const content = section("\u8282\u5F8B", "RHYTHM", rhythm) + files + section("\u5DE5\u574A", "STUDIO", studio);
+        const content = '<div class="navgroup rhythmGroup"><h3>\u8282\u5F8B <span>RHYTHM</span></h3>' + rhythm + "</div>" + files + '<div class="navgroup studioGroup"><h3>\u5DE5\u574A <span>STUDIO</span></h3><div class="studioLinks">' + studio + "</div></div>";
         if (groups.deskHTML !== content) {
-          const top = groups.querySelector(".vaultTree")?.scrollTop;
+          const old = groups.querySelector(".vaultTree");
+          if (old?.clientHeight) this.shelfTop = old.scrollTop;
           replaceContent(groups, content);
           this.view.renderNav?.(groups);
-          if (top) groups.querySelector(".vaultTree").scrollTop = top;
+          const shelf = groups.querySelector(".vaultTree");
+          if (shelf) {
+            shelf.onscroll = () => {
+              if (shelf.clientHeight) this.shelfTop = shelf.scrollTop;
+            };
+            this.restoreShelf();
+          }
         }
         this.view._treeDirty = false;
+      }
+      restoreShelf() {
+        const tree = this.$("groups").querySelector(".vaultTree");
+        if (!tree?.clientHeight) return;
+        tree.scrollTop = this.shelfTop || 0;
+        const selected = tree.querySelector(".treeRow.selected");
+        const key = selected?.querySelector(".treeLabel")?.dataset.id;
+        if (selected && key !== this.shelfSelection) this.revealRow(selected, !selected.classList.contains("treeFile"));
+        this.shelfSelection = key;
+      }
+      revealRow(row, expanded) {
+        const tree = row.closest(".vaultTree");
+        if (!tree?.clientHeight) return;
+        const rect = row.getBoundingClientRect();
+        const box = tree.getBoundingClientRect();
+        const space = expanded ? Math.min(3 * rect.height, Math.max(0, box.height - rect.height)) : 0;
+        if (rect.top < box.top) tree.scrollTop += rect.top - box.top;
+        else if (rect.bottom + space > box.bottom) tree.scrollTop += rect.bottom + space - box.bottom;
+        this.shelfTop = tree.scrollTop;
+      }
+      toggleShelfFocus() {
+        const groups = this.$("groups");
+        const tree = groups.querySelector(".vaultTree");
+        if (tree) {
+          const limit = tree.scrollHeight - tree.clientHeight;
+          if (limit > 0) this.shelfAtEnd = limit - tree.scrollTop < 2;
+        }
+        this.$("nav").classList.toggle("shelfFocus");
+        this.nav();
+        const resized = groups.querySelector(".vaultTree");
+        if (resized && this.shelfAtEnd) {
+          resized.scrollTop = resized.scrollHeight;
+          this.shelfTop = resized.scrollTop;
+        }
+        groups.querySelector('[data-action="shelfFocus"]')?.focus({ preventScroll: true });
       }
       fileRows(path, depth = 0) {
         const indent = 'style="--depth:' + Math.min(depth, 6) + '"';
@@ -74912,6 +75108,7 @@ var require_helm_desk2 = __commonJS({
             void this.plugin.persistSettings?.();
           } else this.view.timeline?.saveSettingsPatch({ collapsed });
         }
+        if (nav) this.restoreShelf();
       }
       async photos() {
         if (this.closeGallery) return;
@@ -74943,16 +75140,17 @@ var require_helm_desk2 = __commonJS({
         this.wind.attach();
         this.refresh();
       }
-      finance() {
+      async finance() {
         this.close();
         this.hidePanels();
+        if (!await this.ensureFinanceFolder() || !this.active) return;
         openInvestmentJournal(this.plugin, () => this.store.notify());
       }
       modes() {
         const menu = this.$("modeMenu");
         const options = folderOptions(this.view);
         const research = this.plugin.moduleFolder ? this.plugin.moduleFolder("research") : suggestedFolder(options, "\u79D1\u7814");
-        menu.innerHTML = modes.map(
+        menu.innerHTML = modes.filter((m) => m !== "\u7406\u8D22" || this.data.layout.some((item) => item.id === 8)).map(
           (m) => btn(
             "mode",
             span(m) + small(
@@ -75192,14 +75390,11 @@ var require_helm_desk2 = __commonJS({
                 this.nav();
                 const toggle = [...this.$("groups").querySelectorAll('[data-action="toggleFolder"]')].find((b) => b.dataset.id === id);
                 toggle?.focus({ preventScroll: true });
-                if (toggle && this.expanded.has(key)) {
-                  const tree = toggle.closest(".vaultTree");
-                  const row = toggle.closest(".treeRow").getBoundingClientRect();
-                  const box = tree.getBoundingClientRect();
-                  if (row.bottom + 2 * row.height > box.bottom) tree.scrollTop += row.top - box.top;
-                }
+                if (toggle) this.revealRow(toggle.closest(".treeRow"), this.expanded.has(key));
                 return;
               }
+              case "shelfFocus":
+                return this.toggleShelfFocus();
               case "bindings":
                 this.close();
                 this.hidePanels();
@@ -75323,6 +75518,9 @@ var require_helm_folder_picker = __commonJS({
       const reports = Object.hasOwn(REPORTS, key);
       return dialog(plugin, name + " \xB7 \u4FDD\u5B58\u4F4D\u7F6E", (panel, close, hold) => {
         element(panel, "p", "", description);
+        if (key === "finance" && plugin.hostData?.sunJournal) {
+          element(panel, "p", "", "\u5DF2\u6709\u6295\u8D44\u624B\u8BB0\u53EA\u4F1A\u5173\u8054\u539F\u5BC6\u6587\u6587\u4EF6\u3002\u66F4\u6362\u4F4D\u7F6E\u524D\u8BF7\u5148\u5728\u4ED3\u5E93\u4E2D\u79FB\u52A8\u539F\u6587\u4EF6\u3002");
+        }
         if (initial2 && !current) element(panel, "p", "helm-binding-error", "\u539F\u76EE\u5F55\u5DF2\u79FB\u52A8\u6216\u4E0D\u53EF\u7528\u3002\u8BF7\u91CD\u65B0\u7ED1\u5B9A\u540E\u518D\u4FDD\u5B58\u3002");
         if (current !== null) element(panel, "p", "", "\u5F53\u524D\u4E3A\u300C" + (current || "\u4ED3\u5E93\u6839\u76EE\u5F55") + "\u300D\u3002\u66F4\u6362\u540E\u539F\u6587\u4EF6\u7559\u5728\u539F\u5904\u3002");
         const form = element(panel, "form");
@@ -75354,21 +75552,22 @@ var require_helm_folder_picker = __commonJS({
         const submit = element(actions, "button", "mod-cta");
         submit.type = "submit";
         let creating = false;
-        let selected = options.find((option) => option.path === current)?.path || "";
+        let selected = options.find((option) => option.path === current)?.path ?? null;
         function update() {
           const dir = creating ? path.value.trim() : selected;
           const suffix = reports ? "/YYYY-MM-DD.md" : key === "todo" ? "/\u5F85\u529E.md" : key === "cards" ? "/YYYY-MM.md" : "";
-          preview.textContent = dir ? dir + suffix : creating ? "\u8BF7\u586B\u5199\u4ED3\u5E93\u5185\u7684\u76F8\u5BF9\u8DEF\u5F84\uFF0C\u53EF\u4F7F\u7528 / \u65B0\u5EFA\u591A\u7EA7\u76EE\u5F55\u3002" : "\u8BF7\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E";
+          const legacy = !creating && key === "finance" && dir === "";
+          preview.textContent = legacy ? "\u4ED3\u5E93\u6839\u76EE\u5F55 \xB7 \u4EC5\u6062\u590D\u5DF2\u6709\u624B\u8BB0" : dir ? dir + suffix : creating ? "\u8BF7\u586B\u5199\u4ED3\u5E93\u5185\u7684\u76F8\u5BF9\u8DEF\u5F84\uFF0C\u53EF\u4F7F\u7528 / \u65B0\u5EFA\u591A\u7EA7\u76EE\u5F55\u3002" : "\u8BF7\u9009\u62E9\u4FDD\u5B58\u4F4D\u7F6E";
           error.textContent = "";
-          submit.disabled = !dir;
+          submit.disabled = !dir && !legacy;
           submit.textContent = creating ? "\u65B0\u5EFA\u5E76\u7ED1\u5B9A" : "\u786E\u8BA4\u7ED1\u5B9A";
           if (selectionOnly || key === "journal") submit.textContent = creating ? "\u65B0\u5EFA\u5E76\u9009\u62E9" : "\u9009\u62E9\u6B64\u76EE\u5F55";
         }
         function paint() {
           list.replaceChildren();
           const query = search.value.trim().toLowerCase();
-          for (const item of options.filter((f) => f.path.toLowerCase().includes(query))) {
-            const b = button(list, item.path, () => {
+          for (const item of options.filter((f) => (f.label || f.path).toLowerCase().includes(query))) {
+            const b = button(list, item.label || item.path, () => {
               selected = item.path;
               for (const other of list.children) other.setAttribute("aria-pressed", String(b === other));
               update();
@@ -75387,7 +75586,7 @@ var require_helm_folder_picker = __commonJS({
           update();
         }
         search.oninput = () => {
-          selected = "";
+          selected = null;
           paint();
           update();
         };
@@ -75426,7 +75625,7 @@ var require_helm_folder_picker = __commonJS({
           list.replaceChildren();
           const groups = reportsOnly ? [] : [["\u7B14\u8BB0\u4E0E\u6A21\u677F", ["todo", "cards", "research", "work", "daily", "canvas"]]];
           groups.push(["\u8D44\u8BAF\u5F52\u6863", ["github", "ai", "low"]]);
-          if (!reportsOnly) groups.push(["\u62FE\u5149", ["photos", "journal"]]);
+          if (!reportsOnly) groups.push(["\u62FE\u5149\u4E0E\u624B\u8BB0", ["photos", "journal", "finance"]]);
           for (const [title, keys2] of groups) {
             element(list, "h3", "", title);
             for (const key of keys2) {
@@ -75435,7 +75634,7 @@ var require_helm_folder_picker = __commonJS({
               const row = element(list, "div", "helm-binding-row");
               const text = element(row, "div");
               element(text, "strong", "", MODULES[key][0]);
-              const state = missing ? configured(plugin, key) ? "\u539F\u76EE\u5F55\u4E0D\u53EF\u7528" : "\u5C1A\u672A\u7ED1\u5B9A" : key === "journal" ? "\u5DF2\u5173\u8054 \xB7 \u5728\u62FE\u5149\u4E2D\u7BA1\u7406" : current || "\u4ED3\u5E93\u6839\u76EE\u5F55";
+              const state = missing ? configured(plugin, key) ? "\u539F\u76EE\u5F55\u4E0D\u53EF\u7528" : "\u5C1A\u672A\u7ED1\u5B9A" : key === "journal" ? "\u5DF2\u5173\u8054 \xB7 \u5728\u62FE\u5149\u4E2D\u7BA1\u7406" : key === "finance" ? "\u5DF2\u7ED1\u5B9A \xB7 \u72EC\u7ACB\u5BC6\u6587" : current || "\u4ED3\u5E93\u6839\u76EE\u5F55";
               element(text, "span", "", state);
               const edit = button(row, key === "journal" ? "\u8FDB\u5165\u62FE\u5149" : missing ? "\u7ED1\u5B9A / \u65B0\u5EFA" : "\u66F4\u6362", async () => {
                 if (key === "journal") {

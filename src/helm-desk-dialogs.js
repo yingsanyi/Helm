@@ -419,11 +419,19 @@ class DeskDialogs extends DeskProjects {
     for (const t of el.querySelectorAll(".themePick"))
       t.setAttribute("aria-pressed", String(t.dataset.id === s.theme));
   }
-  swapCards(first, second) {
+  async ensureFinanceFolder() {
+    return !this.plugin.ensureModuleFolder || (await this.plugin.ensureModuleFolder("finance")) !== null;
+  }
+  async swapCards(first, second) {
+    const onWall = (id) => this.data.layout.some((card) => card.id === id);
+    if (onWall(first) === onWall(second)) return false;
+    const from = onWall(first) ? first : second;
+    const to = from === first ? second : first;
+    if (to === 8 && (!await this.ensureFinanceFolder() || !this.active)) return false;
     return this.commit((s) => {
-      const pair = s.layout.filter((c) => c.id === first || c.id === second);
-      if (pair.length !== 1) return false;
-      pair[0].id = pair[0].id === first ? second : first;
+      const card = s.layout.find((item) => item.id === from);
+      if (!card || s.layout.some((item) => item.id === to)) return false;
+      card.id = to;
     });
   }
   async handle(name, id, el) {
@@ -485,17 +493,24 @@ class DeskDialogs extends DeskProjects {
         return openHistory(this, id);
       case "trendRefresh":
         return updateReports(this);
+      case "deskSettings":
+        return this.modal("工作台设置", createMenu([
+          ["bindings", "folder", "目录绑定"],
+          ["layout", "grid", "编辑挂卡布局"],
+          ["look", "palette", "挂绳与外观"],
+          ["templates", "template", "模板箱"],
+          ["more", "more", "更多工具"],
+          ["settings", "settings", "插件设置"]
+        ]));
       case "more":
         return this.modal(
           "更多工具",
           createMenu([
             ["assistant", "spark", "AI 助手"],
             ["journal", "book", "拾光日记"],
-            ["bindings", "folder", "目录绑定"],
             ["trendHub", "trends", "趋势日报"],
+            ["lowHub", "drone", "低空前沿"],
             ["books", "book", "在读文献架"],
-            ["settings", "settings", "插件设置"],
-            ["layout", "grid", "编辑布局"],
             ["newModule", "plus", "新建文件夹"],
             ["schedule", "cal", "时间排期"],
             ["atlas", "canvas", "最近画布"],

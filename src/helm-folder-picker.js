@@ -69,6 +69,9 @@ function chooseFolder(plugin, key, selectionOnly = false) {
   const reports = Object.hasOwn(REPORTS, key);
   return dialog(plugin, name + " · 保存位置", (panel, close, hold) => {
     element(panel, "p", "", description);
+    if (key === "finance" && plugin.hostData?.sunJournal) {
+      element(panel, "p", "", "已有投资手记只会关联原密文文件。更换位置前请先在仓库中移动原文件。");
+    }
     if (initial && !current) element(panel, "p", "helm-binding-error", "原目录已移动或不可用。请重新绑定后再保存。");
     if (current !== null) element(panel, "p", "", "当前为「" + (current || "仓库根目录") + "」。更换后原文件留在原处。");
     const form = element(panel, "form");
@@ -101,21 +104,23 @@ function chooseFolder(plugin, key, selectionOnly = false) {
     const submit = element(actions, "button", "mod-cta");
     submit.type = "submit";
     let creating = false;
-    let selected = options.find((option) => option.path === current)?.path || "";
+    let selected = options.find((option) => option.path === current)?.path ?? null;
     function update() {
       const dir = creating ? path.value.trim() : selected;
       const suffix = reports ? "/YYYY-MM-DD.md" : key === "todo" ? "/待办.md" : key === "cards" ? "/YYYY-MM.md" : "";
-      preview.textContent = dir ? dir + suffix : creating ? "请填写仓库内的相对路径，可使用 / 新建多级目录。" : "请选择保存位置";
+      const legacy = !creating && key === "finance" && dir === "";
+      preview.textContent = legacy ? "仓库根目录 · 仅恢复已有手记" : dir ? dir + suffix :
+        creating ? "请填写仓库内的相对路径，可使用 / 新建多级目录。" : "请选择保存位置";
       error.textContent = "";
-      submit.disabled = !dir;
+      submit.disabled = !dir && !legacy;
       submit.textContent = creating ? "新建并绑定" : "确认绑定";
       if (selectionOnly || key === "journal") submit.textContent = creating ? "新建并选择" : "选择此目录";
     }
     function paint() {
       list.replaceChildren();
       const query = search.value.trim().toLowerCase();
-      for (const item of options.filter((f) => f.path.toLowerCase().includes(query))) {
-        const b = button(list, item.path, () => {
+      for (const item of options.filter((f) => (f.label || f.path).toLowerCase().includes(query))) {
+        const b = button(list, item.label || item.path, () => {
           selected = item.path;
           for (const other of list.children) other.setAttribute("aria-pressed", String(b === other));
           update();
@@ -133,7 +138,7 @@ function chooseFolder(plugin, key, selectionOnly = false) {
       search.hidden = list.hidden = creating;
       update();
     }
-    search.oninput = () => { selected = ""; paint(); update(); };
+    search.oninput = () => { selected = null; paint(); update(); };
     path.oninput = update;
     paint();
     switchMode(!options.length);
@@ -170,7 +175,7 @@ function openBindings(plugin, reportsOnly = false) {
       list.replaceChildren();
       const groups = reportsOnly ? [] : [["笔记与模板", ["todo", "cards", "research", "work", "daily", "canvas"]]];
       groups.push(["资讯归档", ["github", "ai", "low"]]);
-      if (!reportsOnly) groups.push(["拾光", ["photos", "journal"]]);
+      if (!reportsOnly) groups.push(["拾光与手记", ["photos", "journal", "finance"]]);
       for (const [title, keys] of groups) {
         element(list, "h3", "", title);
         for (const key of keys) {
@@ -180,7 +185,7 @@ function openBindings(plugin, reportsOnly = false) {
           const text = element(row, "div");
           element(text, "strong", "", MODULES[key][0]);
           const state = missing ? (configured(plugin, key) ? "原目录不可用" : "尚未绑定") :
-            key === "journal" ? "已关联 · 在拾光中管理" : current || "仓库根目录";
+            key === "journal" ? "已关联 · 在拾光中管理" : key === "finance" ? "已绑定 · 独立密文" : current || "仓库根目录";
           element(text, "span", "", state);
           const edit = button(row, key === "journal" ? "进入拾光" : missing ? "绑定 / 新建" : "更换", async () => {
             if (key === "journal") {

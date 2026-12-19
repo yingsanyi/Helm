@@ -356,7 +356,7 @@ test("home mounts six real cards, filters sensitive sources and adapts to pane w
   assert.match(desk.cards.get(3).deskHTML, /GitHub Trending/);
   assert.match(desk.cards.get(3).deskHTML, /AI Trending/);
   assert.match(desk.$("timeline").link, /data-action="schedule"/);
-  assert.match(desk.$("groups").innerHTML, /有待复盘/);
+  assert.doesNotMatch(desk.$("groups").innerHTML, /有待复盘|理财|目录绑定|模板箱|更多工具/);
   assert.doesNotMatch(desk.$("events").innerHTML, /private-event/);
   assert.match(desk.cards.get(1).deskHTML, /class="waiting"[^>]*><span>Today<\/span>/);
   assert.match(desk.cards.get(4).deskHTML, /A &lt;b&gt;test&lt;\/b&gt;/);
@@ -526,6 +526,61 @@ test("calendar navigation crosses year boundaries, returns to today and does not
   assert.deepEqual(plugin.hostData, before);
 });
 
+test("the sidebar keeps frequent tools in reach and all directory management in settings", async (t) => {
+  const { desk } = workspace(t);
+  await settle();
+  const nav = () => desk.$("groups").innerHTML;
+  assert.match(nav(), /rhythmGroup.*首页挂墙.*收集箱.*复盘与罗盘/);
+  assert.match(nav(), /studioLinks.*灵感库.*画布.*拾光/);
+  assert.doesNotMatch(nav(), /data-action="(?:bindings|templates|more|finance)"/);
+  assert.match(nav(), /data-action="shelfFocus"[^>]+aria-pressed="false"/);
+  await desk.action("shelfFocus");
+  assert.equal(desk.$("nav").classList.contains("shelfFocus"), true);
+  assert.match(nav(), /data-action="shelfFocus"[^>]+aria-pressed="true"/);
+  await desk.action("shelfFocus");
+  assert.equal(desk.$("nav").classList.contains("shelfFocus"), false);
+  await desk.action("deskSettings");
+  const menu = desk.$("modalContent").innerHTML;
+  for (const action of ["bindings", "layout", "look", "templates", "more", "settings"]) {
+    assert.ok(menu.includes('data-action="' + action + '"'));
+  }
+  assert.doesNotMatch(menu, /有待复盘|理财/);
+});
+
+test("adding finance prompts at save, respects cancellation and keeps the journal out of the sidebar", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  const initial = structuredClone(plugin.hostData);
+  const requested = [];
+  let selected = null;
+  plugin.moduleFolder = () => selected;
+  plugin.ensureModuleFolder = async (key) => { requested.push(key); return selected; };
+  await desk.action("layout");
+  await desk.action("showCard", "8");
+  await desk.action("replaceCard", "4");
+  assert.deepEqual(requested, []);
+  assert.match(desk.$("modalContent").innerHTML, /保存时请选择投资手记/);
+  await desk.action("saveLayout");
+  assert.equal(desk.dialog.open, true);
+  assert.deepEqual(requested, ["finance"]);
+  assert.deepEqual(plugin.hostData, initial);
+  assert.equal(desk.cards.has(8), false);
+  selected = "个人/敏感目录";
+  await desk.action("saveLayout");
+  assert.equal(desk.dialog.open, false);
+  assert.match(desk.cards.get(8).deskHTML, /有待复盘/);
+  assert.doesNotMatch(desk.cards.get(8).deskHTML, /敏感目录|复盘日期|¥/);
+  assert.doesNotMatch(desk.$("groups").innerHTML, /理财|有待复盘/);
+  await desk.action("lowSwap");
+  assert.equal(desk.cards.has(5), true);
+  assert.deepEqual(requested, ["finance", "finance"]);
+  selected = null;
+  await desk.action("lowSwap");
+  assert.equal(desk.cards.has(8), false);
+  assert.deepEqual(requested, ["finance", "finance", "finance"]);
+  assert.deepEqual(plugin.hostData.sunJournal, initial.sunJournal);
+});
+
 test("the fifth paper defaults to aviation and can restore the locked journal without changing layout or its records", async (t) => {
   const { desk, plugin } = workspace(t);
   await settle();
@@ -542,6 +597,7 @@ test("the fifth paper defaults to aviation and can restore the locked journal wi
   assert.doesNotMatch(html(), /<img|vaultLock|解锁/);
   await desk.action("lowSwap");
   assert.match(html(), /vaultLock/);
+  assert.match(html(), /有待复盘/);
   assert.doesNotMatch(html(), /低空遥感研究|复盘日期|¥/);
   assert.equal(new DeskStore(plugin).state.layout[4].id, 8);
   await desk.action("lowSwap");

@@ -107,6 +107,51 @@ test("old explicit configuration and live legacy documents are retained, missing
     { todo: "原目录", cards: "原目录/灵感" });
 });
 
+test("the finance binding is local, follows folders and never creates or imports a journal by itself", async () => {
+  const { plugin, vault, files, put, writes } = fixture({ secureJournalFolder: "私人" });
+  put("私人");
+  put("我的资料");
+  put("我的资料/原有.md", "untouched");
+  assert.equal(plugin.moduleFolder("finance"), null);
+  assert.equal(allowed(plugin, "finance", "私人/投资"), false);
+  assert.equal(await saveBinding(plugin, "finance", { folder: "我的资料", create: false }), "我的资料");
+  assert.equal(files.get("我的资料/原有.md").text, "untouched");
+  assert.deepEqual(writes, []);
+  await saveBinding(plugin, "finance", { folder: "报告/长期观察", create: true });
+  assert.deepEqual(writes, ["报告", "报告/长期观察"]);
+  assert.equal(restoreBindings(plugin.settings, vault).finance, "报告/长期观察");
+  put("研究/长期观察");
+  assert.equal(moveBindings(plugin, "报告", "研究"), true);
+  assert.equal(plugin.moduleFolder("finance"), "研究/长期观察");
+  files.delete("研究/长期观察");
+  assert.equal(plugin.moduleFolder("finance"), null);
+  assert.equal(fixture().plugin.moduleFolder("finance"), null);
+});
+
+test("old root journals stay associated with their original ID and cannot be silently replaced", async () => {
+  const { plugin, put, writes, files } = fixture();
+  const id = "a".repeat(32);
+  const filename = "helm-" + id + ".helm-workspace";
+  await assert.rejects(saveBinding(plugin, "finance", { folder: "", create: false }));
+  put(filename, "old sealed document");
+  assert.ok(choices(plugin, "finance").some((row) => row.path === ""));
+  plugin.hostData = { sunJournal: { id } };
+  assert.equal(plugin.moduleFolder("finance"), "");
+  put("资料/" + filename, "second copy");
+  await assert.rejects(saveBinding(plugin, "finance", { folder: "资料", create: false }), /原目录/);
+  await assert.rejects(saveBinding(plugin, "finance", { folder: "新目录", create: true }));
+  files.delete(filename);
+  assert.equal(plugin.moduleFolder("finance"), null);
+  await saveBinding(plugin, "finance", { folder: "资料", create: false });
+  assert.equal(plugin.moduleFolder("finance"), "资料");
+  files.delete("资料/" + filename);
+  put("资料/helm-" + "b".repeat(32) + ".helm-workspace", "unrelated");
+  assert.equal(plugin.moduleFolder("finance"), null);
+  await assert.rejects(saveBinding(plugin, "finance", { folder: "资料", create: false }), /原手记/);
+  assert.deepEqual(plugin.hostData.sunJournal, { id });
+  assert.deepEqual(writes, []);
+});
+
 test("special directories, ambiguous names and excluded paths cannot be silently adopted", async () => {
   const { plugin, put, writes } = fixture({ secureJournalFolder: "日记/私密", sunPhotoFolder: "家/照片",
     privacy: { excludedFolders: ["保密"] }, hiddenModuleFolders: ["隐藏"] });

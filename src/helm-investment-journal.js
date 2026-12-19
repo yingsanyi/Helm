@@ -94,8 +94,10 @@ class InvestmentModal extends Modal {
     try {
       const data = await this.plugin.readHostData();
       if (!this.session.closed) this.showGate(!data.sunJournal);
-    } catch {
-      if (!this.session.closed) this.contentEl.setText("无法读取手记设置，请检查存储后重新打开。");
+    } catch (error) {
+      if (!this.session.closed) {
+        this.contentEl.setText(error instanceof JournalError ? error.message : "无法读取手记设置，请检查存储后重新打开。");
+      }
     }
   }
 
@@ -158,17 +160,23 @@ class InvestmentModal extends Modal {
   showGate(first) {
     this.clearPage();
     this.modalEl.addClass("hij-locked");
+    this.session.checkLocation();
+    const { folder } = this.session;
+    const choices = first ? availableIds(this.app.vault, folder) : [];
+    if (first && !folder && !choices.length) {
+      this.contentEl.setText("请先绑定理财目录，再创建投资手记。");
+      return;
+    }
     const form = this.contentEl.createEl("form", { attr: { autocomplete: "off" } });
-    const choices = first ? availableIds(this.app.vault) : [];
     let source;
     if (choices.length) {
-      source = field(form, "关联已有手记，或新建", "select");
+      source = field(form, folder ? "关联已有手记，或新建" : "恢复根目录中的旧版手记", "select");
       for (const id of choices) source.createEl("option", { text: "helm-" + id + ".helm-workspace", attr: { value: id } });
-      source.createEl("option", { text: "新建独立手记", attr: { value: "create" } });
+      if (folder) source.createEl("option", { text: "新建独立手记", attr: { value: "create" } });
     }
     const hint = form.createEl("p", { cls: "hij-muted" });
     const password = field(form, "手记密码", "password");
-    const confirmation = first ? field(form, "再次输入密码", "password") : null;
+    const confirmation = first && folder ? field(form, "再次输入密码", "password") : null;
     const confirm = button(form, "解锁", null, true);
     const refresh = () => {
       const creating = first && (!source || source.value === "create");

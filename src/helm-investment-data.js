@@ -2,7 +2,7 @@ const {
   WORKSPACE_EXT, encryptWorkspace, unlockWorkspace, encryptWorkspaceWithKey
 } = require("./secure-workspace.js");
 
-// The host remembers only the opaque container ID and the earliest pending day.
+// The reminder remembers only the opaque container ID and the earliest pending day.
 // All business data, including review history and record counts, stays inside.
 const ENTRY = "records.helm-journal";
 const CONTAINER_NAME = "投资手记";
@@ -124,13 +124,31 @@ function appendJournal(book, action) {
   return { ...book, decisions };
 }
 
-function containerPath(id) {
+function containerPath(id, folder = "") {
   if (typeof id !== "string" || !CONTAINER_ID.test(id)) throw new JournalError("手记关联无效，未访问其他文件。");
-  return "helm-" + id + "." + WORKSPACE_EXT;
+  return (folder ? folder + "/" : "") + "helm-" + id + "." + WORKSPACE_EXT;
 }
 
-function availableIds(vault) {
-  return vault.getFiles().map(file => /^helm-([a-f0-9]{32})\.helm-workspace$/.exec(file.path)?.[1]).filter(Boolean);
+// A missing legacy setting may point at an existing root file. A configured
+// folder that has become unavailable must never fall back to the root.
+function journalFolder(plugin) {
+  const folder = plugin.moduleFolder?.("finance");
+  const configured = plugin.settings?.folderBindings?.finance;
+  if (configured != null && folder !== configured) return null;
+  return folder ?? "";
+}
+
+function availableIds(vault, folder = "") {
+  if (folder === null) return [];
+  const dir = folder ? vault.getAbstractFileByPath(folder) : vault.getRoot?.();
+  const prefix = folder ? folder + "/" : "";
+  const ids = [];
+  for (const file of dir?.children ?? vault.getFiles()) {
+    if (Array.isArray(file.children) || !file.path.startsWith(prefix)) continue;
+    const match = /^helm-([a-f0-9]{32})\.helm-workspace$/.exec(file.path.slice(prefix.length));
+    if (match) ids.push(match[1]);
+  }
+  return ids;
 }
 
 async function seal(book, session, options, password) {
@@ -145,9 +163,9 @@ async function seal(book, session, options, password) {
   }
 }
 
-// Serialize creation and reminder updates across popouts. vault.process also
+// Serialize binding, creation and reminder updates across popouts. vault.process also
 // compares the complete original envelope for changes outside this queue.
-function serial(vault, operation) {
+function withJournalLock(vault, operation) {
   const pending = queues.get(vault) || Promise.resolve();
   const result = pending.then(operation);
   const end = result.catch(() => {});
@@ -180,6 +198,7 @@ class InvestmentSession {
   constructor(plugin, options = {}) {
     this.plugin = plugin;
     this.vault = plugin.app.vault;
+    this.folder = journalFolder(plugin);
     this.options = { crypto: globalThis.crypto, ...options };
     this.closed = false;
     this.state = null;
@@ -190,41 +209,67 @@ class InvestmentSession {
     if (this.closed) throw new JournalError("手记已锁定。");
   }
 
+  checkLocation(id, file) {
+    if (this.folder === null || this.folder !== journalFolder(this.plugin)) {
+      throw new JournalError("理财目录已变更或不可用，请核对目录后重新打开。");
+    }
+    if (id === undefined) return;
+    const path = containerPath(id, this.folder);
+    if (file?.path !== path || Array.isArray(file.children) || this.vault.getAbstractFileByPath(path) !== file) {
+      throw new JournalError("手记位置有变化，请核对原密文文件后重新打开。");
+    }
+  }
+
+  async readEnvelope(id, file) {
+    this.checkLocation(id, file);
+    const envelope = await this.vault.read(file);
+    this.checkLocation(id, file);
+    return envelope;
+  }
+
   unlock(password, mode = "open", recoveryId) {
-    return serial(this.vault, async () => {
+    return withJournalLock(this.vault, async () => {
       this.checkActive();
       if (this.state) throw new JournalError("手记已打开。");
       const data = await this.plugin.readHostData();
+      this.checkActive();
+      this.checkLocation();
       const bound = data.sunJournal;
+      if (mode !== "open" && bound != null) throw new JournalError("已有投资手记，请重新打开并解锁。");
       let id = bound?.id;
       let file;
-      let envelope;
+      let initial;
       if (mode === "create") {
-        if (bound != null) throw new JournalError("已有投资手记，请重新打开并解锁。");
+        if (!this.folder) throw new JournalError("请先绑定理财目录，再创建投资手记。");
         if (!password || password.length < 8) throw new JournalError("请设置至少 8 个字符的密码。");
         const random = this.options.crypto.getRandomValues(new Uint8Array(16));
         id = Array.from(random, b => b.toString(16).padStart(2, "0")).join("");
-        const initial = await seal(emptyJournal(), null, this.options, password);
+        initial = await seal(emptyJournal(), null, this.options, password);
         this.checkActive();
-        file = await this.vault.create(containerPath(id), initial);
-        envelope = await this.vault.read(file);
-        if (envelope !== initial) throw new JournalError("新建手记核验失败，请检查文件后重新关联。");
+        this.checkLocation();
+        if (data.sunJournal !== bound) throw new JournalError("已有投资手记，请重新打开并解锁。");
+        file = await this.vault.create(containerPath(id, this.folder), initial);
       } else {
-        if (mode === "recover" && bound == null) id = recoveryId;
-        file = this.vault.getAbstractFileByPath(containerPath(id));
+        if (mode === "recover") id = recoveryId;
+        file = this.vault.getAbstractFileByPath(containerPath(id, this.folder));
         if (!file) throw new JournalError("未找到已关联的手记，请检查同步状态或恢复原密文文件。");
-        envelope = await this.vault.read(file);
       }
+      const envelope = await this.readEnvelope(id, file);
+      if (mode === "create" && envelope !== initial) throw new JournalError("新建手记核验失败，请检查文件后重新关联。");
+      this.checkActive();
       const unlocked = await unlockWorkspace(envelope, password, this.options);
       try {
+        this.checkActive();
         const book = readJournal(unlocked);
-        if (file.path !== containerPath(id) || await this.vault.read(file) !== envelope || data.sunJournal !== bound) {
+        if (await this.readEnvelope(id, file) !== envelope || data.sunJournal !== bound || (bound && bound.id !== id)) {
           throw new JournalError("手记已在其他窗口更改，请重新解锁。");
         }
         this.checkActive();
+        this.checkLocation(id, file);
         this.reminderSaved = await publish(this.plugin, data, id, book);
         if (!this.reminderSaved && !bound) throw new JournalError("关联保存失败。请重新打开并选择已有手记。");
         this.checkActive();
+        this.checkLocation(id, file);
         this.state = { id, file, envelope, key: unlocked.key, metadata: unlocked.metadata, book };
       } finally {
         for (const entry of unlocked.entries) entry.bytes.fill(0);
@@ -234,7 +279,7 @@ class InvestmentSession {
   }
 
   save(action) {
-    return serial(this.vault, async () => {
+    return withJournalLock(this.vault, async () => {
       this.checkActive();
       const current = this.state;
       if (!current) throw new JournalError("请先解锁手记。");
@@ -242,18 +287,22 @@ class InvestmentSession {
       const book = appendJournal(current.book, action);
       const envelope = await seal(book, current, this.options);
       const data = await this.plugin.readHostData();
+      const checkTarget = () => {
+        this.checkLocation(id, file);
+        if (data.sunJournal?.id !== id) throw new JournalError("手记关联已更改，请重新打开。");
+      };
       this.checkActive();
-      if (data.sunJournal?.id !== id || file.path !== containerPath(id)) {
-        throw new JournalError("手记位置有变化，未写入。请重新打开。");
-      }
+      checkTarget();
       await this.vault.process(file, original => {
         this.checkActive();
+        checkTarget();
         if (original !== current.envelope) throw new JournalError("其他窗口已修改手记，未覆盖。请重新解锁后再试。");
         return envelope;
       });
-      if (await this.vault.read(file) !== envelope) {
+      if (await this.readEnvelope(id, file) !== envelope) {
         throw new JournalError("保存后核验失败，请重新解锁检查内容。");
       }
+      checkTarget();
       // If the modal closed during the write, finish publishing the verified
       // reminder without reopening the view or retaining any unlocked state.
       if (!this.closed) this.state = { ...current, envelope, book };
@@ -269,6 +318,6 @@ class InvestmentSession {
 }
 
 module.exports = {
-  InvestmentSession, JournalError, availableIds, isReviewDue, pendingDay,
+  InvestmentSession, JournalError, availableIds, containerPath, withJournalLock, isReviewDue, pendingDay,
   todayKey, earliestReview, emptyJournal, appendJournal
 };
