@@ -1,8 +1,8 @@
+# Helm
+
 <p align="center">
   <img src="docs/assets/helm-banner.png" alt="Helm 舵轮 · 在 0 与 1 之间，留一扇向阳的窗" width="100%" />
 </p>
-
-<h1 align="center">Helm</h1>
 
 <p align="center">
   <strong>Helm 舵轮 · 在 0 与 1 之间，留一扇向阳的窗。</strong><br />
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.7-2e5d4b?style=flat-square" alt="Version 0.1.7" />
+  <img src="https://img.shields.io/badge/version-0.1.8-2e5d4b?style=flat-square" alt="Version 0.1.8" />
   <img src="https://img.shields.io/badge/Obsidian-1.13.0%2B-4a3f8f?style=flat-square" alt="Obsidian 1.13.0+" />
   <img src="https://img.shields.io/badge/Local--First-Markdown%20%26%20AES--256--GCM-945428?style=flat-square" alt="Local-First & AES-256-GCM" />
   <img src="https://img.shields.io/badge/AI-OpenAI%20%7C%20Anthropic%20%7C%20Gemini-3b6978?style=flat-square" alt="Multi-Provider AI" />

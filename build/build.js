@@ -43,7 +43,7 @@ fs.writeFileSync(path.join(dist, "styles.css"), parts.join("\n\n"), "utf8");
 const manifest = {
   id: "helm",
   name: "Helm",
-  version: "0.1.7",
+  version: "0.1.8",
   minAppVersion: "1.13.0",
   description: "Organize local notes, daily focus, research pipelines, semantic canvases, social workflows, and AES-256-GCM encrypted workspaces in a sunlit desk.",
   author: "土豆王",
