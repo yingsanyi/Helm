@@ -2,11 +2,12 @@
   <img src="docs/assets/helm-banner.png" alt="Helm 舵轮 · 在 0 与 1 之间，留一扇向阳的窗" width="100%" />
 </p>
 
-<h1 align="center">Helm 舵轮</h1>
+<h1 align="center">Helm</h1>
 
 <p align="center">
-  <strong>在 0 与 1 之间，留一扇向阳的窗。</strong><br />
-  面向本地知识库的 Obsidian 日光工作台 —— 把科研阅读、日常节律、灵感画布、社媒运营与隐私加密收拢到同一片有温度的视野里。
+  <strong>Helm 舵轮 · 在 0 与 1 之间，留一扇向阳的窗。</strong><br />
+  面向本地知识库的 Obsidian 日光工作台 —— 把科研阅读、日常节律、灵感画布、社媒运营与隐私加密收拢到同一片有温度的视野里。<br />
+  <em>A local-first, sunlit Obsidian workspace uniting hanging task cards, research pipelines, semantic canvases, social workflows, and AES-256-GCM encryption.</em>
 </p>
 
 <p align="center">

@@ -15,6 +15,10 @@ try {
       js: "/*! Helm is based on Noval by R529 (https://github.com/R529/Noval).\n\n" + read("LICENSE").trim() + "\n*/"
     },
     bundle: true,
+    alias: {
+      immediate: path.join(root, "src/shims/immediate.js"),
+      setimmediate: path.join(root, "src/shims/setimmediate.js")
+    },
     loader: { ".css": "text", ".png": "dataurl", ".webp": "dataurl" },
     platform: "node",
     format: "cjs",
@@ -85,6 +89,8 @@ const sources = [
   "LICENSE",
   "src/main.js",
   "src/dom-utils.js",
+  "src/shims/immediate.js",
+  "src/shims/setimmediate.js",
   "src/helm-desk-art.js",
   "src/helm-desk-activity.js",
   "src/helm-activity-card.js",

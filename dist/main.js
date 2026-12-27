@@ -29334,85 +29334,25 @@ var require_nodejsUtils = __commonJS({
   }
 });
 
-// node_modules/immediate/lib/index.js
-var require_lib = __commonJS({
-  "node_modules/immediate/lib/index.js"(exports2, module2) {
-    "use strict";
-    var Mutation = global.MutationObserver || global.WebKitMutationObserver;
-    var scheduleDrain;
-    if (process.browser) {
-      if (Mutation) {
-        called = 0;
-        observer = new Mutation(nextTick);
-        element = global.document.createTextNode("");
-        observer.observe(element, {
-          characterData: true
-        });
-        scheduleDrain = function() {
-          element.data = called = ++called % 2;
-        };
-      } else if (!global.setImmediate && typeof global.MessageChannel !== "undefined") {
-        channel = new global.MessageChannel();
-        channel.port1.onmessage = nextTick;
-        scheduleDrain = function() {
-          channel.port2.postMessage(0);
-        };
-      } else if ("document" in global && "onreadystatechange" in global.document.createElement("script")) {
-        scheduleDrain = function() {
-          var scriptEl = global.document.createElement("script");
-          scriptEl.onreadystatechange = function() {
-            nextTick();
-            scriptEl.onreadystatechange = null;
-            scriptEl.parentNode.removeChild(scriptEl);
-            scriptEl = null;
-          };
-          global.document.documentElement.appendChild(scriptEl);
-        };
+// src/shims/immediate.js
+var require_immediate = __commonJS({
+  "src/shims/immediate.js"(exports2, module2) {
+    function immediate(task) {
+      if (typeof queueMicrotask === "function") {
+        queueMicrotask(task);
       } else {
-        scheduleDrain = function() {
-          setTimeout(nextTick, 0);
-        };
+        Promise.resolve().then(task);
       }
-    } else {
-      scheduleDrain = function() {
-        process.nextTick(nextTick);
-      };
-    }
-    var called;
-    var observer;
-    var element;
-    var channel;
-    var draining;
-    var queue = [];
-    function nextTick() {
-      draining = true;
-      var i, oldQueue;
-      var len = queue.length;
-      while (len) {
-        oldQueue = queue;
-        queue = [];
-        i = -1;
-        while (++i < len) {
-          oldQueue[i]();
-        }
-        len = queue.length;
-      }
-      draining = false;
     }
     module2.exports = immediate;
-    function immediate(task) {
-      if (queue.push(task) === 1 && !draining) {
-        scheduleDrain();
-      }
-    }
   }
 });
 
 // node_modules/lie/lib/index.js
-var require_lib2 = __commonJS({
+var require_lib = __commonJS({
   "node_modules/lie/lib/index.js"(exports2, module2) {
     "use strict";
-    var immediate = require_lib();
+    var immediate = require_immediate();
     function INTERNAL() {
     }
     var handlers = {};
@@ -29686,7 +29626,7 @@ var require_external = __commonJS({
     if (typeof Promise !== "undefined") {
       ES6Promise = Promise;
     } else {
-      ES6Promise = require_lib2();
+      ES6Promise = require_lib();
     }
     module2.exports = {
       Promise: ES6Promise
@@ -29694,151 +29634,18 @@ var require_external = __commonJS({
   }
 });
 
-// node_modules/setimmediate/setImmediate.js
-var require_setImmediate = __commonJS({
-  "node_modules/setimmediate/setImmediate.js"(exports2) {
-    (function(global2, undefined2) {
-      "use strict";
-      if (global2.setImmediate) {
-        return;
-      }
-      var nextHandle = 1;
-      var tasksByHandle = {};
-      var currentlyRunningATask = false;
-      var doc = global2.document;
-      var registerImmediate;
-      function setImmediate2(callback) {
-        if (typeof callback !== "function") {
-          callback = new Function("" + callback);
-        }
-        var args = new Array(arguments.length - 1);
-        for (var i = 0; i < args.length; i++) {
-          args[i] = arguments[i + 1];
-        }
-        var task = { callback, args };
-        tasksByHandle[nextHandle] = task;
-        registerImmediate(nextHandle);
-        return nextHandle++;
-      }
-      function clearImmediate(handle) {
-        delete tasksByHandle[handle];
-      }
-      function run(task) {
-        var callback = task.callback;
-        var args = task.args;
-        switch (args.length) {
-          case 0:
-            callback();
-            break;
-          case 1:
-            callback(args[0]);
-            break;
-          case 2:
-            callback(args[0], args[1]);
-            break;
-          case 3:
-            callback(args[0], args[1], args[2]);
-            break;
-          default:
-            callback.apply(undefined2, args);
-            break;
-        }
-      }
-      function runIfPresent(handle) {
-        if (currentlyRunningATask) {
-          setTimeout(runIfPresent, 0, handle);
-        } else {
-          var task = tasksByHandle[handle];
-          if (task) {
-            currentlyRunningATask = true;
-            try {
-              run(task);
-            } finally {
-              clearImmediate(handle);
-              currentlyRunningATask = false;
-            }
-          }
-        }
-      }
-      function installNextTickImplementation() {
-        registerImmediate = function(handle) {
-          process.nextTick(function() {
-            runIfPresent(handle);
-          });
-        };
-      }
-      function canUsePostMessage() {
-        if (global2.postMessage && !global2.importScripts) {
-          var postMessageIsAsynchronous = true;
-          var oldOnMessage = global2.onmessage;
-          global2.onmessage = function() {
-            postMessageIsAsynchronous = false;
-          };
-          global2.postMessage("", "*");
-          global2.onmessage = oldOnMessage;
-          return postMessageIsAsynchronous;
-        }
-      }
-      function installPostMessageImplementation() {
-        var messagePrefix = "setImmediate$" + Math.random() + "$";
-        var onGlobalMessage = function(event) {
-          if (event.source === global2 && typeof event.data === "string" && event.data.indexOf(messagePrefix) === 0) {
-            runIfPresent(+event.data.slice(messagePrefix.length));
-          }
-        };
-        if (global2.addEventListener) {
-          global2.addEventListener("message", onGlobalMessage, false);
-        } else {
-          global2.attachEvent("onmessage", onGlobalMessage);
-        }
-        registerImmediate = function(handle) {
-          global2.postMessage(messagePrefix + handle, "*");
-        };
-      }
-      function installMessageChannelImplementation() {
-        var channel = new MessageChannel();
-        channel.port1.onmessage = function(event) {
-          var handle = event.data;
-          runIfPresent(handle);
-        };
-        registerImmediate = function(handle) {
-          channel.port2.postMessage(handle);
-        };
-      }
-      function installReadyStateChangeImplementation() {
-        var html = doc.documentElement;
-        registerImmediate = function(handle) {
-          var script = doc.createElement("script");
-          script.onreadystatechange = function() {
-            runIfPresent(handle);
-            script.onreadystatechange = null;
-            html.removeChild(script);
-            script = null;
-          };
-          html.appendChild(script);
-        };
-      }
-      function installSetTimeoutImplementation() {
-        registerImmediate = function(handle) {
-          setTimeout(runIfPresent, 0, handle);
-        };
-      }
-      var attachTo = Object.getPrototypeOf && Object.getPrototypeOf(global2);
-      attachTo = attachTo && attachTo.setTimeout ? attachTo : global2;
-      if ({}.toString.call(global2.process) === "[object process]") {
-        installNextTickImplementation();
-      } else if (canUsePostMessage()) {
-        installPostMessageImplementation();
-      } else if (global2.MessageChannel) {
-        installMessageChannelImplementation();
-      } else if (doc && "onreadystatechange" in doc.createElement("script")) {
-        installReadyStateChangeImplementation();
-      } else {
-        installSetTimeoutImplementation();
-      }
-      attachTo.setImmediate = setImmediate2;
-      attachTo.clearImmediate = clearImmediate;
-    })(typeof self === "undefined" ? typeof global === "undefined" ? exports2 : global : self);
+// src/shims/setimmediate.js
+var require_setimmediate = __commonJS({
+  "src/shims/setimmediate.js"() {
+    if (typeof setImmediate === "undefined" && typeof window !== "undefined") {
+      window.setImmediate = function setImmediateFallback(fn, ...args) {
+        if (typeof fn !== "function") return 0;
+        return window.setTimeout(() => fn(...args), 0);
+      };
+      window.clearImmediate = function clearImmediateFallback(id) {
+        window.clearTimeout(id);
+      };
+    }
   }
 });
 
@@ -29850,7 +29657,7 @@ var require_utils = __commonJS({
     var base64 = require_base64();
     var nodejsUtils = require_nodejsUtils();
     var external = require_external();
-    require_setImmediate();
+    require_setimmediate();
     function string2binary(str) {
       var result2 = null;
       if (support.uint8array) {
@@ -36891,7 +36698,7 @@ var require_load = __commonJS({
 });
 
 // node_modules/jszip/lib/index.js
-var require_lib3 = __commonJS({
+var require_lib2 = __commonJS({
   "node_modules/jszip/lib/index.js"(exports2, module2) {
     "use strict";
     function JSZip() {
@@ -36931,7 +36738,7 @@ var require_lib3 = __commonJS({
 var require_zipfile = __commonJS({
   "node_modules/mammoth/lib/zipfile.js"(exports2) {
     var base64js = require_base64_js();
-    var JSZip = require_lib3();
+    var JSZip = require_lib2();
     exports2.openArrayBuffer = openArrayBuffer;
     exports2.splitPath = splitPath;
     exports2.joinPath = joinPath;
@@ -41786,7 +41593,7 @@ var require_dom_parser = __commonJS({
 });
 
 // node_modules/@xmldom/xmldom/lib/index.js
-var require_lib4 = __commonJS({
+var require_lib3 = __commonJS({
   "node_modules/@xmldom/xmldom/lib/index.js"(exports2) {
     var dom = require_dom();
     exports2.DOMImplementation = dom.DOMImplementation;
@@ -41798,7 +41605,7 @@ var require_lib4 = __commonJS({
 // node_modules/mammoth/lib/xml/xmldom.js
 var require_xmldom = __commonJS({
   "node_modules/mammoth/lib/xml/xmldom.js"(exports2) {
-    var xmldom = require_lib4();
+    var xmldom = require_lib3();
     var dom = require_dom();
     function parseFromString(string) {
       var error = null;
@@ -44319,7 +44126,7 @@ var require_XMLStreamWriter = __commonJS({
 });
 
 // node_modules/xmlbuilder/lib/index.js
-var require_lib5 = __commonJS({
+var require_lib4 = __commonJS({
   "node_modules/xmlbuilder/lib/index.js"(exports2, module2) {
     (function() {
       var XMLDocument, XMLDocumentCB, XMLStreamWriter, XMLStringWriter, assign, isFunction2, ref;
@@ -44370,7 +44177,7 @@ var require_lib5 = __commonJS({
 var require_writer = __commonJS({
   "node_modules/mammoth/lib/xml/writer.js"(exports2) {
     var _3 = (init_index_all(), __toCommonJS(index_all_exports));
-    var xmlbuilder = require_lib5();
+    var xmlbuilder = require_lib4();
     exports2.writeString = writeString;
     function writeString(root2, namespaces) {
       var uriToPrefix = _3.invert(namespaces);
@@ -49571,7 +49378,7 @@ var require_underline = __commonJS({
 });
 
 // node_modules/mammoth/lib/index.js
-var require_lib6 = __commonJS({
+var require_lib5 = __commonJS({
   "node_modules/mammoth/lib/index.js"(exports2) {
     var _3 = (init_index_all(), __toCommonJS(index_all_exports));
     var docxReader = require_docx_reader();
@@ -53095,7 +52902,7 @@ var require_dist2 = __commonJS({
 // src/document-preview.js
 var require_document_preview = __commonJS({
   "src/document-preview.js"(exports2, module2) {
-    var mammoth = require_lib6();
+    var mammoth = require_lib5();
     var { unzipSync } = require_node2();
     var { cellToString, readXls } = require_dist2();
     var MODULE_DOCUMENT_EXTENSIONS = /* @__PURE__ */ new Set(["doc", "docx", "xls", "xlsx", "csv", "tsv"]);
@@ -53150,7 +52957,7 @@ var require_document_preview = __commonJS({
     }
     function parseXml(xml) {
       if (/<!DOCTYPE|<!ENTITY/i.test(String(xml || ""))) throw new Error("\u8868\u683C\u6587\u6863\u5305\u542B\u4E0D\u652F\u6301\u7684 XML \u58F0\u660E\u3002");
-      const Parser = typeof DOMParser === "function" ? DOMParser : require_lib4().DOMParser;
+      const Parser = typeof DOMParser === "function" ? DOMParser : require_lib3().DOMParser;
       const errors = [];
       const parser = new Parser({
         errorHandler: {
