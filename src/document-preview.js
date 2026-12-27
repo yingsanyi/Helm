@@ -136,6 +136,9 @@ function parseXlsx(input, options = {}) {
     throw new Error("文件不是可读取的 XLSX 工作簿，或工作簿结构不完整。");
   }
   const workbook = parseXml(decodeXml(files["xl/workbook.xml"]));
+  if (options.strict && /^(1|true)$/i.test(descendantsByName(workbook, "workbookPr")[0]?.getAttribute("date1904"))) {
+    throw new Error("工作簿采用 1904 日期系统，请先另存为带完整日期的 CSV。");
+  }
   const relationships = parseXml(decodeXml(files["xl/_rels/workbook.xml.rels"]));
   const relationshipMap = new Map();
   descendantsByName(relationships, "Relationship").forEach((item) => {
@@ -154,9 +157,11 @@ function parseXlsx(input, options = {}) {
     const sheetNode = sheetNodes[sheetIndex];
     const relationshipId = sheetNode.getAttribute("r:id") || sheetNode.getAttribute("id");
     const target = relationshipMap.get(relationshipId);
+    if (!target && options.strict) throw new Error("工作表引用不完整，请检查原文件。");
     if (!target) continue;
     const path = normalizeZipPath("xl", target);
     const content = files[path];
+    if (!content && options.strict) throw new Error("缺少工作表内容，请检查原文件。");
     if (!content) continue;
     const sheetDoc = parseXml(decodeXml(content));
     const rowMap = new Map();
@@ -167,6 +172,9 @@ function parseXlsx(input, options = {}) {
     for (let rowOrder = 0; rowOrder < rowNodes.length; rowOrder += 1) {
       const rowNode = rowNodes[rowOrder];
       const rowNumber = Number(rowNode.getAttribute("r")) || rowOrder + 1;
+      if (options.strict && (!Number.isSafeInteger(rowNumber) || rowNumber < 1 || rowMap.has(rowNumber))) {
+        throw new Error("工作表包含无效或重复的行号。");
+      }
       observedRows = Math.max(observedRows, rowNumber);
       if (rowNumber > maxRows) {
         truncated = true;
@@ -176,13 +184,16 @@ function parseXlsx(input, options = {}) {
       descendantsByName(rowNode, "c").forEach((cell) => {
         const col = columnIndex(cell.getAttribute("r"));
         if (col < 0 || col >= maxColumns) {
-          if (col >= maxColumns) truncated = true;
+          if (col >= maxColumns || options.strict) truncated = true;
           return;
         }
         observedColumns = Math.max(observedColumns, col + 1);
         const type = cell.getAttribute("t");
         const valueNode = descendantsByName(cell, "v")[0];
         let value = valueNode ? valueNode.textContent || "" : "";
+        if (options.strict && (!type || type === "n") && /^\d{16,}$/.test(value)) {
+          throw new Error("表格含超长数值，作品编号可能已丢失精度。请用文本格式的编号或作品链接。");
+        }
         if (type === "s") value = sharedStrings[Number(value)] || "";
         else if (type === "inlineStr") value = textRuns(cell);
         else if (type === "b") value = value === "1" ? "TRUE" : "FALSE";
@@ -264,6 +275,7 @@ function parseCsv(input, options = {}) {
       field += char;
     }
   }
+  if (quoted && options.strict) throw new Error("CSV 含未闭合的引号，请检查原文件。");
   if (field.length || row.length || column || !/[\r\n]$/.test(source)) saveRow();
   return { rows, totalRows: rowIndex, truncated, delimiter };
 }
@@ -278,7 +290,12 @@ function parseLegacyXls(input, options = {}) {
     name: sheet.name || "工作表",
     totalRows: sheet.rows.length,
     truncated: sheet.rows.length > maxRows || sheet.rows.some((row) => row.length > maxColumns),
-    rows: sheet.rows.slice(0, maxRows).map((row) => row.slice(0, maxColumns).map((cell) => cellToString(cell)))
+    rows: sheet.rows.slice(0, maxRows).map((row) => row.slice(0, maxColumns).map((cell) => {
+      if (options.strict && typeof cell === "number" && Math.abs(cell) >= 1e15) {
+        throw new Error("表格含超长数值，请用文本格式的编号或作品链接。");
+      }
+      return cellToString(cell);
+    }))
   }));
   if (!sheets.length) throw new Error("工作簿中没有可显示的工作表。");
   return { kind: "spreadsheet", sheets, truncatedSheets: workbook.sheets.length > MAX_SHEETS };
@@ -566,6 +583,7 @@ module.exports = {
   loadOfficeDocument,
   mountOfficeDocumentPreview,
   parseCsv,
+  parseLegacyXls,
   parseXlsx,
   renderOfficeDocumentContent
 };

@@ -116,6 +116,22 @@ test("unknown origins, duplicate IDs and incorrect source pairings do not reach 
   assert.equal(calls.length, 1);
 });
 
+test("AI events and papers are summarized in separate evidence-aware batches", async (t) => {
+  const { plugin, calls } = setup(t);
+  const event = {
+    id: "event:techcrunch.com/2026/12/19/openai-launch/", title: "OpenAI 发布新模型",
+    summary: "公司发布新模型并说明适用范围。",
+    url: "https://techcrunch.com/2026/12/19/openai-launch/", kind: "event"
+  };
+  const rows = [event, paper(1)];
+  const result = await summarizeTrends(plugin, "ai", rows);
+  assert.equal(result.status, "complete");
+  assert.deepEqual(calls.map((call) => call.items.length), [1, 1, 2]);
+  assert.match(calls[0].options.system, /新闻或公告/);
+  assert.match(calls[1].options.system, /论文要讲清/);
+  assert.equal(calls[0].items[0].id, event.id);
+});
+
 test("reuse fingerprints across ranking updates, regenerate only changed material and avoid resending cached prose", async (t) => {
   const { plugin, calls } = setup(t);
   const rows = [project(1), project(2), project(3)];

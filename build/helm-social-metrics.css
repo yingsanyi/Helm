@@ -1,0 +1,73 @@
+/* Social reports share the center's theme and dialog controls. */
+.helm-social .hs-metric-tiles,
+.helm-social .hs-metric-filters,
+.helm-social .hs-metric-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.helm-social .hs-metric-pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
+}
+.helm-social .hs-metric-tile {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  align-content: start;
+}
+.helm-social .hs-metric-tile b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.5em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.helm-social .hs-metric-tile:first-child {
+  background: var(--hs-soft);
+  color: var(--hs-accent);
+}
+.helm-social .hs-metric-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(30px, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.92em;
+}
+.helm-social .hs-metric-bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.helm-social .hs-metric-bar b {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.helm-social .hs-metric-track {
+  height: 7px;
+  background: var(--hs-line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.helm-social .hs-metric-track > div {
+  height: 100%;
+  background: var(--hs-accent);
+  border-radius: inherit;
+}
+.helm-social .hs-metric-input[hidden],
+.helm-social .hs-dialog-foot > .hs-btn[hidden] {
+  display: none;
+}
+.helm-social .hs-metric-input input[type="file"] {
+  max-width: 100%;
+  color: var(--hs-muted);
+}
+.helm-social .hs-metric-input input[type="file"]::file-selector-button {
+  background: var(--hs-soft);
+  color: var(--hs-accent);
+  border: 1px solid var(--hs-line);
+  border-radius: 7px;
+  padding: 7px 12px;
+  margin-right: 9px;
+  cursor: pointer;
+}

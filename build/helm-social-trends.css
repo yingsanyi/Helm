@@ -1,0 +1,107 @@
+.helm-social .hs-trends {
+  container: hs-trends / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.helm-social .hs-trends .hs-field :is(select, input) {
+  max-width: min(100%, 17rem);
+  min-height: 32px;
+  padding-block: 5px;
+}
+.helm-social .hs-trend-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.helm-social .hs-trend-readout time { color: var(--hs-muted); font-size: 13px }
+.helm-social .hs-trend-readout strong { font-size: 1.55em; font-weight: 630; line-height: 1.25 }
+.helm-social .hs-trend-readout .hs-badge { margin-inline-start: auto }
+.helm-social .hs-trend-chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: clamp(120px, 24cqi, 176px) auto;
+  gap: 9px 12px;
+  color: var(--hs-muted);
+  font-size: 12px;
+  margin-block: 5px;
+}
+.helm-social .hs-trend-scale {
+  display: grid;
+  position: relative;
+  text-align: right;
+  white-space: nowrap;
+}
+.helm-social .hs-trend-scale span:first-child { align-self: start; transform: translateY(-50%) }
+.helm-social .hs-trend-scale span:last-child { align-self: end; transform: translateY(50%) }
+.helm-social .hs-trend-scale span:nth-child(2):not(:last-child) {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+.helm-social .hs-trend-plot {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  border-block: 1px solid var(--hs-line);
+  background: linear-gradient(var(--hs-line), var(--hs-line)) center / 100% 1px no-repeat;
+}
+.helm-social .hs-trend-zero {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--hs-muted) 65%, var(--hs-line));
+}
+.helm-social button.hs-trend-day {
+  flex: 1 1 0;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+.helm-social button.hs-trend-day:is(:hover, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--hs-accent) 9%, transparent);
+}
+.helm-social button.hs-trend-day:focus-visible {
+  outline: 2px solid var(--hs-accent);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.helm-social .hs-trend-bar {
+  position: absolute;
+  width: min(70%, 33px);
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--hs-accent);
+  opacity: .8;
+  pointer-events: none;
+}
+.helm-social .hs-trend-bar.is-down { background: var(--hs-warn); border-radius: 0 0 3px 3px }
+.helm-social .hs-trend-day[aria-pressed="true"] .hs-trend-bar { opacity: 1 }
+.helm-social .hs-trend-bar.is-flat {
+  width: min(85%, 6px);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+.helm-social .hs-trend-bar.is-missing { display: none }
+.helm-social .hs-trend-axis { grid-column: 2; display: flex; justify-content: space-between }
+.helm-social .hs-trend-table { max-height: 270px; overflow-y: auto }
+.helm-social .hs-trend-table .hs-table th { font-weight: 550 }
+.helm-social .hs-trend-table .hs-table thead th { position: sticky; top: 0; background: var(--hs-card) }
+@container hs-trends (max-width: 600px) {
+  .helm-social .hs-trends .hs-field select { max-width: min(100%, 56cqi) }
+  .helm-social .hs-trend-readout .hs-badge { margin-inline-start: 0 }
+  .helm-social .hs-trend-readout .hs-muted { flex-basis: 100%; order: 1 }
+  .helm-social .hs-trend-chart { gap: 8px; font-size: 11px }
+}

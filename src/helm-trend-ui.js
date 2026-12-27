@@ -1,4 +1,5 @@
 const { SOURCES } = require("./helm-trends.js");
+const { canonicalNewsLink } = require("./helm-trend-sources.js");
 const { validTrendFolder } = require("./helm-trend-archive.js");
 const { visibleNote } = require("./helm-desk-model.js");
 const { btn, mini, icon, escape, time, empty } = require("./helm-desk-ui.js");
@@ -8,6 +9,10 @@ function previewLink(source, id, title) {
   if (typeof id !== "string") return label;
   let url;
   if (source === "ai" && /^\d{4}\.\d{4,5}(?:v\d+)?$/.test(id)) url = "https://huggingface.co/papers/" + id;
+  if (source === "ai" && id.startsWith("event:")) {
+    const candidate = "https://" + id.slice("event:".length);
+    if (canonicalNewsLink({ id, url: candidate })) url = candidate;
+  }
   if (source === "github" && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(id) && !/\/\.+$/.test(id)) {
     url = "https://github.com/" + id;
   }
@@ -70,11 +75,11 @@ function showReports(desk) {
       mini("trendRefresh", "立即更新", "", "solid") : "") + "</div>";
   const sections = SOURCES.map((source) => {
     const snapshot = state[source];
-    const title = source === "github" ? "GitHub 项目" : "AI 论文";
+    const title = source === "github" ? "GitHub 项目" : "AI 大事件与论文";
     if (!service.bound(source)) return '<section class="trendSection"><h3>' + title + '</h3>' +
       empty(service.directory(source) ? "原归档目录不可用，请重新绑定。" : "绑定后才能获取并保存此类日报。") +
       mini("trendSetup", "绑定或新建文件夹", source, "textGreen") + "</section>";
-    const unit = source === "github" ? " 项" : " 篇";
+    const unit = source === "github" ? " 项" : " 条";
     const updated = snapshot ? escape(snapshot.day) + " " + time(snapshot.at) + " · " + snapshot.count + unit : "";
     const info = errors[source] ? '<p class="trendWarning">' + escape(errors[source]) + "</p>" : "";
     return '<section class="trendSection"><h3>' + icon(source === "github" ? "repository" : "spark") +
@@ -82,7 +87,7 @@ function showReports(desk) {
       (snapshot ? renderTakeaways(source, snapshot) + '<div class="formEnd">' +
         mini("trendHistory", "历史日报", source) +
         mini("trendOpen", "打开完整日报 ↗", source, "textGreen") + "</div>" :
-        empty(source === "github" ? "更新后可查看 GitHub 热门项目的用途和取舍。" : "更新后可查看热门论文的研究方法和主要发现。")) + "</section>";
+        empty(source === "github" ? "更新后可查看 GitHub 热门项目的用途和取舍。" : "更新后可查看行业动态、重要发布和精选论文。")) + "</section>";
   });
   const body = '<div class="trendHub">' + title + sections.join("") +
     (service.configError ? empty(service.configError) : "") + "</div>";

@@ -1,4 +1,5 @@
 const { lowUrl } = require("./helm-low-brief.js");
+const { canonicalNewsLink } = require("./helm-trend-sources.js");
 
 // Use the board's transport, never its conversation, workspace context or tools.
 function activeProfile(plugin) {
@@ -25,7 +26,9 @@ function clean(value) {
 
 async function trendFingerprint(source, item) {
   // Stars, ranks and voting counts change more often than the source text.
-  const key = JSON.stringify([1, source, item.id, clean(item.title), clean(item.summary)]);
+  const key = JSON.stringify(item.kind === "event"
+    ? [1, source, "event", item.id, clean(item.title), clean(item.summary)]
+    : [1, source, item.id, clean(item.title), clean(item.summary)]);
   const bytes = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -37,13 +40,16 @@ function publicRow(source, item) {
     if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[a-z0-9_.-]{1,100}$/.test(id) ||
         /\/\.+$/.test(id) || item.url.toLowerCase() !== "https://github.com/" + id) return null;
   } else if (source === "ai") {
-    if (!/^\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d{0,2})?$/.test(id) ||
+    if (item.kind === "event") {
+      if (!canonicalNewsLink(item)) return null;
+    } else if ((item.kind && item.kind !== "paper") || !/^\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d{0,2})?$/.test(id) ||
         item.url !== "https://huggingface.co/papers/" + id) return null;
   } else if (source === "low") {
     if (!/^[a-f0-9]{16}$/.test(id) || !lowUrl(item.channel, item.url)) return null;
   } else return null;
   const title = clean(item.title);
-  return title ? { id, title: title.slice(0, 350), summary: clean(item.summary) } : null;
+  return title ? { id, title: title.slice(0, 350), summary: clean(item.summary),
+    kind: source === "ai" && item.kind === "event" ? "event" : source === "ai" ? "paper" : "project" } : null;
 }
 
 function chinese(value, min, max) {
@@ -62,7 +68,7 @@ const BASE = [
   "只输出一个 JSON 对象。字符串是纯文本，不含链接、标签、Markdown、编号或换行。id 必须逐字复制。"
 ].join("\n");
 
-function itemPrompt(source, single) {
+function itemPrompt(source, kind, single) {
   if (source === "low") return BASE + "\n" + [
     '格式 {"items":[{"id":"原始编号","headline":"中文短标题","point":"中文要点"}]}。',
     "逐条整理民用无人机和低空经济动态。短标题 10 至 16 字，点明具体变化或研究问题，勿用口号。",
@@ -76,7 +82,9 @@ function itemPrompt(source, single) {
     "标题约 12 至 24 字，点明做法或发现。要点约 70 至 110 字，先讲解决什么具体问题，再解释关键做法，以及证据、适用条件或限制。",
     source === "github"
       ? "项目介绍要说明谁在什么场景能用它完成什么工作，避免复述名称或宣传语。简介很短时只提炼已经明确的能力，并指出有待核实的限制。"
-      : "论文要讲清作者比较了什么方法、在何种数据或条件下得到什么结果。数字必须与摘要一致且写清口径。不要外推到未测试场景。",
+      : kind === "event"
+        ? "新闻或公告要先说明发生了什么、涉及哪些机构或产品，并区分已发布、计划、传闻和生效时间。报道中的预测和当事方说法须标明归属，不得写成已证实结果。"
+        : "论文要讲清作者比较了什么方法、在何种数据或条件下得到什么结果。数字必须与摘要一致且写清口径。不要外推到未测试场景。",
     "若只有名称而没有足够依据，可以省略该项。"
   ].join("\n");
 }
@@ -167,8 +175,13 @@ async function summarizeTrends(plugin, source, items, previous) {
       // Keep calls sequential to avoid rate spikes. No cached prose, note metadata
       // or chat messages are ever part of either prompt.
       while (pending.length && canContinue()) {
-        const batch = pending.splice(0, source === "github" ? 10 : 6);
-        const response = await complete(provider, batch.map((row) => excerpt(row, 3200)), itemPrompt(source, rows.size === 1), 3200);
+        const kind = pending[0].kind;
+        const batch = [];
+        while (pending.length && pending[0].kind === kind && batch.length < (source === "github" ? 10 : 6)) {
+          batch.push(pending.shift());
+        }
+        const response = await complete(provider, batch.map((row) => excerpt(row, 3200)),
+          itemPrompt(source, kind, rows.size === 1), 3200);
         readItems(response?.items, new Map(batch.map((row) => [row.id, row])), output);
         if (rows.size === 1 && output.size) result.lead = chinese(response?.lead, 12, 72);
       }

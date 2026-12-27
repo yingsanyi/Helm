@@ -579,6 +579,29 @@ test("replacing a full layout slot updates the calendar, recent notes and activi
   assert.equal(desk.cards.size, 6);
 });
 
+test("the optional social paper and calendar show only counts, without copying publications into schedules", async (t) => {
+  const { desk, plugin } = workspace(t);
+  await settle();
+  await desk.action("layout");
+  await desk.action("showCard", "12");
+  await desk.action("replaceCard", "5");
+  await desk.action("saveLayout");
+  const card = () => desk.cards.get(12).deskHTML;
+  assert.match(card(), /data-action="social"[^>]*>.*设置社媒运营/s);
+  const before = structuredClone(plugin.hostData);
+  plugin.social = {
+    summary: () => ({ today: 1, topics: 5, review: 2, title: "hidden draft" }),
+    plans: date => date === desk.day ? [{ id: "p1", title: "hidden draft" }] : []
+  };
+  desk.refresh();
+  assert.match(card(), /今日待发.*<small>1<\/small>.*待确认选题.*<small>5<\/small>.*待复盘.*<small>2<\/small>/s);
+  assert.match(card(), /data-action="social"[^>]*>进入运营中心/);
+  const calendar = desk.$("deskCalendar").innerHTML;
+  assert.match(calendar, /今天，1 条待发/);
+  assert.doesNotMatch(card() + calendar, /hidden draft/);
+  assert.deepEqual(plugin.hostData, before);
+});
+
 test("calendar navigation crosses year boundaries, returns to today and does not touch the vault", async (t) => {
   const { desk, plugin } = workspace(t);
   const before = structuredClone(plugin.hostData);

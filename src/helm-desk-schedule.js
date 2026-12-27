@@ -9,7 +9,7 @@ function button(action, label, index = "", cls = "mini") {
     '" data-index="' + index + '">' + escape(label) + "</button>";
 }
 
-function listBody(day, today, blocks, tasks) {
+function listBody(day, today, blocks, tasks, posts) {
   const date = formatDayBanner(day, new Date(today + "T12:00:00"));
   const done = blocks.filter((block) => block.done).length;
   const next = button("prev", "前一天") + button("next", "后一天");
@@ -23,7 +23,11 @@ function listBody(day, today, blocks, tasks) {
   let html = '<div class="inlineHead"><h3>' + escape(date.primary + " · " + date.secondary) +
     '</h3><div class="options">' + next + todayBtn + "</div></div>" +
     '<div class="inlineHead"><span>已完成 ' + done + " / " + blocks.length + "</span>" +
-    button("new", "新建排期", "", "solid") + "</div>" + (list || empty("这一天还没有排期。"));
+    button("new", "新建排期", "", "solid") + "</div>" + (list || (posts.length ? "" : empty("这一天还没有排期。")));
+  if (posts.length) {
+    html += "<h3>社媒待发 · " + posts.length + "</h3>" + posts.map((post, i) =>
+      row(post.title, String(post.scheduledAt).slice(11, 16), button("social", "查看发布", i))).join("");
+  }
   if (tasks.length) {
     html += "<h3>未排期待办</h3>" + tasks.map((task, i) =>
       row(itemLabel(task), scheduleTaskDay(task, today), button("task", "排入", i))).join("");
@@ -126,7 +130,8 @@ async function openSchedule(desk, selectedDay = desk.day) {
     const path = desk.doc?.path;
     const tasks = day === desk.day && timeline.canShowTodoSource(path)
       ? unscheduledTasks(desk.tasks, blocks, day) : [];
-    const el = desk.modal("时间排期", listBody(day, desk.day, blocks, tasks), true);
+    const posts = desk.plugin?.social?.plans?.(day) || [];
+    const el = desk.modal("时间排期", listBody(day, desk.day, blocks, tasks, posts), true);
     el.onclick = (event) => {
       const hit = event.target.closest("[data-plan]");
       if (!hit || saving || desk.disposed) return;
@@ -136,6 +141,15 @@ async function openSchedule(desk, selectedDay = desk.day) {
         case "prev": day = shiftDayKey(day, -1); return show();
         case "next": day = shiftDayKey(day, 1); return show();
         case "today": day = desk.day; return show();
+        case "social": {
+          const post = posts[index];
+          if (!post || !desk.plugin?.social?.plans?.(day)?.some(row => row.id === post.id)) {
+            show();
+            return desk.toast("发布安排已变化，请重新核对。");
+          }
+          desk.close();
+          return desk.view.openSocial({ page: "publish", focusId: post.id });
+        }
         case "new": return edit(store);
         case "edit": return edit(store, block);
         case "task": return edit(store, null, tasks[index], path);

@@ -30,7 +30,7 @@ try {
 }
 
 // 2) 三段样式拼接：宿主 → 速记卡片 → 画布集
-const parts = ["build/helm-host.css", "build/helm-notes.css", "build/helm-ai-tag.css", "build/helm-board.css", "build/helm-secure-workspace.css", "build/helm-secure-folder.css", "build/helm-embedded-markdown.css", "build/helm-timeline.css", "build/helm-themes.css", "build/helm-home.css", "build/helm-markdown.css", "build/helm-document-preview.css", "build/helm-mascot.css", "build/helm-investment.css", "build/helm-shelf.css", "build/helm-paper-tools.css"].map(
+const parts = ["build/helm-host.css", "build/helm-notes.css", "build/helm-ai-tag.css", "build/helm-board.css", "build/helm-secure-workspace.css", "build/helm-secure-folder.css", "build/helm-embedded-markdown.css", "build/helm-timeline.css", "build/helm-themes.css", "build/helm-home.css", "build/helm-markdown.css", "build/helm-document-preview.css", "build/helm-mascot.css", "build/helm-investment.css", "build/helm-shelf.css", "build/helm-paper-tools.css", "build/helm-social.css", "build/helm-social-metrics.css", "build/helm-social-trends.css"].map(
   (p) => "/* ==================== " + path.basename(p) + " ==================== */\n" + read(p)
 );
 fs.writeFileSync(path.join(dist, "styles.css"), parts.join("\n\n"), "utf8");
@@ -93,6 +93,37 @@ const sources = [
   "src/helm-module-counts.js",
   "src/helm-module-landscape.js",
   "build/helm-module-counts.css",
+  "src/helm-social-accounts.js",
+  "src/helm-social-ai.js",
+  "src/helm-social-browser.js",
+  "src/helm-social-icons.js",
+  "src/helm-social-import.js",
+  "src/helm-social-inbox.js",
+  "src/helm-social-vault-reports.js",
+  "src/helm-social-report-settings.js",
+  "src/helm-social-official.js",
+  "src/helm-social-official-ui.js",
+  "src/helm-social-sync-data.js",
+  "src/helm-social-sync.js",
+  "src/helm-social-sync-ui.js",
+  "src/helm-social-trends.js",
+  "src/helm-social-login.js",
+  "src/helm-social-metrics.js",
+  "src/helm-social-model.js",
+  "src/helm-social-publish.js",
+  "src/helm-social-sources.js",
+  "src/helm-social-studio.js",
+  "src/helm-social-view.js",
+  "src/helm-social-webview.js",
+  "src/helm-social-delete.js",
+  "src/helm-social-visible.js",
+  "src/helm-social-page-data.js",
+  "src/helm-social-page.js",
+  "src/helm-social-workflow.js",
+  "src/helm-social.js",
+  "build/helm-social-metrics.css",
+  "build/helm-social-trends.css",
+  "build/helm-social.css",
   "src/helm-trends.js",
   "src/helm-low-altitude.js",
   "src/helm-low-policy.js",

@@ -46,9 +46,16 @@ function stripFrontmatter(markdown) {
   return closing ? rest.slice(closing.index + closing[0].length) : source;
 }
 
+// A synced social revision must remain excluded even if a different machine
+// has not bound its operations directory yet or the metadata index is stale.
+function isSocialRevision(filePath) {
+  return /(?:^|\/)运营记录\/hs-[a-z0-9_-]+\.md$/i.test(normalizePath(filePath));
+}
+
 function isAiExcludedPath(filePath, frontmatter, excludedFolders = []) {
   const path = normalizePath(filePath);
   if (!path) return false;
+  if (isSocialRevision(path) || frontmatter?.helm_social === 1) return true;
   if (path.toLowerCase().endsWith(".helm-enc") || path.toLowerCase().endsWith(".helm-file-enc") || path.toLowerCase().endsWith(".helm-workspace")) return true;
   if (frontmatter && (frontmatter.helm_private === true || frontmatter.helm_ai === false)) return true;
   return excludedFolders.some((folder) => {
@@ -61,4 +68,4 @@ function isAiExcludedSource(filePath, frontmatter, excludedFolders = [], metadat
   return !metadataReady || isAiExcludedPath(filePath, frontmatter, excludedFolders);
 }
 
-module.exports = { isAiExcludedPath, isAiExcludedSource, normalizePath, stripEncryptedBlocks, stripFrontmatter };
+module.exports = { isSocialRevision, isAiExcludedPath, isAiExcludedSource, normalizePath, stripEncryptedBlocks, stripFrontmatter };

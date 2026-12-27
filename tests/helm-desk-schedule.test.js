@@ -94,6 +94,30 @@ test("schedule modal navigates days, validates edits, escapes values and persist
   assert.equal(blocks(), undefined);
 });
 
+test("publication shortcuts validate stale entries and leave the ordinary schedule untouched", async () => {
+  const { desk, click, panel, records, messages } = fixture();
+  const plans = [{ id: "p1", title: "演示 <draft>", scheduledAt: day + "T15:35" }];
+  desk.plugin.social = { plans: date => date === day ? plans : [] };
+  let focused, closed = false;
+  desk.close = () => { closed = true; };
+  desk.view.openSocial = options => { focused = options; };
+  await openSchedule(desk);
+  assert.match(desk.el.html, /社媒待发 · 1.*演示 &lt;draft&gt;.*15:35/);
+  click("next");
+  assert.doesNotMatch(desk.el.html, /社媒待发/);
+  click("today");
+  click("social", "0");
+  assert.deepEqual(focused, { page: "publish", focusId: "p1" });
+  assert.equal(closed, true);
+  await openSchedule(desk);
+  desk.plugin.social = null;
+  click("social", "0");
+  assert.match(messages.at(-1), /发布安排已变化/);
+  assert.doesNotMatch(desk.el.html, /演示/);
+  assert.equal(records.size, 0);
+  assert.deepEqual(panel.scheduleStore.days, {});
+});
+
 test("a calendar day opens the requested date and notifies only live calendars after successful persistence", async () => {
   const { desk, panel, click, submit, adapter } = fixture();
   const peer = new HelmTimelinePanel(desk.plugin.app, desk.plugin, null);

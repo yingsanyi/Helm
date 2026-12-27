@@ -13,23 +13,31 @@ const projectTopics = [
   ["内容制作与知识管理", /cinetic|notepad|catalog|design|media|文档|会议|目录|演示/i],
   ["计算与科学研究", /physics|vllm|robot|model|learning|推理|仿真|驾驶/i]
 ];
+const eventTopics = [
+  ["模型与产品发布", /model|launch|release|product|assistant|claude|gemini|gpt|模型|发布|产品/i],
+  ["政策、安全与治理", /policy|regulation|safety|security|law|government|监管|政策|安全|治理/i],
+  ["芯片与基础设施", /chip|compute|data center|cloud|gpu|infrastructure|芯片|算力|数据中心|基础设施/i],
+  ["融资、并购与合作", /funding|invest|acquisition|merger|partner|deal|融资|投资|收购|合作/i]
+];
 
-function topicFor(source, title, headline) {
-  const rules = source === "github" ? projectTopics : paperTopics;
+function topicFor(source, title, headline, kind) {
+  const rules = source === "github" ? projectTopics : kind === "event" ? eventTopics : paperTopics;
   const matched = rules.find(([, re]) => re.test(title)) || rules.find(([, re]) => re.test(headline));
-  return matched?.[0] || (source === "github" ? "开发工具与基础设施" : "模型与基础方法");
+  return matched?.[0] || (source === "github" ? "开发工具与基础设施" : kind === "event" ? "产业与机构动态" : "模型与基础方法");
 }
 
 // When no provider is available, state only facts observable in the public
 // data. Do not turn a title match into an invented research finding.
 function localOverview(source, items) {
   const github = source === "github";
-  const unit = github ? "个项目" : "篇论文";
+  const eventCount = items.filter((item) => item.kind === "event").length;
+  const paperCount = items.length - eventCount;
+  const unit = github ? "个项目" : eventCount ? "条资讯" : "篇论文";
   const labels = new Map();
   const metrics = [];
   for (const item of items) {
-    const topic = topicFor(source, item.title, "");
-    const fallback = github ? "开发工具与基础设施" : "模型与基础方法";
+    const topic = topicFor(source, item.title, "", item.kind);
+    const fallback = github ? "开发工具与基础设施" : item.kind === "event" ? "产业与机构动态" : "模型与基础方法";
     if (topic !== fallback) {
       if (!labels.has(topic)) labels.set(topic, []);
       labels.get(topic).push(item.id);
@@ -53,8 +61,9 @@ function localOverview(source, items) {
       ids: metrics.slice(0, topCount).map((item) => item.id)
     });
   }
-  const lead = top ? `${top[0]}相关的${github ? "项目" : "论文"}有${top[1].length}${github ? "个" : "篇"}。` :
-    insights[0]?.text || `今日收录${items.length}${unit}，可查看原文与统计。`;
+  const lead = source === "ai" ? `今日收录 ${eventCount} 条 AI 行业事件，另选 ${paperCount} 篇论文。` :
+    top ? `${top[0]}相关项目有${top[1].length}个。` :
+      insights[0]?.text || `今日收录${items.length}${unit}，可查看原文与统计。`;
   return { lead, insights };
 }
 

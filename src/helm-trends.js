@@ -8,6 +8,7 @@ const { LowAltitude } = require("./helm-low-altitude.js");
 
 const SOURCES = ["github", "ai"];
 const NAMES = REPORTS;
+const AI_AUTO_REFRESH_INTERVAL = 60 * 60 * 1000;
 const message = (text) => Object.assign(new Error(text), { deskMessage: text });
 
 function trendSnapshot(day, at, path, items, digest) {
@@ -17,8 +18,8 @@ function trendSnapshot(day, at, path, items, digest) {
     title: String(title).slice(0, 280),
     meta: String(meta || "").slice(0, 120)
   }));
-  return { day, at, path, count: items.length, preview, digest, overview: overview(digest?.source ||
-    (items[0]?.id?.includes("/") ? "github" : "ai"), items, digest) };
+  const source = digest?.source || (items[0]?.kind === "event" ? "ai" : items[0]?.id?.includes("/") ? "github" : "ai");
+  return { day, at, path, count: items.length, preview, digest, overview: overview(source, items, digest) };
 }
 
 class TrendService {
@@ -202,7 +203,9 @@ class TrendService {
         this.errors[key] = "原归档目录不可用，请重新绑定。";
         return false;
       }
-      return manual || (this.state[key]?.day !== day && (!this.retry[key] || this.retry[key] <= now));
+      const due = this.state[key]?.day !== day ||
+        (key === "ai" && now - (this.state.ai?.at || 0) >= AI_AUTO_REFRESH_INTERVAL);
+      return manual || (due && (!this.retry[key] || this.retry[key] <= now));
     });
     if (!pending.length) return;
     this.busy = true;
@@ -210,31 +213,45 @@ class TrendService {
     this.notify();
     const results = {};
     try {
-      const batches = await Promise.allSettled(pending.map((key) => fetchTrend(key, this.requestUrl)));
+      const batches = await Promise.allSettled(pending.map((key) => fetchTrend(key, this.requestUrl, now)));
       for (const [index, key] of pending.entries()) {
         const folder = paths[key];
         if (this.closed) break;
+        let phase = "source";
         try {
           const batch = batches[index];
           if (batch.status === "rejected") throw batch.reason;
+          phase = "validation";
           if (this.directory(key) !== folder || !this.available(folder) || await this.readConfig() !== this.raw || this.closed) throw message("归档位置已变化，请重新加载设置。");
           const items = batch.value;
           const useModel = this.state.summarize === true;
-          this.stage = useModel ? (key === "github" ? "提炼项目要点…" : "解读论文…") : "生成中文概览…";
+          phase = "summary";
+          this.stage = useModel ? (key === "github" ? "提炼项目要点…" : "提炼事件与论文…") : "生成中文概览…";
           this.notify();
           const digest = await summarizeTrends(useModel ? this.plugin : null, key, items, this.state[key]?.digest);
           if (this.closed) break;
+          phase = "validation";
           if (this.directory(key) !== folder || !this.available(folder) || await this.readConfig() !== this.raw) throw message("归档位置已变化，本次未写入。");
+          phase = "archive";
           const result = await archiveInto(this.plugin, folder, key, day, items, now, digest);
           if (this.closed) break;
           const entry = trendSnapshot(day, now, result.path, items, digest);
+          phase = "settings";
           await this.persist({ ...this.state, [key]: entry });
           results[key] = result;
           delete this.errors[key];
           delete this.retry[key];
         } catch (error) {
           this.retry[key] = now + 3600000;
-          this.errors[key] = error?.deskMessage || "本次未更新，请稍后再试。";
+          const name = key === "github" ? "GitHub 项目" : "AI 大事件与论文";
+          const fallback = phase === "archive"
+            ? name + "归档写入失败，请检查目标目录权限、文件占用或文件保护状态。"
+            : phase === "settings"
+              ? name + "配置保存失败，请检查 Helm 插件目录的写入权限。"
+              : name + "更新处理失败，请重新加载 Helm 后重试。";
+          const code = typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{0,31}$/.test(error.code)
+            ? "（" + error.code + "）" : "";
+          this.errors[key] = error?.deskMessage || fallback + code;
         }
       }
       return results;

@@ -50,3 +50,14 @@ test("strips YAML frontmatter with LF and CRLF without consuming an unclosed hea
   assert.equal(stripFrontmatter("---\ntitle: private\nBody"), "---\ntitle: private\nBody");
 });
 
+
+test("social revisions remain hidden from ordinary model inputs before binding or indexing", () => {
+  const { isSocialRevision, isAiExcludedPath } = require("../src/privacy-boundary.js");
+  const path = "资料/工作/运营记录/hs-session-123.md";
+  assert.equal(isSocialRevision(path), true);
+  assert.equal(isSocialRevision(path.replaceAll("/", "\\")), true);
+  assert.equal(isAiExcludedPath(path, {}), true);
+  assert.equal(isAiExcludedPath("挪出的副本.md", { helm_social: 1 }), true);
+  assert.equal(isAiExcludedPath("运营记录/学习手记.md", {}), false);
+  assert.equal(isAiExcludedPath("日记/hs-card.md", {}), false);
+});

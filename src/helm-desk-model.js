@@ -20,10 +20,11 @@ const CARDS = {
   8: { title: "理财微瞰与决策", icon: "finance", tag: "FINANCE" },
   9: { title: "月历", icon: "cal", tag: "CALENDAR" },
   10: { title: "继续编辑", icon: "edit", tag: "RECENT" },
-  11: { title: "笔记活动曲线", icon: "activityWave", tag: "ACTIVITY" }
+  11: { title: "笔记活动曲线", icon: "activityWave", tag: "ACTIVITY" },
+  12: { title: "社媒运营", icon: "upload", tag: "SOCIAL" }
 };
 const CARD_GROUPS = [
-  { title: "日程与笔记", ids: [1, 9, 4, 10] },
+  { title: "日程与笔记", ids: [1, 9, 4, 10, 12] },
   { title: "科研与阅读", ids: [2, 7] },
   { title: "资讯追踪", ids: [3, 5] },
   { title: "统计与理财", ids: [6, 11, 8] }

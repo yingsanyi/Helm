@@ -22,7 +22,7 @@ __export(main_exports, {
 module.exports = __toCommonJS(main_exports);
 var import_obsidian21 = require("obsidian");
 var import_obsidian = require("obsidian");
-var { isAiExcludedPath, stripEncryptedBlocks, stripFrontmatter } = require("../src/privacy-boundary.js");
+var { isSocialRevision, isAiExcludedPath, stripEncryptedBlocks, stripFrontmatter } = require("../src/privacy-boundary.js");
 function sanitizeBaseUrl(raw) {
   let value = (raw != null ? raw : "").trim().replace(/\s+/g, "");
   const duplicated = /^(https?:\/\/)+(https?:\/\/.*)$/i.exec(value);
@@ -3501,7 +3501,7 @@ async function searchInsertItems(app, cardFolder, query, filter) {
     return out;
   }
   if (filter === "card" && !cardFolder) return [];
-  const markdownFiles = app.vault.getMarkdownFiles();
+  const markdownFiles = app.vault.getMarkdownFiles().filter(file => !isSocialRevision(file.path));
   const isCardFile = (path) => cardFolder && path.startsWith(cardFolder + "/") && /^\d{4}-\d{2}\.md$/.test(path.slice(cardFolder.length + 1));
   if (filter !== "note") {
     for (const file of markdownFiles.filter((item) => isCardFile(item.path))) {
@@ -6821,6 +6821,10 @@ ${text}
   }
   async renderFileBody(el, node2) {
     el.addClass("is-file");
+    if (isSocialRevision(node2.file)) {
+      el.createDiv({ cls: "helm-bnode-placeholder", text: "请在社媒运营中查看记录" });
+      return;
+    }
     const file = this.app.vault.getAbstractFileByPath(node2.file);
     if (file instanceof import_obsidian16.TFile) {
       const isNote = file.extension.toLowerCase() === "md";

@@ -14,7 +14,7 @@ const MODULES = {
   journal: ["拾光日记", "拾光日记", "选择后仍需设置或验证访问密码。日记以普通 Markdown 保存在本地。", ["日记", "Journal"]],
   finance: ["理财手记", "投资手记", "请选择手记的保存目录。创建手记时会在此写入独立密文，其他文件保持原样。", ["理财", "投资", "Finance"]],
   github: ["GitHub 项目", "趋势日报/GitHub Trending", "每天一份项目导读，直接保存在所选目录。", ["GitHub"]],
-  ai: ["AI 论文", "趋势日报/AI Trending", "每天一份论文导读，直接保存在所选目录。", ["AI 论文"]],
+  ai: ["AI 大事件", "趋势日报/AI Trending", "每天汇总 AI 行业事件与少量精选论文，直接保存在所选目录。", ["AI 大事件", "AI 论文"]],
   low: ["低空前沿", "趋势日报/低空前沿", "政策与技术资讯合并成一份日报，直接保存在所选目录。", ["低空经济", "无人机"]]
 };
 const special = new Set(["cards", "canvas", "photos", "journal"]);

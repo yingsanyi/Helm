@@ -706,6 +706,7 @@ class DeskDialogs extends DeskProjects {
             ["toTask", "focus", "转为待办", id],
             ["later", "history", "下周再看", id],
             ["extend", "edit", "延伸笔记", id],
+            ["socialTopic", "radio", "转为社媒选题", id],
             ["notes", "bulb", "打开灵感库"]
           ])
         );
@@ -723,6 +724,13 @@ class DeskDialogs extends DeskProjects {
           s.ideas[id] = localDay(Date.now(), 7);
         });
         return this.close();
+      }
+      case "socialTopic": {
+        const idea = await this.ensureIdea(id);
+        this.close();
+        return this.view.openSocial({ page: "topics", seed: {
+          cardText: idea.text, originPaths: [idea.file.path]
+        } });
       }
       case "extend": {
         if (!id) return this.handle("addIdea", "");

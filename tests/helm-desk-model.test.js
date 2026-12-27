@@ -105,11 +105,13 @@ test("the wall fits portrait, split, landscape and ultrawide panes without chang
   assert.deepEqual(fitWall([], 320, 415, 580).rows, []);
 });
 
-test("all eleven presets appear once in the catalog and only six may be committed", async () => {
+test("all twelve presets appear once in the catalog and only six may be committed", async () => {
   const { store, plugin } = fixture();
   const ids = CARD_GROUPS.flatMap((group) => group.ids);
   assert.equal(MAX_CARDS, 6);
-  assert.equal(ids.length, 11);
+  assert.equal(ids.length, 12);
+  assert.equal(CARDS[12].title, "社媒运营");
+  assert.equal(CARD_GROUPS.length, 4);
   assert.deepEqual(ids.slice().sort((a, b) => a - b), Object.keys(CARDS).map(Number));
   const full = ids.map((id) => ({ id, size: "M" }));
   assert.deepEqual(normalizeLayout(full), full.slice(0, MAX_CARDS));

@@ -38,10 +38,11 @@ var { HelmEmbeddedMarkdownView } = require("./helm-embedded-markdown.js");
 var { DEFAULT_MASCOT_NAME, MASCOT_SIZES, MASCOT_STATES, getMascotStateMeta, renderMascotSvg } = require("./helm-mascot-svg.js");
 var { DEFAULT_MASCOT_SETTINGS, normalizeMascotSettings, HelmMascotController } = require("./helm-mascot.js");
 var { SunDesk } = require("./helm-desk.js");
+var { SocialCenter, SocialView } = require("./helm-social.js");
 var { TrendService } = require("./helm-trends.js");
 var { movedFolderKey, treeFolders, treeFiles, treeFile } = require("./helm-vault-tree.js");
 var { DeskStore, CARDS, MAX_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
-var { stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
+var { isSocialRevision, stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require("./helm-timeline.js");
 
 /* =====================================================================
@@ -275,6 +276,7 @@ var EXCLUDED_FILE_NAMES = /* @__PURE__ */ new Set([
   "desktop"
 ]);
 function isIgnoredPath(filePath) {
+  if (isSocialRevision(filePath)) return true;
   const parts = String(filePath || "").split("/");
   if (!parts.length) return false;
   if (parts.some((part) => part.startsWith("."))) return true;
@@ -2061,6 +2063,7 @@ var HelmView = class extends ItemView {
     );
   }
   async onClose() {
+    this.socialView?.destroy();
     this.destroySunDesk();
     if (this.active === "journal") this.journal?.destroy();
     if (this._ro) {
@@ -2261,6 +2264,8 @@ var HelmView = class extends ItemView {
     const dir = String(path || "").replace(/^\/+|\/+$/g, "");
     if (!dir) return true;
     if (this.plugin.isSecureJournalPath(dir) || this.plugin.isPhotoPath(dir)) return true;
+    if (dir.endsWith("/运营记录") && (dir === this.plugin.settings.socialFolder + "/运营记录" ||
+      this.app.vault.getAbstractFileByPath(dir)?.children?.some(file => isSocialRevision(file.path)))) return true;
     if (this.plugin.isCardPath(dir)) return true;
     if (this.isCanvasModuleFolder(dir)) return true;
     if (isToolFolder(dir)) return true;
@@ -2539,6 +2544,8 @@ var HelmView = class extends ItemView {
   }
   openEmbeddedNote(file, options) {
     if (!file) return;
+    if (isSocialRevision(file.path)) return this.openSocial({ page: "overview" });
+    if (this.active === "social") this.socialView?.destroy();
     if (this._officePreviewPath) this.closeOfficePreview();
     if (this.active === "canvas") this.destroyGallery();
     if (this.active === "notes") this.destroyNotes();
@@ -2547,7 +2554,7 @@ var HelmView = class extends ItemView {
     if (ownerMod) {
       for (const node of this.modulePath(ownerMod)) this._navExpanded.add(moduleIdOf(node));
     }
-    if (["canvas", "notes", "journal"].includes(this.active)) {
+    if (["canvas", "notes", "journal", "social"].includes(this.active)) {
       this.active = ownerMod ? moduleIdOf(ownerMod) : "home";
     }
     this._embeddedNotePath = file.path;
@@ -3022,6 +3029,7 @@ var HelmView = class extends ItemView {
    *   - 素材在归属表里留一条记录，兼容后续切回 unassigned 收件箱策略。 */
   async assignToModule(files, mod) {
     if (!files || !files.length) return;
+    if (files.some(file => isSocialRevision(file.path))) return new Notice("运营历史请留在原目录。");
     const rawId = moduleIdOf(mod);
     const value = String(rawId).startsWith("dir:") ? mod.name : rawId;
     const dir = this.moduleTargetFolder(mod);
@@ -3338,6 +3346,7 @@ var HelmView = class extends ItemView {
       this.notes.refresh();
       return;
     }
+    if (this.active === "social" && this.socialView) return;
     // The journal watches its own files. Remounting here after an autosave
     // destroys CodeMirror's selection and interrupts an active IME composition.
     if (this.active === "journal" && this.journal) return;
@@ -3387,7 +3396,12 @@ var HelmView = class extends ItemView {
     if (this.active === "home" || this.active === "inbox" || this.active === "canvas" || this.active === "notes") return;
     this.refreshModulePage();
   }
+  openSocial(options = {}) {
+    this.socialOptions = options;
+    this.go("social");
+  }
   go(id) {
+    if (this.active === "social" && id !== "social") this.socialView?.destroy();
     if (this.sunDesk?.closeGallery) this.sunDesk.exitPhotos();
     this.sunDesk?.hidePanels();
     this.sunDesk?.close();
@@ -3398,7 +3412,7 @@ var HelmView = class extends ItemView {
     if (this.active === "notes" && id !== "notes") this.destroyNotes();
     if (this.active === "journal" && id !== "journal" && this.journal) this.journal.destroy();
     const mod = this.moduleById(id);
-    const builtin = ["home", "inbox", "canvas", "notes", "journal"].includes(id);
+    const builtin = ["home", "inbox", "canvas", "notes", "journal", "social"].includes(id);
     if (!mod && !builtin) {
       this.active = "home";
     } else {
@@ -3553,7 +3567,7 @@ var HelmView = class extends ItemView {
     const writing = embeddedFile?.extension?.toLowerCase() === "md" && !["journal", "canvas", "notes"].includes(this.active);
     if (!writing && this._embeddedNotePath) this.destroyEmbeddedNote();
     const activeModule = this.moduleById(this.active);
-    if (!activeModule && !["home", "inbox", "canvas", "notes", "journal"].includes(this.active)) this.active = "home";
+    if (!activeModule && !["home", "inbox", "canvas", "notes", "journal", "social"].includes(this.active)) this.active = "home";
     const page = writing ? "editor" : activeModule ? "module" :
       this.active !== "home" ? this.active : this._officePreviewPath ? "preview" :
       this.plugin.settings.classicHome ? "classic" : "";
@@ -3592,6 +3606,11 @@ var HelmView = class extends ItemView {
     if (this.active === "inbox") this.renderInbox(scroll);
     else if (this.active === "canvas") this.renderCanvas(scroll);
     else if (this.active === "notes") this.renderNotes(scroll);
+    else if (this.active === "social") {
+      this.socialView ||= new SocialView(this);
+      this.socialView.mount(scroll, this.socialOptions || {});
+      this.socialOptions = null;
+    }
     else if (this.active === "journal") this.renderJournal(scroll);
     else if (activeModule) this.renderModule(scroll, activeModule);
     else if (page === "classic") this.renderHome(scroll);
@@ -7073,6 +7092,8 @@ module.exports = class HelmPlugin extends Plugin {
     this.settings.photoFolderHistory = Array.isArray(saved.photoFolderHistory) ? saved.photoFolderHistory.filter(FolderBindings.safePath) : [];
     this.settings.folderBindings = FolderBindings.restoreBindings(saved, this.app.vault);
     this.deskStore = new DeskStore(this, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    this.social = new SocialCenter(this);
+    this.register(() => this.social.destroy());
     this.trends = new TrendService(this, requestUrl);
     await this.trends.load();
     this.register(() => this.trends.destroy());
@@ -7150,6 +7171,15 @@ module.exports = class HelmPlugin extends Plugin {
         return;
       }
       if (!(file instanceof TFile)) return;
+      if (file.extension === "md" && !this.isCardPath(file.path) && isSafeMarkdownFile(this.app, file, this.getPrivacyExcludedFolders())) {
+        menu.addItem((item) => item.setTitle("转为社媒选题").setIcon("radio").onClick(async () => {
+          if (!isSafeMarkdownFile(this.app, file, this.getPrivacyExcludedFolders())) return;
+          await this.activateView();
+          this.currentHelmLeaf()?.view?.openSocial?.({
+            page: "topics", seed: { title: file.basename, sourcePaths: [file.path] }
+          });
+        }));
+      }
       const extension = String(file.extension || "").toLowerCase();
       if (extension === ENCRYPTED_EXT) {
         menu.addItem((item) => item.setTitle("解锁 Helm 加密笔记").setIcon("lock-open").onClick(() => {
@@ -7314,6 +7344,14 @@ module.exports = class HelmPlugin extends Plugin {
           if (leaf.view.sunDesk) leaf.view.sunDesk.togglePanel(false);
           else leaf.view.timeline.toggleCollapsed();
         }
+      }
+    });
+    this.addCommand({
+      id: "open-helm-social",
+      name: "打开社媒运营",
+      callback: async () => {
+        await this.activateView();
+        this.currentHelmLeaf()?.view?.openSocial?.({ page: "overview" });
       }
     });
     this.addCommand({
@@ -7531,6 +7569,12 @@ module.exports = class HelmPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.applyTheme();
       this.restoreHelmSidebar();
+      const reviewSocial = () => { void this.social.checkDue(); };
+      for (const event of ["create", "modify", "delete", "rename"]) {
+        this.registerEvent(this.app.vault.on(event, (file, oldPath) => this.social.changed(file, oldPath)));
+      }
+      this.registerInterval(window.setInterval(reviewSocial, 15 * 60 * 1000));
+      reviewSocial();
       const checkTrends = () => { void this.trends.checkUpdates().catch(() => {}); };
       this.registerInterval(window.setInterval(checkTrends, 15 * 60 * 1000));
       checkTrends();
@@ -8339,6 +8383,7 @@ module.exports = class HelmPlugin extends Plugin {
   async persistSettings() {
     const data = await this.readHostData();
     data.modules = this.settings.modules;
+    if (this.settings.socialFolder) data.socialFolder = this.settings.socialFolder;
     data.workspaceName = this.settings.workspaceName;
     data.sunPhotoFolder = this.settings.sunPhotoFolder || "";
     data.photoFolderHistory = this.settings.photoFolderHistory || [];

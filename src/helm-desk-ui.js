@@ -239,6 +239,22 @@ function cardParts(d, id, size) {
       return calendarCard(d, size);
     case 11:
       return activityCard(d, size);
+    case 12: {
+      const summary = d.plugin?.social?.summary?.();
+      if (!summary) return ["", btn("social", icon("folder") + "设置社媒运营", "", "emptyAction"), small("选题、发布与复盘")];
+      const counters = [
+        ["今日待发", summary.today, "cal", "#ac6730"],
+        ["待确认选题", summary.topics, "bulb", "#426e5b"],
+        ["待复盘", summary.review, "trends", "#587a98"]
+      ];
+      const lines = counters.map(([label, value, symbol, tone]) => {
+        const glyph = size === "S" ? icon(symbol) :
+          '<i class="fileIcon" style="--domain:' + tone + '">' + icon(symbol) + "</i>";
+        return '<div class="recent" style="display:flex;align-items:center">' + glyph + span(label) +
+          small(Number.isSafeInteger(value) && value >= 0 ? value : "—") + "</div>";
+      });
+      return [small("全部账号"), lines.join(""), mini("social", "进入运营中心 ↗", "", "textGreen")];
+    }
     case 10:
       return [
         '<div class="recentTools">' + square("inkDetail", "", "heatmap", "书架足迹") +
@@ -291,15 +307,15 @@ function lowCard(d) {
 function trendCard(d) {
   const service = d.plugin.trends;
   const state = service?.state;
-  const sources = [["github", "GitHub 项目", "repository"], ["ai", "AI 论文", "spark"]];
+  const sources = [["github", "GitHub 项目", "repository"], ["ai", "AI 大事件", "spark"]];
   const rows = sources.map(([key, name, symbol]) => {
     const configured = service?.bound?.(key) ?? !!state?.folder;
     const snapshot = configured ? state?.[key] : null;
     const top = snapshot?.preview?.[0];
-    const stat = top ? snapshot.count + (key === "github" ? " 项" : " 篇") : "";
+    const stat = top ? snapshot.count + (key === "github" ? " 项" : " 条") : "";
     const title = snapshot?.overview?.lead || (service?.busy ? service.stage || "正在获取…" : configured ?
       (top ? "打开日报查看资料，刷新可生成中文要点" : "打开日报查看更新") :
-      key === "github" ? "探索热门开源项目" : "追踪热门 AI 论文");
+      key === "github" ? "探索热门开源项目" : "追踪 AI 行业动态与重要发布");
     const note = !configured ? (service?.directory?.(key) ? "重新绑定" : "绑定目录") : service?.errors?.[key] ? "未更新" : snapshot?.day && snapshot.day !== d.day ?
       snapshot.day.slice(5).replace("-", "/") : stat;
     const headlines = configured ? trendHeadlines(snapshot, title) : [title];

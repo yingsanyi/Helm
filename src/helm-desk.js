@@ -535,7 +535,8 @@ class SunDesk extends DeskDialogs {
     const studio =
       link("notes", "灵感库", "bulb", "", this.view._cardCount) +
       link("canvas", "画布", "canvas", "", this.view.boardCount?.()) +
-      link("journal", this.plugin.settings.secureJournalName || "拾光", "book");
+      link("journal", this.plugin.settings.secureJournalName || "拾光", "book") +
+      link("social", "社媒运营", "radio");
     const groups = this.$("groups");
     const content = '<div class="navgroup rhythmGroup"><h3>节律 <span>RHYTHM</span></h3>' + rhythm + '</div>' + files +
       '<div class="navgroup studioGroup"><h3>工坊 <span>STUDIO</span></h3><div class="studioLinks">' + studio + '</div></div>';
@@ -1089,6 +1090,7 @@ class SunDesk extends DeskDialogs {
           case "inbox":
           case "notes":
           case "canvas":
+          case "social":
           case "journal":
             this.close();
             return this.view.go(name === "module" ? id : name);

@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { archiveTrend, validTrendFolder } = require("../src/helm-trend-archive.js");
-const { TrendService } = require("../src/helm-trends.js");
+const { TrendService, trendSnapshot } = require("../src/helm-trends.js");
 
 const folder = "资料/每日趋势";
 const day = "2026-12-19";
@@ -12,6 +12,15 @@ const second = { id: "org/sky", title: "Org/Sky", url: "https://github.com/Org/S
 const ai = {
   id: "2612.12345v2", title: "示例论文", url: "https://huggingface.co/papers/2612.12345v2",
   summary: "这是一篇论文。", meta: "#3 · 113 赞 · A. Author"
+};
+const event = {
+  id: "event:techcrunch.com/2026/12/19/openai-launch/", title: "OpenAI 发布新模型",
+  url: "https://techcrunch.com/2026/12/19/openai-launch/", summary: "公司发布新模型并说明可用范围。",
+  meta: "#1 · 行业事件 · 多源 2 · 2026-12-19", kind: "event",
+  sources: [
+    { name: "TechCrunch", url: "https://techcrunch.com/2026/12/19/openai-launch/" },
+    { name: "The Verge", url: "https://www.theverge.com/ai-artificial-intelligence/100/openai-launch" }
+  ]
 };
 
 function setup() {
@@ -80,7 +89,7 @@ function dailyService() {
     requests.push(key);
     if (!source[key]) return { status: 503 };
     const text = key === "github" ? '<article><h2><a href="/Org/Sun">Sun</a></h2><p>Open</p></article>' :
-      JSON.stringify([{ paper: ai }]);
+      opts.url.includes("daily_papers") ? JSON.stringify([{ paper: ai }]) : "<rss><channel></channel></rss>";
     return { status: 200, text };
   };
   const service = new TrendService(plugin, request);
@@ -94,7 +103,7 @@ test("daily check deduplicates concurrent refreshes, survives restart and never 
   assert.deepEqual(requests, []);
   await service.configure(folder, true, true);
   await Promise.all([service.refresh(false, at), service.refresh(false, at), service.refresh(true, at)]);
-  assert.deepEqual(requests, ["github", "ai"]);
+  assert.deepEqual(requests, ["github", ...Array(6).fill("ai")]);
   assert.equal(writes.length, 2);
   const old = files.get(service.state.github.path);
   old.text += "\n我的批注\n";
@@ -103,7 +112,7 @@ test("daily check deduplicates concurrent refreshes, survives restart and never 
   const next = new TrendService(plugin, request);
   await next.load();
   await next.refresh(false, at + 60000);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 7);
   await next.refresh(true, at + 120000);
   assert.equal(writes.length, 2);
   await next.refresh(false, new Date(2026, 11, 21, 2).getTime());
@@ -127,12 +136,62 @@ test("one unavailable source preserves its previous preview and retries without 
   assert.match(service.errors.ai, /503/);
   assert(!files.has(folder + "/AI Trending/2026-12-20.md"));
   await service.refresh(false, tomorrow + 60000);
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 14);
   source.ai = true;
   await service.refresh(false, tomorrow + 3600000);
-  assert.deepEqual(requests.slice(4), ["ai"]);
+  assert.deepEqual(requests.slice(14), Array(6).fill("ai"));
   assert.equal(service.state.ai.day, "2026-12-20");
   assert.deepEqual(service.errors, {});
+});
+
+test("unexpected archive errors identify the affected report without exposing raw details", async () => {
+  const { service, plugin } = dailyService();
+  await service.configure(folder, true, true);
+  plugin.app.vault.create = async () => { throw Error("private adapter detail"); };
+  await service.refresh(true, at, "github");
+  assert.match(service.errors.github, /GitHub 项目归档写入失败/);
+  assert.doesNotMatch(service.errors.github, /private adapter detail/);
+});
+
+test("configuration write errors show a safe system code and the failing stage", async () => {
+  const { service, plugin } = dailyService();
+  await service.configure(folder, true, true);
+  plugin.app.vault.adapter.write = async () => {
+    throw Object.assign(Error("C:\\private\\vault\\plugin data"), { code: "EACCES" });
+  };
+  await service.refresh(true, at, "github");
+  assert.match(service.errors.github, /GitHub 项目配置保存失败/);
+  assert.match(service.errors.github, /EACCES/);
+  assert.doesNotMatch(service.errors.github, /C:\\private|plugin data/);
+});
+
+test("automatic AI refresh checks for new same-day stories hourly while GitHub stays daily", async () => {
+  const { service, requests } = dailyService();
+  await service.configure(folder, true, true);
+  await service.refresh(false, at);
+  assert.equal(requests.length, 7);
+  await service.refresh(false, at + 30 * 60 * 1000);
+  assert.equal(requests.length, 7);
+  await service.refresh(false, at + 60 * 60 * 1000);
+  assert.deepEqual(requests.slice(7), Array(6).fill("ai"));
+  await service.refresh(false, at + 90 * 60 * 1000);
+  assert.equal(requests.length, 13);
+});
+
+test("manual refresh retries immediately after a failure without waiting for the hourly auto-retry window", async () => {
+  const { service, source, requests } = dailyService();
+  await service.configure(folder, true, true);
+  source.github = false;
+  await service.refresh(true, at, "github");
+  assert.match(service.errors.github, /503/);
+  assert.equal(requests.length, 1);
+  source.github = true;
+  await service.refresh(false, at + 60000, "github");
+  assert.equal(requests.length, 1);
+  const results = await service.refresh(true, at + 60000, "github");
+  assert.equal(requests.length, 2);
+  assert.ok(results.github);
+  assert.equal(service.errors.github, undefined);
 });
 
 test("manual mode and changing the report folder preserve old notes, block unsafe paths and respect external settings", async () => {
@@ -229,17 +288,17 @@ test("aviation checks run on the shared scheduler, survive restart and leave the
   assert.equal(requests.length, 6);
   offline = true;
   await next.checkUpdates(at + 3600000);
-  assert.equal(requests.length, 12);
+  assert.equal(requests.length, 18);
   assert.ok(next.low.error);
   assert.deepEqual(next.low.snapshot, initial);
   assert.equal(writes.length, 3);
   await next.configure("Daily/改址", false, true);
   assert.equal(next.low.snapshot, null);
   await next.checkUpdates(at + 7 * 3600000);
-  assert.equal(requests.length, 12);
+  assert.equal(requests.length, 18);
   disk.set(cache, "unknown format");
   await next.low.refresh(true);
-  assert.equal(requests.length, 12);
+  assert.equal(requests.length, 18);
   assert.equal(disk.get(cache), "unknown format");
   assert.ok(files.has(initial.path));
 });
@@ -260,6 +319,23 @@ test("archives real ranks in two families, creates missing folders, coalesces du
   assert.match(files.get(paper.path).text, /3 \| \[示例论文\]\(https:\/\/huggingface.co\/papers\/2612\.12345v2\) \| 113 赞/);
   await archiveTrend(plugin, folder, "github", "2026-12-20", [first], at + 86400000);
   assert.equal(files.get(base + ".md").text, text);
+});
+
+test("AI archive separates industry events from papers and retains corroborating source links", async () => {
+  const { plugin, files } = setup();
+  const result = await archiveTrend(plugin, folder, "ai", day, [event, ai], at);
+  const text = files.get(result.path).text;
+  assert.equal(result.added, 2);
+  assert(text.includes("| 行业事件 | 1 | [OpenAI 发布新模型](https://techcrunch.com/2026/12/19/openai-launch/)"));
+  assert(text.includes("| 论文精选 | 3 | [示例论文](https://huggingface.co/papers/2612.12345v2) | 113 赞"));
+  assert(text.includes("**关联报道**"));
+  assert(text.includes("[The Verge](https://www.theverge.com/ai-artificial-intelligence/100/openai-launch)"));
+  assert.equal(text.match(/\[TechCrunch\]\(https:\/\/techcrunch\.com\/2026\/12\/19\/openai-launch\/\)/g), null);
+});
+
+test("offline AI snapshot overview recognizes an event URL as AI news", () => {
+  const snapshot = trendSnapshot(day, at, folder + "/AI Trending/" + day + ".md", [event, ai], null);
+  assert.equal(snapshot.overview.lead, "今日收录 1 条 AI 行业事件，另选 1 篇论文。");
 });
 
 test("reranking updates the summary only, records compact deltas and retains prior versions and handwritten text", async () => {

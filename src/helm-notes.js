@@ -1908,6 +1908,13 @@ var HelmNotesPanel2 = class {
     const anchor = anchorBtn || cardEl.querySelector(".qm-more");
     const items = [
       {
+        title: "转为社媒选题",
+        icon: "radio",
+        onClick: () => this.hostView?.openSocial?.({ page: "topics", seed: {
+          cardText: card.body || "", originPaths: [card.filePath]
+        } })
+      },
+      {
         title: "\u590D\u5236\u5168\u6587",
         icon: "copy",
         onClick: async () => {

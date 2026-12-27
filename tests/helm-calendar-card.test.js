@@ -65,3 +65,20 @@ test("first render can omit schedule data; invalid month input cannot generate m
   }
   assert.equal(calendarPreview({ day: "invalid" }), "");
 });
+
+test("calendar counts planned posts separately, excludes adjacent months and never includes titles", () => {
+  const day = "2026-12-19";
+  const pending = { title: "unpublished material" };
+  const d = {
+    day, calendarDays: new Map([[day, 1]]),
+    plugin: { social: { plans: date => date === day ? [pending, pending] :
+      ["2026-11-30", "2026-12-20"].includes(date) ? [pending] : [] } }
+  };
+  const [, body, foot] = calendarCard(d);
+  assert.match(body, /今天，1 项排期，2 条待发/);
+  assert.match(body, /2026-12-20 周日，1 条待发/);
+  assert.equal((body.match(/hasPlan/g) || []).length, 3);
+  assert.match(foot, /本月 1 项排期 · 3 条待发/);
+  assert.doesNotMatch(calendarPreview(d), /unpublished material/);
+  assert.deepEqual([...d.calendarDays], [[day, 1]]);
+});

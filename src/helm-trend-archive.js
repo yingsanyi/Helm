@@ -2,6 +2,7 @@ const { isAiExcludedPath } = require("./privacy-boundary.js");
 const { openEditorsMatchSource } = require("./secure-file-guards.js");
 const { topicFor, overview } = require("./helm-trend-brief.js");
 const { LOW_NAME, CHANNELS, validLowRow } = require("./helm-low-brief.js");
+const { canonicalNewsLink, normalizeNewsUrl, FEED_NAMES } = require("./helm-trend-sources.js");
 
 const sources = { github: "GitHub Trending", ai: "AI Trending", low: LOW_NAME };
 const queues = new WeakMap();
@@ -44,13 +45,14 @@ function validTrendFolder(plugin, folder) {
 // strings stay on a single line and cannot introduce links, commands or tags.
 function canonicalLink(source, item) {
   if (typeof item?.id !== "string" || typeof item.url !== "string" ||
-      item.id.length > 160 || /[\s\p{C}]/u.test(item.url)) return null;
+      item.id.length > 2100 || /[\s\p{C}]/u.test(item.url)) return null;
   if (source === "github") {
     const match = /^https:\/\/github\.com\/([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d_.-]{1,100})\/?$/i.exec(item.url);
     if (!match || /^\.+$/.test(match[2])) return null;
     const id = (match[1] + "/" + match[2]).toLowerCase();
     return item.id.toLowerCase() === id ? "https://github.com/" + match[1] + "/" + match[2] : null;
   }
+  if (item.kind === "event") return canonicalNewsLink(item);
   const match = /^https:\/\/huggingface\.co\/papers\/(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}(?:v[1-9]\d*)?)\/?$/.exec(item.url);
   return match && match[1] === item.id ? "https://huggingface.co/papers/" + item.id : null;
 }
@@ -129,7 +131,17 @@ async function prepare(source, items) {
     const stats = typeof item.meta === "string" ? item.meta : "";
     const prefix = /^#([1-9]\d{0,4})(?:\s*·\s*|$)/.exec(stats);
     const rank = prefix ? Number(prefix[1]) : rows.length + 1;
-    rows.push({ rank, title, url, sourceId: item.id, summary: plain(item.summary), meta: plain(stats.slice(prefix?.[0].length || 0)) });
+    const kind = source === "ai" && item.kind === "event" ? "event" : source === "ai" ? "paper" : "project";
+    const related = [];
+    if (kind === "event" && Array.isArray(item.sources)) {
+      for (const entry of item.sources.slice(0, 5)) {
+        const relatedUrl = normalizeNewsUrl(entry?.url);
+        if (!FEED_NAMES.has(entry?.name) || !relatedUrl || related.some((row) => row.url === relatedUrl)) continue;
+        related.push({ name: entry.name, url: relatedUrl });
+      }
+    }
+    rows.push({ rank, title, url, sourceId: item.id, summary: plain(item.summary),
+      meta: plain(stats.slice(prefix?.[0].length || 0)), kind, sources: related });
   }
   if (!rows.length) throw failure("未取得有效的榜单条目，未写入归档。");
   return Promise.all(rows.map(async (row) => {
@@ -172,6 +184,10 @@ function changes(rows, prior) {
       note.push("#### " + rank + ". " + row.link);
       if (row.meta) note.push("", "**统计**　" + row.meta);
       if (row.summary) note.push("", "**摘要**　" + row.summary);
+      const related = row.sources.filter((entry) => entry.url !== row.url);
+      if (related.length) {
+        note.push("", "**关联报道**　" + related.map((entry) => "[" + plain(entry.name) + "](" + entry.url + ")").join(" · "));
+      }
     }
     details.push(note.join("\n"));
   }
@@ -186,7 +202,8 @@ function briefBody(source, rows, brief, eol) {
   for (const entry of insights) {
     const refs = entry.ids.map((id) => byId.get(id)).filter(Boolean);
     if (!refs.length || !refs.every((ref) => ref.url)) continue;
-    const links = refs.map((row) => "[第 " + row.rank + (source === "ai" ? " 篇" : " 项") + "](" + row.url + ")");
+    const links = refs.map((row) => "[第 " + row.rank +
+      (source === "ai" && row.kind === "paper" ? " 篇" : " 项") + "](" + row.url + ")");
     lines.push("", plain(entry.text) + "　" + links.join(" · "));
   }
   const groups = new Map();
@@ -194,18 +211,30 @@ function briefBody(source, rows, brief, eol) {
   for (const row of rows) {
     const point = points.get(row.sourceId);
     if (!point?.headline || !point.point) continue;
-    const topic = topicFor(source, row.title, point.headline);
-    if (!groups.has(topic)) groups.set(topic, []);
+    const topic = topicFor(source, row.title, point.headline, row.kind);
+    const category = source === "ai" ? (row.kind === "event" ? "行业事件" : "论文精选") + "\0" + topic : topic;
+    if (!groups.has(category)) groups.set(category, []);
     const title = plain(point.headline);
-    groups.get(topic).push(
+    groups.get(category).push(
       "**[" + String(row.rank).padStart(2, "0") + "　" + title + "](" + row.url + ")**" +
-      (source === "github" ? "　" + row.title : ""), "", plain(point.point), ""
+      (source === "github" ? "　" + row.title : ""), "", plain(point.point),
+      ...(row.sources.some((entry) => entry.url !== row.url) ? ["", "报道来源　" + row.sources
+        .filter((entry) => entry.url !== row.url)
+        .map((entry) => "[" + plain(entry.name) + "](" + entry.url + ")").join(" · ")] : []), ""
     );
     covered++;
   }
   if (covered) {
     lines.push("", "## 按主题阅读", "", "编号对应原榜排名，点击中文标题打开原文。", "");
-    for (const [topic, entries] of groups) lines.push("### " + topic, "", ...entries);
+    let section = "";
+    for (const [key, entries] of groups) {
+      const [category, topic] = source === "ai" ? key.split("\0") : ["", key];
+      if (category && category !== section) {
+        lines.push("### " + category, "");
+        section = category;
+      }
+      lines.push((category ? "#### " : "### ") + topic, "", ...entries);
+    }
   }
   if (covered < rows.length) {
     lines.push("", covered ? "已解读 " + covered + " 项，其他条目见下方原始资料。" :
@@ -255,13 +284,21 @@ async function compose(original, marker, source, rows, clock, brief) {
   }
   const origin = source === "github" ?
     "[GitHub 今日榜](https://github.com/trending?since=daily)" :
-    "[Hugging Face Daily Papers](https://huggingface.co/papers/trending)";
+    "AI 媒体与官方资讯 · [Hugging Face Daily Papers](https://huggingface.co/papers/trending)";
+  const aiTable = source === "ai" && rows.some((row) => row.kind === "event");
   const table = [
-    "## 榜单 · " + clock, "", origin + " · 按原榜顺序收录 " + rows.length + " 项", "",
-    "| 排名 | " + (source === "github" ? "项目" : "论文") + " | 统计 |",
-    "| ---: | --- | --- |",
+    "## " + (aiTable ? "AI 资讯与论文" : source === "ai" ? "AI 论文精选" : "榜单") + " · " + clock,
+    "", origin + " · 收录 " + rows.length + " 项", "",
+    aiTable ? "| 类型 | 排名 | 标题 | 来源与日期 |" : "| 排名 | " + (source === "github" ? "项目" : "论文") + " | 统计 |",
+    aiTable ? "| --- | ---: | --- | --- |" : "| ---: | --- | --- |",
     ...rows.map((row) => {
       // Full authors and statistics stay with the abstract below the table.
+      if (aiTable) {
+        const bits = row.meta.split(" · ");
+        const typed = row.kind === "event" ? bits[0] === "行业事件" : bits[0] === "论文精选";
+        return "| " + (row.kind === "event" ? "行业事件" : "论文精选") + " | " + row.rank +
+          " | " + row.link + " | " + (bits.slice(typed ? 1 : 0).join(" · ") || "—") + " |";
+      }
       const short = row.meta.split(" · ").slice(0, 2).join(" · ");
       return "| " + row.rank + " | " + row.link + " | " + (short || "—") + " |";
     }), ""

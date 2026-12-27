@@ -1,0 +1,380 @@
+/* 社媒运营 · 复用工作台的纸张与墨色。 */
+.helm-social {
+  --hs-ink: var(--helm-ink, var(--text-normal, #302f28));
+  --hs-muted: var(--helm-muted, var(--text-muted, #6a675a));
+  --hs-accent: var(--helm-accent, #345c4b);
+  --hs-soft: var(--helm-wash, #e5ece3);
+  --hs-line: var(--helm-line, #e4e1d7);
+  --hs-card: var(--helm-paper, #fffdf6);
+  --hs-bg: var(--helm-surface, #faf9f4);
+  --hs-warn: var(--helm-gold, #945428);
+  --hs-danger: var(--text-error, #a13c31);
+  font: 14px/1.55 var(--font-interface, system-ui);
+  color: var(--hs-ink);
+  overflow-wrap: anywhere;
+  container: social / inline-size;
+}
+.helm-view .helm-desk-host > .helm-desk-page > .cl-main > .cl-scroll.helm-social {
+  background: var(--hs-bg);
+  padding: clamp(12px, 2.5cqi, 32px);
+  overflow-x: hidden;
+}
+.helm-social *, .helm-social *::before, .helm-social *::after { box-sizing: border-box; min-width: 0 }
+.helm-social [hidden] { display: none !important }
+.helm-social :is(p,h2,h3,h4,ol,pre) { margin: 0; color: inherit; line-height: 1.55 }
+.helm-social h2 { font-size: 21px; font-weight: 650; letter-spacing: .015em }
+.helm-social .hs-title { font-size: 16px; font-weight: 640 }
+.helm-social .hs-muted { font-size: 12.5px; color: var(--hs-muted); white-space: pre-line }
+.helm-social .hs-wrap { max-width: 1160px; margin: 0 auto; display: grid; gap: 18px; padding-bottom: 34px }
+.helm-social .hs-stack { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); align-content: start }
+.helm-social .hs-split, .helm-social .hs-row, .helm-social .hs-line, .helm-social .hs-tabs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.helm-social .hs-split { justify-content: space-between; gap: 10px }
+.helm-social .hs-grid, .helm-social .hs-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 265px),1fr));
+  gap: 14px;
+}
+.helm-social .hs-overview { grid-template-columns: 1.3fr 1fr }
+.helm-social .hs-panel {
+  border-radius: 13px;
+  border: 1px solid var(--hs-line);
+  background: var(--hs-card);
+  padding: 18px;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--hs-ink) 3%, transparent);
+}
+.helm-social .hs-kicker { color: var(--hs-accent); font-size: 12.5px; letter-spacing: .06em; font-weight: 650 }
+.helm-social .hs-icon, .helm-social .hs-icon svg { display: inline-flex; width: 16px; height: 16px; flex: none; vertical-align: middle }
+.helm-social .hs-banner .hs-icon, .helm-social .hs-banner svg { width: 24px; height: 24px; color: var(--hs-accent) }
+.helm-social .hs-banner .hs-field, .helm-social .hs-row > .hs-field {
+  display: inline-flex; flex-flow: row wrap; align-items: center; gap: 7px;
+}
+.helm-social .hs-field { display: grid; gap: 6px; font-size: 13px; color: var(--hs-muted); font-weight: 500 }
+.helm-social .hs-field :is(input,textarea,select) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  padding: 8px 11px;
+  border: 1px solid var(--hs-line);
+  border-radius: 8px;
+  background-color: var(--hs-card);
+  box-shadow: none;
+  font: inherit;
+  font-weight: 400;
+  color: var(--hs-ink);
+}
+.helm-social .hs-field select { padding-right: 30px; text-overflow: ellipsis }
+.helm-social .hs-row > .hs-field :is(input,select) { width: auto; max-width: min(260px, 100%) }
+.helm-social .hs-field textarea { min-height: 92px; resize: vertical; line-height: 1.7; font-size: 14px }
+.helm-social .hs-field :is(input,textarea,select):focus-visible,
+.helm-social button.hs-btn:focus-visible, .helm-social summary:focus-visible {
+  outline: 2px solid var(--hs-accent); outline-offset: 2px;
+}
+.helm-social button.hs-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  gap: 6px;
+  padding: 7px 12px;
+  max-width: 100%;
+  min-height: 33px;
+  height: auto;
+  border-radius: 8px;
+  background: var(--hs-card);
+  color: var(--hs-accent);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.36;
+  font-weight: 560;
+  white-space: normal;
+  word-break: break-word;
+  border: 1px solid var(--hs-line);
+  box-shadow: none;
+  cursor: pointer;
+}
+.helm-social .hs-btn.quiet, .helm-social .hs-btn.danger { background: transparent; border-color: transparent; padding-inline: 6px }
+.helm-social .hs-btn.danger { color: var(--hs-danger) }
+.helm-social .hs-btn.primary { background: var(--hs-accent); color: var(--hs-card); border-color: transparent }
+.helm-social .hs-btn:hover:not(:disabled) { background: var(--hs-soft); color: var(--hs-accent); border-color: var(--hs-accent) }
+.helm-social .hs-btn.primary:hover:not(:disabled) { background: color-mix(in srgb,var(--hs-accent),var(--hs-ink) 22%); color: var(--hs-card) }
+.helm-social .hs-btn:disabled { cursor: default; opacity: .62 }
+.helm-social .hs-tabs { border-bottom: 1px solid var(--hs-line); gap: 3px; padding-bottom: 8px }
+.helm-social .hs-tabs .hs-btn { background: none; color: var(--hs-muted); border-color: transparent; padding: 9px 12px }
+.helm-social .hs-tabs .hs-btn[aria-current] { background: var(--hs-soft); color: var(--hs-accent); font-weight: 680 }
+.helm-social .hs-list { display: grid; gap: 0 }
+.helm-social .hs-line {
+  padding-block: 13px;
+  border-bottom: 1px solid var(--hs-line);
+  line-height: 1.55;
+}
+.helm-social .hs-line:last-child { border-bottom: 0 }
+.helm-social .hs-line .hs-copy { flex: 1 1 144px }
+.helm-social .hs-line .hs-muted { margin-top: 3px }
+.helm-social .hs-copy strong { font-size: 14px; font-weight: 600 }
+.helm-social .hs-badge {
+  display: inline-block; background: var(--hs-soft); color: var(--hs-accent); padding: 3px 8px; border-radius: 6px; font-size: 12px;
+}
+.helm-social .hs-badge.is-warn { color: var(--hs-warn); background: color-mix(in srgb,var(--hs-warn) 9%,var(--hs-card)) }
+.helm-social .hs-badge.is-bad { color: var(--hs-danger); background: color-mix(in srgb,var(--hs-danger) 9%,var(--hs-card)) }
+.helm-social .hs-empty { padding: 32px 12px; color: var(--hs-muted); text-align: center; font-size: 13px }
+.helm-social .hs-note { padding: 12px 14px; background: color-mix(in srgb,var(--hs-warn) 9%,var(--hs-card)); color: var(--hs-warn); border-radius: 8px; font-size: 13px }
+.helm-social .hs-log { padding-block: 5px }
+.helm-social summary { cursor: pointer; color: var(--hs-accent); font-weight: 570; font-size: 13px }
+.helm-social details[open] > summary { margin-bottom: 10px }
+.helm-social .hs-choice { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 0; cursor: pointer }
+.helm-social input[type=checkbox] { flex: none; accent-color: var(--hs-accent) }
+.helm-social .hs-pick { max-height: 182px; overflow-y: auto; margin-top: 8px }
+.helm-social .hs-prose, .helm-social .hs-excerpt {
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; font-family: inherit;
+  font-size: 14px; background: var(--hs-bg); border-radius: 8px; color: var(--hs-ink); padding: 14px;
+}
+.helm-social .hs-excerpt { color: var(--hs-muted); max-height: 8.1em; overflow-y: auto }
+.helm-social .hs-table-wrap { overflow-x: auto; max-width: 100% }
+.helm-social .hs-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums }
+.helm-social .hs-table :is(th,td) { padding: 9px 10px; border-bottom: 1px solid var(--hs-line); text-align: left; min-width: 6em }
+.helm-social .hs-table th { color:var(--hs-muted); font-size:12px; white-space:nowrap }
+.helm-social .hs-table td:first-child { min-width: 135px }
+.helm-social .hs-table tbody tr:hover { background: var(--hs-soft) }
+.helm-social .hs-hero {
+  background: linear-gradient(108deg,var(--hs-soft),color-mix(in srgb, var(--hs-card) 78%, var(--hs-soft)));
+  border-radius: 16px;
+  padding: clamp(20px, 4cqi, 40px);
+  color: var(--hs-ink);
+}
+.helm-social .hs-headline { font-family: "Songti SC", "STSong", "SimSun", serif; font-size: clamp(22px, 3cqi, 32px); margin: 3px 0; line-height: 1.35 }
+/* Platform sign-in is available before the first Vault binding. */
+.helm-social .hs-login { display: grid; gap: 12px }
+.helm-social .hs-login-start {
+  padding: clamp(24px, 7cqi, 78px) 0 0;
+  gap: clamp(20px, 3.5cqi, 38px);
+  width: min(100%, 900px);
+  justify-self: center;
+}
+.helm-social .hs-login-start .hs-login-head { text-align: center }
+.helm-social .hs-login-start .hs-headline { font-size: clamp(23px, 3.2cqi, 34px) }
+.helm-social .hs-login-start .hs-muted { margin-top: 10px; font-size: 14px }
+.helm-social .hs-platforms { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(9px,1.6cqi,20px) }
+.helm-social svg.hs-platform-icon { display: block; width: 30px; height: 30px; flex: none; overflow: visible }
+.helm-social .hs-choice .hs-platform-icon { width: 22px; height: 22px }
+.helm-social button.hs-platform-tile {
+  --hs-brand: var(--hs-ink);
+  background: var(--hs-card);
+  border-radius: 12px;
+  padding: 14px;
+  justify-content: flex-start;
+  gap: 12px;
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--hs-ink) 4%, transparent);
+}
+.helm-social .hs-platform-tile[data-platform="小红书"] { --hs-brand: #dc183a }
+.helm-social .hs-platform-tile[data-platform="抖音"] { --hs-brand: #17181d }
+.helm-social .hs-platform-tile[data-platform="B站"] { --hs-brand: #c93971 }
+.helm-social .hs-platform-tile:hover:not(:disabled) {
+  border-color: color-mix(in srgb,var(--hs-brand) 66%,var(--hs-line));
+  background: color-mix(in srgb,var(--hs-brand) 4%,var(--hs-card));
+  box-shadow: 0 4px 16px color-mix(in srgb,var(--hs-ink) 7%,transparent);
+}
+.helm-social .hs-platform-text { display: grid; color: var(--hs-ink); gap: 4px }
+.helm-social .hs-platform-text strong { font-size: 15px; font-weight: 630 }
+.helm-social .hs-platform-text small { font-size: 12px; font-weight: 400; color: var(--hs-muted) }
+.helm-social .hs-login-call { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap }
+.helm-social .hs-login-start .hs-platform-tile {
+  flex-direction: column;
+  border-radius: 18px;
+  padding: clamp(18px, 3cqi, 34px) clamp(12px, 2cqi, 22px) 22px;
+  gap: 18px;
+}
+.helm-social .hs-login-start .hs-platform-icon { width: clamp(48px,6.4cqi,68px); height: auto; aspect-ratio: 1 }
+.helm-social .hs-login-start .hs-platform-text strong { font-size: 19px }
+.helm-social .hs-login-start .hs-login-call {
+  background: var(--hs-brand); color: #fff; justify-content: center; width: 100%;
+  border-radius: 9px; padding: 10px 12px; margin-top: 4px; font-size: 14px; font-weight: 580;
+}
+.helm-social .hs-login-arrow { font-size: 15px; line-height: 1 }
+.helm-social .hs-login-options { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px }
+.helm-social .hs-login-instructions { display: flex; align-items: center; gap: 14px }
+.helm-social .hs-login-instructions .hs-platform-icon { height: 44px; width: 44px }
+.helm-social .hs-account-label { flex: 1; flex-wrap: nowrap }
+@container social (max-width: 680px) {
+  .helm-social .hs-platforms { grid-template-columns: 1fr }
+  .helm-social .hs-login-start { padding-top: 14px }
+  .helm-social .hs-login-start .hs-platform-tile { flex-direction: row; padding: 16px; gap: 12px }
+  .helm-social .hs-login-start .hs-platform-icon { width: 46px }
+  .helm-social .hs-login-start .hs-login-call { width: auto; margin-top: 0; font-size: 13px; padding: 8px 10px }
+  .helm-social .hs-login-start .hs-platform-text { text-align: left }
+  .helm-social .hs-login-start .hs-platform-text strong { font-size: 16px }
+}
+.helm-social .hs-stats { display: grid; gap: 8px; grid-template-columns: repeat(4,1fr); margin-top: 20px }
+.helm-social button.hs-stat { display: grid; justify-items: start; justify-content: start; gap: 4px; padding: 10px 14px; background: var(--hs-card); text-align: left }
+.helm-social .hs-stat strong { font: 580 24px/1.2 var(--font-interface, system-ui); font-variant-numeric: tabular-nums }
+.helm-social .hs-stat span { font-size: 12px; color: var(--hs-muted) }
+dialog.helm-social.hs-dialog {
+  width: min(570px,94vw);
+  border-radius: 14px;
+  border: 1px solid var(--hs-line);
+  padding: 0;
+  max-height: 86vh;
+  margin: auto;
+  overflow: hidden;
+  background: var(--hs-card);
+  box-shadow: 0 24px 80px rgb(0 0 0 / .2);
+}
+dialog.helm-social.hs-dialog.hs-wide { width: min(760px,94vw) }
+dialog.helm-social.hs-dialog[open] { display: flex; flex-direction: column }
+dialog.helm-social.hs-dialog::backdrop { background: rgb(18 25 19 / .33) }
+.helm-social .hs-dialog-title, .helm-social .hs-dialog-foot { padding: 15px 20px; flex-shrink: 0 }
+.helm-social .hs-dialog-title { border-bottom: 1px solid var(--hs-line); flex-wrap: nowrap }
+.helm-social .hs-dialog-title h2 { font-size: 17px; line-height: 1.4; max-height: 4.2em; overflow-y: auto }
+.helm-social .hs-dialog-title .hs-btn { font-size: 22px; padding: 0 8px; min-width: 32px }
+.helm-social .hs-dialog-foot { border-top: 1px solid var(--hs-line); justify-content: flex-end }
+.helm-social .hs-dialog-body { padding: 18px 20px; overflow-y: auto; min-height: 0; overscroll-behavior: contain }
+.helm-social .hs-error:not(:empty) { padding: 10px 20px; color: var(--hs-danger); background: var(--hs-bg) }
+@container social (max-width: 760px) {
+  .helm-social .hs-overview { grid-template-columns: minmax(0,1fr); gap: 22px }
+  .helm-social .hs-tabs .hs-btn { padding: 7px 9px }
+  .helm-social .hs-stack { gap: 12px }
+  .helm-social .hs-panel { padding: 14px }
+}
+@container social (max-width: 490px) {
+  .helm-social .hs-headline { font-size: 21px }
+  .helm-social .hs-stats { grid-template-columns: repeat(2,1fr) }
+  .helm-social .hs-tabs .hs-icon { display: none }
+  .helm-social .hs-tabs .hs-btn { padding: 7px 6px }
+  .helm-social .hs-field { width: 100% }
+  .helm-social .hs-field :is(select,input) { flex: 1 }
+  .helm-social .hs-dialog-body, .helm-social .hs-dialog-foot, .helm-social .hs-dialog-title { padding: 12px }
+}
+.helm-social .hs-month { display: grid; gap: 5px; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center }
+.helm-social button.hs-day { display: flex; gap: 3px; justify-content: space-between; flex-wrap: wrap; font-variant-numeric: tabular-nums; padding: 9px }
+.helm-social .hs-day.outside { color: var(--hs-muted); opacity: .7 }
+.helm-social .hs-day[aria-current=date] { border: 1px solid var(--hs-accent); font-weight: 750 }
+.helm-social .hs-day[aria-pressed=true] { color: var(--hs-card); background: var(--hs-accent) }
+.helm-social .hs-day small { padding: 1px 5px; border-radius: 5px; background: var(--hs-soft); color: var(--hs-accent) }
+@container social (max-width: 580px) {
+  .helm-social button.hs-day { flex-direction: column; padding: 5px 0; font-size: 12px; min-height: 48px }
+  .helm-social .hs-day small { padding: 0 2px; font-size: 10px }
+  .helm-social .hs-month { gap: 3px }
+}
+
+/* Desktop-only, sandboxed official website. Keep the active host and the
+   controls outside the webview, including when the guest scrolls. */
+dialog.helm-social.hs-dialog.hs-web-dialog {
+  width: min(1500px,96vw);
+  height: min(1040px,94vh);
+  max-width: 96vw;
+  max-height: 94vh;
+}
+.helm-social.hs-web-dialog .hs-dialog-title,
+.helm-social.hs-web-dialog .hs-dialog-foot { padding: 10px 18px }
+.helm-social.hs-web-dialog .hs-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 0 16px 12px;
+  gap: 10px;
+}
+.helm-social .hs-web-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 0 380px;
+  min-height: 0;
+}
+.helm-social .hs-web-toolbar {
+  display: flex;
+  gap: 6px 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+.helm-social .hs-web-origin { font-size: 13px; color: var(--hs-accent); font-weight: 600 }
+.helm-social .hs-web-viewport {
+  display: flex;
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--hs-line);
+  border-radius: 10px;
+  background: var(--hs-bg);
+}
+.helm-social webview.hs-web-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: white;
+}
+.helm-social .hs-web-progress { align-self: center; padding: 18px; width: 100%; text-align: center; color: var(--hs-muted) }
+.helm-social .hs-web-fields {
+  display: flex;
+  gap: 8px 16px;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--hs-line);
+  padding-top: 10px;
+}
+.helm-social .hs-web-fields > .hs-field { flex: 1 1 160px; max-width: 320px }
+.helm-social .hs-web-fields > .hs-muted { flex: 1 1 210px }
+.helm-social .hs-web-fields .hs-log[open] { flex: 1 1 100% }
+@container social (min-width: 1230px) {
+  .helm-social.hs-web-dialog .hs-dialog-body { flex-direction: row; gap: 16px }
+  .helm-social .hs-web-fields { align-content: flex-start; gap: 16px; width: 222px; border: 0; padding-top: 16px }
+  .helm-social .hs-web-fields > * { flex: 1 1 100% }
+}
+
+/* Active and paused accounts expose the same lifecycle controls. */
+.helm-social .hs-account-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.helm-social .hs-account-actions { gap: 6px }
+.helm-social .hs-account-actions .hs-btn { padding-inline: 7px; flex: 1 1 auto }
+.helm-social .hs-account-manage {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--hs-line);
+  justify-content: space-between;
+}
+.helm-social .hs-read-status {
+  flex: 1 1 180px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.helm-social .hs-page-reading {
+  display: grid;
+  grid-template-columns: minmax(116px, 1fr) repeat(2, minmax(120px, .8fr));
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--hs-line);
+  padding-top: 12px;
+}
+.helm-social .hs-page-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.5;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.helm-social .hs-page-check input[type=checkbox] {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--hs-accent);
+}
+.helm-social .hs-page-value { gap: 3px }
+.helm-social .hs-page-value strong { font-size: 1.2em; font-variant-numeric: tabular-nums }
+@media (max-width: 570px) {
+  .helm-social .hs-page-reading { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .helm-social .hs-page-value { grid-column: 1 / -1 }
+  .helm-social .hs-read-status { flex-basis: 100%; order: -1 }
+}

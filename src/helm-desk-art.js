@@ -84,6 +84,7 @@ const Art = (() => {
     search: '<circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     inbox: '<path d="M2.5 13 6 5h12l3.5 8v5q0 2-2 2h-15q-2 0-2-2zM3 13h5l2 3h4l2-3h5"/>',
+    radio: '<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5Z"/>',
     bulb: '<path d="M9 17c0-4-4-4.5-4-9a7 7 0 0 1 14 0c0 4.5-4 5-4 9ZM9 20h6m-4 2h2m-1-7v-4"/>',
     canvas: '<path d="M5 4h11v8H5zM10 16v4h11v-8h-2M2 8v10h4"/>',
