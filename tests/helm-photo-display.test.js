@@ -32,7 +32,12 @@ class Element extends EventTarget {
       this.children.push(node);
     }
   }
-  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  replaceChildren(...nodes) {
+    this.children = [];
+    const raw = nodes.filter((n) => n && typeof n.rawHtml === "string").map((n) => n.rawHtml).join("");
+    if (raw) this.innerHTML = raw;
+    this.append(...nodes.filter((n) => n && typeof n.rawHtml !== "string"));
+  }
   setAttribute(key, value) { this.attrs[key] = String(value); }
   querySelector(selector) {
     if (selector === "." + this.className) return this;
@@ -66,6 +71,9 @@ function scene(t) {
   }
   document.createElement = (tag) => new Element(document, tag);
   document.defaultView = {
+    DOMParser: class {
+      parseFromString(markup) { return { body: { childNodes: [{ rawHtml: String(markup || "") }] } }; }
+    },
     ResizeObserver: Observer,
     IntersectionObserver: Observer,
     requestAnimationFrame(fn) { frames.set(++count, fn); return count; },

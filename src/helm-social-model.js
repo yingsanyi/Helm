@@ -104,7 +104,7 @@ function serialize(event) {
   // Keep editable-looking wikilinks and embedded media out of the note index.
   // An automatic link rewrite must never change a saved revision.
   const title = String(value?.title || value?.name || TYPES[TABLES.indexOf(key)])
-    .replace(/[\r\n]+/g, " ").slice(0, 100).replace(/[<>&\[\]\x60]/g, ch => "&#" + ch.charCodeAt(0) + ";");
+    .replace(/[\r\n]+/g, " ").slice(0, 100).replace(/[<>&[\]\x60]/g, ch => "&#" + ch.charCodeAt(0) + ";");
   const text = value?.body ? stripEncryptedBlocks(value.body).replace(/\r\n?/g, "\n") : "";
   let length = 3;
   for (const match of text.matchAll(/^ {0,3}(~{3,})/gm)) length = Math.max(length, match[1].length + 1);

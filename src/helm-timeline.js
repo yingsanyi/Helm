@@ -883,7 +883,7 @@ class HelmTimelinePanel {
     try {
       const state = await this.hostView?.loadTodoState?.();
       if (Array.isArray(state?.items) && (!day || state.day === day) && this.canShowTodoSource(state.path)) return state;
-    } catch (_) {}
+    } catch (_) { /* ignore */ }
     return null;
   }
 

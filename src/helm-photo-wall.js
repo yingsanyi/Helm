@@ -2,6 +2,7 @@ const { template, icon, samples } = require("./helm-photo-art.js");
 const { createPhotoDisplay, cropPrint } = require("./helm-photo-display.js");
 const { createPhotoLibrary } = require("./helm-photo-library.js");
 const { normalizeHelmTheme } = require("./helm-themes.js");
+const { adoptShadowStyle, replaceWithHtml, setHtml } = require("./dom-utils.js");
 const style = require("./helm-photo-style.js");
 
 // The original room lives entirely inside its Helm leaf. The artwork is local;
@@ -14,10 +15,8 @@ function mountPhotoWall(container, plugin, options = {}) {
   const album = createPhotoLibrary(plugin, samples);
   const host = doc.createElement("div");
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.innerHTML = template;
-  const css = doc.createElement("style");
-  css.textContent = style;
-  shadow.prepend(css);
+  setHtml(shadow, template);
+  adoptShadowStyle(shadow, win, style);
   container.append(host);
   const $ = (id) => shadow.getElementById(id);
   const all = (sel) => Array.from(shadow.querySelectorAll(sel));
@@ -29,7 +28,7 @@ function mountPhotoWall(container, plugin, options = {}) {
   const atlas = new win.Image();
   atlas.src = require("../build/album/prints.webp");
   const studio = new win.Image();
-  studio.src = require("../build/album/sunroom.png");
+  studio.src = require("../build/album/sunroom.webp");
   room.style.setProperty("--print-atlas", 'url("' + atlas.src + '")');
   // The full-resolution window exceeds the size limit of CSS custom properties.
   studio.className = "studio-wall";
@@ -43,7 +42,7 @@ function mountPhotoWall(container, plugin, options = {}) {
   }
   paintTheme(options.theme);
   if (options.sun === false) room.classList.add("soft-light");
-  all("[data-icon]").forEach((node) => (node.outerHTML = icon(node.dataset.icon)));
+  all("[data-icon]").forEach((node) => replaceWithHtml(node, icon(node.dataset.icon)));
   const motion = win.matchMedia?.("(prefers-reduced-motion: reduce)");
   let wind = options.wind !== false && !motion?.matches;
   const display = createPhotoDisplay({ room, wall, ropes: $("ropes"), prints, icon, wind, gust: options.gust });
@@ -157,7 +156,7 @@ function mountPhotoWall(container, plugin, options = {}) {
     const thumb = button("", () => preview(photo.path), "thumb");
     thumb.append(art(photo), element("span", "", photo.name));
     const heart = button("", () => favorite(photo.path), "heart");
-    heart.innerHTML = icon("heart");
+    setHtml(heart, icon("heart"));
     updateHeart(heart, photo);
     item.append(thumb, heart);
     return item;
@@ -190,7 +189,7 @@ function mountPhotoWall(container, plugin, options = {}) {
       $("empty").hidden = !!list.length;
       if (!list.length) {
         const fav = view === "favorites";
-        $("empty").innerHTML = icon(fav ? "heart" : "photos");
+        setHtml($("empty"), icon(fav ? "heart" : "photos"));
         $("empty").append(
           element(
             "p",
@@ -212,7 +211,7 @@ function mountPhotoWall(container, plugin, options = {}) {
     wind = value && !motion?.matches;
     const btn = $("wind"),
       tip = wind ? "关闭微风" : "开启微风";
-    btn.innerHTML = icon(wind ? "wind" : "still");
+    setHtml(btn, icon(wind ? "wind" : "still"));
     btn.dataset.tip = tip;
     btn.setAttribute("aria-pressed", String(wind));
     btn.setAttribute("aria-label", tip);
@@ -236,7 +235,7 @@ function mountPhotoWall(container, plugin, options = {}) {
     win.clearInterval(slideshow);
     slideshow = 0;
     if (value && deck.length > 1) slideshow = win.setInterval(() => step(1), 4000);
-    $("slideshow").innerHTML = icon(slideshow ? "pause" : "play") + (slideshow ? "暂停播放" : "幻灯播放");
+    setHtml($("slideshow"), icon(slideshow ? "pause" : "play") + (slideshow ? "暂停播放" : "幻灯播放"));
   }
   function showPhoto(id) {
     const p = album.photos.find((p) => p.path === id);

@@ -32,7 +32,7 @@ const OMIT_NUMBER = "部分数值缺失或格式不明确，已跳过。";
 const OMIT_CONFLICT = "同一指标出现不同数值，已跳过冲突项。请在单一统计视图中重试。";
 
 function text(value, limit) {
-  if (typeof value !== "string" || value.length > limit || /[\p{Cf}\u0000]/u.test(value)) return null;
+  if (typeof value !== "string" || value.length > limit || value.includes("\0") || /\p{Cf}/u.test(value)) return null;
   return value.normalize("NFKC").trim();
 }
 

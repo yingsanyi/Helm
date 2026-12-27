@@ -41,9 +41,9 @@ const manifest = {
   name: "Helm",
   version: "0.1.7",
   minAppVersion: "1.13.0",
-  description: "A personal workspace with local note tools and configurable AI providers.",
+  description: "Organize local notes, daily focus, research pipelines, semantic canvases, social workflows, and AES-256-GCM encrypted workspaces in a sunlit desk.",
   author: "土豆王",
-  isDesktopOnly: false
+  isDesktopOnly: true
 };
 fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
@@ -84,6 +84,7 @@ const hashFiles = (list) => {
 const sources = [
   "LICENSE",
   "src/main.js",
+  "src/dom-utils.js",
   "src/helm-desk-art.js",
   "src/helm-desk-activity.js",
   "src/helm-activity-card.js",
@@ -150,7 +151,7 @@ const sources = [
   "src/helm-desk.js",
   "src/helm-investment-data.js",
   "src/helm-investment-journal.js",
-  "build/album/sunroom.png",
+  "build/album/sunroom.webp",
   "build/album/prints.webp",
   "src/helm-photo-art.js",
   "src/helm-photo-display.js",

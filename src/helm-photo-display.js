@@ -3,6 +3,8 @@
  * outer 沿相纸边缘顺时针描点，pin 为木夹固定点，inner 是相片内容的四角。
  * inset 是预览时要额外避开的夹子阴影、卷边等，按上、右、下、左的比例表示。
  */
+const { setHtml, setInlineStyles } = require("./dom-utils.js");
+
 function frame(pin, outer, inner, inset) {
   return { pin, outer, inner, inset };
 }
@@ -194,14 +196,14 @@ function createPhotoDisplay({ room, wall, ropes, prints, icon, wind = true, gust
     const like=piece("button","heart");
     like.type="button";
     like.dataset.action="star";
-    like.innerHTML=icon("heart");
+    setHtml(like, icon("heart"));
     like.setAttribute("aria-label",photo.favorite?"取消收藏 "+photo.name:"收藏 "+photo.name);
     like.setAttribute("aria-pressed",String(!!photo.favorite));
     if(photo.frame != null){
       paper.style.cssText=print.box;
       picture.style.cssText=print.texture;
       silhouette.style.cssText=print.box+"clip-path:"+print.clip;
-      like.style.cssText="left:calc(50% - 19px);bottom:15%;";
+      setInlineStyles(like, { left: "calc(50% - 19px)", bottom: "15%" });
     } else {
       const vertical=photo.ratio<.96;
       const w=vertical?134:photo.ratio>1.4?190:164, h=vertical?178:146;
@@ -303,7 +305,7 @@ function createPhotoDisplay({ room, wall, ropes, prints, icon, wind = true, gust
         el.style.setProperty("--hsize",clamp(32,32/zoom,60)+"px");
       }
     }
-    ropes.innerHTML=lines;
+    setHtml(ropes, lines);
   }
 
   function draw(list) {
@@ -505,7 +507,7 @@ function createPhotoWind(prints) {
       for (const p of entries) {
         reset(p);
         p.init = true;
-        p.shade.style.transition = "none";
+        setInlineStyles(p.shade, { transition: "none" });
       }
       advance(clock, 0, true, target === 0);
     }

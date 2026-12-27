@@ -8,6 +8,7 @@
    ===================================================================== */
 
 const { DEFAULT_THEME } = require("./helm-themes.js");
+const { setHtml } = require("./dom-utils.js");
 const BoardBundle = require("../vendor/helm-board-core.js");
 const { isAiExcludedPath, stripEncryptedBlocks, stripFrontmatter } = require("./privacy-boundary.js");
 const {
@@ -128,7 +129,7 @@ function deriveConversationTitle(messages, fallbackNote) {
   const source = firstUser ? String(firstUser.content) : String(fallbackNote || "");
   const clean = source
     .replace(/```[\s\S]*?```/g, " ")
-    .replace(/[#>*_`~\[\]()]/g, " ")
+    .replace(/[#>*_`~[\]()]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (!clean) return "新对话";
@@ -414,7 +415,7 @@ function appendInlineMarkdown(parent, text, doc) {
         try {
           const parsed = new URL(link[2].trim());
           if (["https:", "http:", "mailto:"].includes(parsed.protocol)) safeUrl = parsed.href;
-        } catch (e) {}
+        } catch (e) { /* ignore */ }
       }
       if (safeUrl) {
         const a = doc.createElement("a");
@@ -689,7 +690,7 @@ class HelmMascotController {
       try {
         const hostData = await this.plugin.readHostData();
         if (hostData && hostData.mascotHistory) raw = hostData.mascotHistory;
-      } catch (error) {}
+      } catch (error) { /* ignore */ }
     }
     this.historyStore = normalizeHistoryStore(raw);
     if (!this.messages.length && this.historyStore.activeId) {
@@ -725,7 +726,7 @@ class HelmMascotController {
         const hostData = await this.plugin.readHostData();
         hostData.mascotHistory = this.historyStore;
         await this.plugin.writeHostData();
-      } catch (error) {}
+      } catch (error) { /* ignore */ }
     }
   }
 
@@ -797,7 +798,7 @@ class HelmMascotController {
     if (this._mdComponent) {
       try {
         if (typeof this._mdComponent.unload === "function") this._mdComponent.unload();
-      } catch (e) {}
+      } catch (e) { /* ignore */ }
       this._mdComponent = null;
     }
   }
@@ -999,7 +1000,7 @@ class HelmMascotController {
       startRight = cur.right;
       startBottom = cur.bottom;
       if (typeof btn.setPointerCapture === "function") {
-        try { btn.setPointerCapture(evt.pointerId); } catch (e) {}
+        try { btn.setPointerCapture(evt.pointerId); } catch (e) { /* ignore */ }
       }
     };
 
@@ -1030,7 +1031,7 @@ class HelmMascotController {
       dragging = false;
       if (this.dockEl) this.dockEl.classList.remove("is-dragging");
       if (typeof btn.releasePointerCapture === "function") {
-        try { btn.releasePointerCapture(evt.pointerId); } catch (e) {}
+        try { btn.releasePointerCapture(evt.pointerId); } catch (e) { /* ignore */ }
       }
       if (moved) {
         const right = parseInt(this.dockEl.style.right || "22", 10) || 22;
@@ -1345,7 +1346,7 @@ class HelmMascotController {
       startH = rect.height;
       this.panelEl.classList.add("is-resizing");
       if (typeof handle.setPointerCapture === "function") {
-        try { handle.setPointerCapture(evt.pointerId); } catch (e) {}
+        try { handle.setPointerCapture(evt.pointerId); } catch (e) { /* ignore */ }
       }
     });
 
@@ -1402,7 +1403,7 @@ class HelmMascotController {
       resizing = false;
       if (this.panelEl) this.panelEl.classList.remove("is-resizing");
       if (typeof handle.releasePointerCapture === "function") {
-        try { handle.releasePointerCapture(evt.pointerId); } catch (e) {}
+        try { handle.releasePointerCapture(evt.pointerId); } catch (e) { /* ignore */ }
       }
       if (this._panelRect) {
         const savedSize = clampPanelSize(this._panelRect, window.innerWidth, window.innerHeight);
@@ -1459,12 +1460,15 @@ class HelmMascotController {
     const theme = this.getTheme();
     const meta = getMascotStateMeta(this.state);
     if (this.avatarBtn) {
-      this.avatarBtn.innerHTML = cfg.minimized
-        ? renderMascotAvatarSvg({ theme, state: this.state })
-        : renderMascotSvg(this.state, { theme, ariaLabel: cfg.name + " · " + meta.label });
+      setHtml(
+        this.avatarBtn,
+        cfg.minimized
+          ? renderMascotAvatarSvg({ theme, state: this.state })
+          : renderMascotSvg(this.state, { theme, ariaLabel: cfg.name + " · " + meta.label })
+      );
     }
     if (this.headerAvatarEl) {
-      this.headerAvatarEl.innerHTML = renderMascotAvatarSvg({ theme, state: this.state });
+      setHtml(this.headerAvatarEl, renderMascotAvatarSvg({ theme, state: this.state }));
     }
     if (this.headerStateEl) {
       this.headerStateEl.textContent = meta.label;
@@ -1876,7 +1880,7 @@ class HelmMascotController {
       if (msg.role === "assistant") {
         const av = this._doc.createElement("div");
         av.className = "helm-mascot-msg-av";
-        av.innerHTML = renderMascotAvatarSvg({ theme, state: msg.error ? "guard" : "idle" });
+        setHtml(av, renderMascotAvatarSvg({ theme, state: msg.error ? "guard" : "idle" }));
         row.appendChild(av);
       }
       const body = this._doc.createElement("div");
@@ -1936,7 +1940,7 @@ class HelmMascotController {
       loading.className = "helm-mascot-msg is-assistant is-loading";
       const av = this._doc.createElement("div");
       av.className = "helm-mascot-msg-av";
-      av.innerHTML = renderMascotAvatarSvg({ theme, state: "thinking" });
+      setHtml(av, renderMascotAvatarSvg({ theme, state: "thinking" }));
       loading.appendChild(av);
       const body = this._doc.createElement("div");
       body.className = "helm-mascot-msg-body";
@@ -1956,7 +1960,7 @@ class HelmMascotController {
         if (typeof app.setting.openTabById === "function") {
           app.setting.openTabById("helm");
         }
-      } catch (error) {}
+      } catch (error) { /* ignore */ }
     }
   }
 

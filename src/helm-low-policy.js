@@ -1,3 +1,4 @@
+const { stripAsciiControl } = require("./dom-utils.js");
 const NDRC = "https://zfxxgk.ndrc.gov.cn/web/";
 const CAAC = "https://www.caac.gov.cn";
 const TIMEOUT = 10000;
@@ -35,13 +36,16 @@ const feeds = [
 ];
 
 function plain(value) {
-  return value.replace(/<[^<>]*>/g, "")
-    .replace(/&(?:nbsp|emsp|ensp);/gi, " ").replace(/&amp;/gi, "&")
-    .replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, code) => {
-      const n = code[0].toLowerCase() === "x" ? parseInt(code.slice(1), 16) : Number(code);
-      return n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
-    })
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+  return stripAsciiControl(
+    value.replace(/<[^<>]*>/g, "")
+      .replace(/&(?:nbsp|emsp|ensp);/gi, " ").replace(/&amp;/gi, "&")
+      .replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, code) => {
+        const n = code[0].toLowerCase() === "x" ? parseInt(code.slice(1), 16) : Number(code);
+        return n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+      }),
+    { stripC1: true }
+  )
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
     .replace(/\s+/g, " ").trim();
 }
 

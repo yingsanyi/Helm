@@ -1,5 +1,6 @@
 const { mini, icon, escape, time, empty } = require("./helm-desk-ui.js");
 const { CHANNELS, lowUrl } = require("./helm-low-brief.js");
+const { setHtml } = require("./dom-utils.js");
 
 function itemMarkup(channel, row, day) {
   const label = escape(row.headline);
@@ -43,7 +44,7 @@ function showLow(desk, channel) {
       "选择本仓库的低空资讯目录后再获取资料。更新和中文摘要开关与趋势日报共用。")) + "</div>";
   if (active) {
     const top = current.scrollTop;
-    current.innerHTML = body;
+    setHtml(current, body);
     current.scrollTop = channel === undefined ? top : 0;
     if (channel !== undefined) current.querySelector(".lowHub [data-action=lowHub].solid")?.focus({ preventScroll: true });
   } else desk.modal("低空前沿", body, true);

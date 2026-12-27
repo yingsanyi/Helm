@@ -48,7 +48,7 @@ function extractInlineTags(body, fmTags) {
     }
     if (inFence) continue;
     const cleaned = line.replace(/`[^`]*`/g, " ");
-    const matches = cleaned.match(/(?:^|\s)#([^\s#\[\]().,;:!?，。；：！？]+)/g);
+    const matches = cleaned.match(/(?:^|\s)#([^\s#[\]().,;:!?，。；：！？]+)/g);
     if (!matches) continue;
     for (const m of matches) push(m.trim());
   }
@@ -206,7 +206,7 @@ function createEmbeddedTocSidebar(options) {
       if (isAct && open && typeof el.scrollIntoView === "function") {
         try {
           el.scrollIntoView({ block: "nearest" });
-        } catch (e) {}
+        } catch (e) { /* ignore */ }
       }
     });
   }
@@ -467,15 +467,15 @@ class HelmEmbeddedMarkdownView {
       this._scrollSpyCleanup = null;
     }
     if (this.activeEditor) {
-      try { this.activeEditor.destroy(); } catch (e) {}
+      try { this.activeEditor.destroy(); } catch (e) { /* ignore */ }
       this.activeEditor = null;
     }
     if (this.tocSidebar) {
-      try { this.tocSidebar.destroy(); } catch (e) {}
+      try { this.tocSidebar.destroy(); } catch (e) { /* ignore */ }
       this.tocSidebar = null;
     }
     if (this.renderComponent) {
-      try { this.renderComponent.unload(); } catch (e) {}
+      try { this.renderComponent.unload(); } catch (e) { /* ignore */ }
       this.renderComponent = null;
     }
     if (this.hostView && this.hostView.appEl) {
@@ -554,7 +554,7 @@ class HelmEmbeddedMarkdownView {
       } else {
         this.paintBody();
       }
-    } catch (e) {}
+    } catch (e) { /* ignore */ }
   }
 
   setTocOpen(open) {
@@ -777,11 +777,11 @@ class HelmEmbeddedMarkdownView {
       this._scrollSpyCleanup = null;
     }
     if (this.activeEditor) {
-      try { this.activeEditor.destroy(); } catch (e) {}
+      try { this.activeEditor.destroy(); } catch (e) { /* ignore */ }
       this.activeEditor = null;
     }
     if (this.renderComponent) {
-      try { this.renderComponent.unload(); } catch (e) {}
+      try { this.renderComponent.unload(); } catch (e) { /* ignore */ }
       this.renderComponent = null;
     }
     this.canvasEl.empty();

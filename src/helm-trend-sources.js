@@ -1,5 +1,6 @@
 // These are public requests. Never pass a vault path, an AI profile, a cookie,
 // or an address discovered in a response to the network client.
+const { stripAsciiControl } = require("./dom-utils.js");
 const GITHUB = "https://github.com/trending?since=daily";
 const PAPERS = "https://huggingface.co/api/daily_papers?sort=trending";
 const TIMEOUT = 12000;
@@ -42,8 +43,8 @@ function failure(message) {
 
 function plain(value) {
   if (typeof value !== "string") return "";
-  return value.replace(/\s+/g, " ")
-    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+  return stripAsciiControl(value.replace(/\s+/g, " "), { stripC1: true })
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, "").trim();
 }
 
 function htmlText(value) {
@@ -331,7 +332,7 @@ async function fetchTrend(source, requestUrl, now = Date.now()) {
   if (results[0].status === "fulfilled") {
     try {
       paperData = results[0].value.readJson();
-    } catch (_) {}
+    } catch (_) { /* ignore */ }
   }
   const events = [];
   let usableFeeds = 0;
@@ -342,7 +343,7 @@ async function fetchTrend(source, requestUrl, now = Date.now()) {
       if (!validFeedDocument(result.value.text, feed)) continue;
       usableFeeds++;
       events.push(...feedRows(result.value.text, feed, now));
-    } catch (_) {}
+    } catch (_) { /* ignore */ }
   }
   if (!usableFeeds) {
     const failed = results.slice(1).find((result) => result.status === "rejected");

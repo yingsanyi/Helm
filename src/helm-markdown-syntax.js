@@ -480,6 +480,7 @@ function loadCodeMirrorModules() {
       return { view, state };
     }
   } catch (e) {
+    /* ignore */
   }
   return null;
 }

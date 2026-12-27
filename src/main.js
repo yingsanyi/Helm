@@ -44,6 +44,7 @@ var { movedFolderKey, treeFolders, treeFiles, treeFile } = require("./helm-vault
 var { DeskStore, CARDS, MAX_CARDS, inside: inDeskFolder, visibleNote: visibleDeskNote, shouldForget: shouldForgetDeskFile, excluded: excludedDeskPath } = require("./helm-desk-model.js");
 var { isSocialRevision, stripEncryptedBlocks: sanitizeDeskText } = require("./privacy-boundary.js");
 var { DEFAULT_TIMELINE_SETTINGS, normalizeTimelineSettings, HelmTimelinePanel } = require("./helm-timeline.js");
+var { setHtml, setInlineStyles } = require("./dom-utils.js");
 
 /* =====================================================================
    待办清单 · 显示绑定笔记中的任务，新增时写进今天的日期节。
@@ -553,14 +554,14 @@ function noteSnippet(body) {
 }
 function findNoteMedia(app, body, sourcePath) {
   const re = /!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g;
-  let m;
-  while (m = re.exec(body)) {
+  for (let m = re.exec(body); m; m = re.exec(body)) {
     let link = String(m[1] || m[2] || "").trim();
     if (!link) continue;
     if (m[2]) {
       try {
         link = decodeURI(link);
       } catch (e) {
+        /* ignore */
       }
     }
     let target = null;
@@ -1366,6 +1367,7 @@ function openGlobalSearch(view) {
   try {
     new HelmGlobalSearchModal(view.app, view).open();
   } catch (e) {
+    /* ignore */
   }
 }
 
@@ -1565,6 +1567,7 @@ async function nvBuildSearchDocs(view) {
   try {
     for (const file of view.inboxFiles()) addNote(file);
   } catch (e) {
+    /* ignore */
   }
 
   const noteDocs = docs.filter((doc) => doc.kind === "note");
@@ -1588,6 +1591,7 @@ async function nvBuildSearchDocs(view) {
         .map((item) => String((item && item.heading) || ""))
         .filter(Boolean);
     } catch (e) {
+      /* ignore */
     }
   }));
 
@@ -1611,6 +1615,7 @@ async function nvBuildSearchDocs(view) {
       }
       text = parts.join(" ");
     } catch (e) {
+      /* ignore */
     }
     const rel = rootFolder ? String(file.path || "").slice(rootFolder.length + 1) : String(file.path || "");
     const slash = rel.lastIndexOf("/");
@@ -1663,6 +1668,7 @@ async function nvBuildSearchDocs(view) {
       }
     }
   } catch (e) {
+    /* ignore */
   }
 
   return docs;
@@ -1829,10 +1835,10 @@ var HelmGlobalSearchModal = class extends Modal {
     setIcon(icon, NVGS_KIND_ICON[doc.kind] || "file");
     const main = row.createDiv({ cls: "nvgs-rowmain" });
     const title = main.createDiv({ cls: "nvgs-rowtitle" });
-    title.innerHTML = nvHighlight(doc.title, words);
+    setHtml(title, nvHighlight(doc.title, words));
     const snippet = words.length && doc.kind !== "card" ? nvSearchSnippet(doc.sample || doc.text, words) : "";
     const sub = main.createDiv({ cls: "nvgs-rowsub" });
-    sub.innerHTML = nvHighlight(snippet || doc.subtitle || doc.path || "", words);
+    setHtml(sub, nvHighlight(snippet || doc.subtitle || doc.path || "", words));
     row.createSpan({
       cls: "nvgs-rowmeta",
       text: doc.kind === "note" ? (doc.moduleName || "收件箱") : (doc.subtitle || "")
@@ -1914,6 +1920,7 @@ var HelmGlobalSearchModal = class extends Modal {
       }
       app.workspace.getLeaf("tab").openFile(doc.file);
     } catch (e) {
+      /* ignore */
     }
   }
   remember(doc) {
@@ -2135,7 +2142,7 @@ var HelmView = class extends ItemView {
         let count = items.length;
         while (count > 1 && total(count) > avail) {
           count -= 1;
-          items[count].style.display = "none";
+          setInlineStyles(items[count], { display: "none" });
         }
       }
     }
@@ -3014,6 +3021,7 @@ var HelmView = class extends ItemView {
         try {
           if (ref) cache.offref(ref);
         } catch (e) {
+          /* ignore */
         }
         resolve();
       };
@@ -3121,7 +3129,7 @@ var HelmView = class extends ItemView {
     const notes = this.plugin.childPlugins && this.plugin.childPlugins[NOTES_ID];
     let boardDetail = "";
     if (notes && notes.boardRefDeleteDetail) {
-      try { boardDetail = notes.boardRefDeleteDetail(files); } catch (e) { }
+      try { boardDetail = notes.boardRefDeleteDetail(files); } catch (e) { /* ignore */ }
     }
     new DeleteFilesModal(this.app, files, async () => {
       let done = 0;
@@ -3138,6 +3146,7 @@ var HelmView = class extends ItemView {
             delete this.plugin.settings.inboxAssigned[file.path];
           }
         } catch (e) {
+          /* ignore */
         }
       }
       await this.plugin.saveSettings();
@@ -3459,6 +3468,7 @@ var HelmView = class extends ItemView {
       const cards = await helm.readAllCards();
       this.syncCardNavCount(Array.isArray(cards) ? cards.length : 0);
     } catch (e) {
+      /* ignore */
     }
   }
   getCardFiles() {
@@ -3674,14 +3684,14 @@ var HelmView = class extends ItemView {
     const newWrap = cmdBar.createDiv({ cls: "cl-hm-newwrap" });
     const newBtn = newWrap.createEl("button", { cls: "cl-hm-cmdplus" });
     newBtn.setAttribute("aria-label", "\u65B0\u5EFA");
-    newBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+    setHtml(newBtn, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>');
     captureInput = cmdBar.createEl("input", {
       cls: "cl-hm-cmdinput",
       attr: { type: "text", placeholder: "\u8BB0\u4E00\u6761\uFF0C\u56DE\u8F66\u5B58\u8FDB\u5361\u7247\u5E93\u2026" }
     });
     const cmdGo = cmdBar.createEl("button", { cls: "cl-hm-cmdgo" });
     cmdGo.setAttribute("aria-label", "\u5B58\u8FDB\u5361\u7247\u5E93");
-    cmdGo.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+    setHtml(cmdGo, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>');
     cmdGo.onclick = () => { void submitCapture(); };
     const newPop = newWrap.createDiv({ cls: "cl-hm-newpop" });
     const results = cmd.createDiv({ cls: "cl-hm-results" });
@@ -3878,7 +3888,7 @@ var HelmView = class extends ItemView {
         }
       }
     }
-    wkChart.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + svgInner + '</svg>';
+    setHtml(wkChart, '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + svgInner + '</svg>');
     const wkLabels = wkChart.createDiv({ cls: "cl-hm-wklabels" });
     const dayLabels = ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"];
     for (let i = 0; i < 7; i++) {
@@ -4177,7 +4187,7 @@ var HelmView = class extends ItemView {
     const head = container.createDiv({ cls: "cl-hm-head" });
     /* 图标块：跟「模块脉搏」的 cl-hm-modico 同一套语言（24px 圆角块 + 描边图标） */
     const headIco = head.createDiv({ cls: "cl-hm-todoico" });
-    headIco.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h3M4 12h3M4 17.5h3M10.5 6.5h9M10.5 12h9M10.5 17.5h9"/></svg>';
+    setHtml(headIco, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h3M4 12h3M4 17.5h3M10.5 6.5h9M10.5 12h9M10.5 17.5h9"/></svg>');
     const title = head.createDiv({ cls: "cl-hm-title", text: "待办清单" });
     const countEl = head.createDiv({ cls: "cl-hm-todobig" });
     const countOpen = countEl.createEl("b");
@@ -4383,7 +4393,7 @@ var HelmView = class extends ItemView {
       <path d="M52 50 L64 30" stroke="${palette.edge}" stroke-width="1"/>
       <path d="M102 33 L108 42" stroke="${palette.edge}" stroke-width="1" opacity=".65"/>`
     ];
-    svg.innerHTML = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${palette.bg0}"/><stop offset="1" stop-color="${palette.bg1}"/></linearGradient></defs><rect width="160" height="100" fill="url(#${gid})"/>` + layouts[variant % layouts.length];
+    setHtml(svg, `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${palette.bg0}"/><stop offset="1" stop-color="${palette.bg1}"/></linearGradient></defs><rect width="160" height="100" fill="url(#${gid})"/>` + layouts[variant % layouts.length]);
     wrap.appendChild(svg);
   }
   async fillHomeBoards(items) {
@@ -5820,7 +5830,7 @@ var HelmSettingTab = class extends PluginSettingTab {
     const renderMascotPreview = () => {
       const cfg = normalizeMascotSettings(this.plugin.settings && this.plugin.settings.mascot);
       const stateMeta = getMascotStateMeta(previewState);
-      mascotStage.innerHTML = renderMascotSvg(previewState, { theme: this.plugin.currentTheme(), ariaLabel: cfg.name + " · " + stateMeta.label });
+      setHtml(mascotStage, renderMascotSvg(previewState, { theme: this.plugin.currentTheme(), ariaLabel: cfg.name + " · " + stateMeta.label }));
       mascotTitle.setText(cfg.name + " · " + stateMeta.label);
       mascotDesc.setText(stateMeta.desc);
       mascotPills.empty();
@@ -7254,7 +7264,7 @@ module.exports = class HelmPlugin extends Plugin {
     if (PLUGIN_ICON_SVG) addIcon(PLUGIN_ICON_ID, PLUGIN_ICON_SVG);
     this.addCommand({
       id: "switch-helm-theme",
-      name: "\u5207\u6362 Helm \u754C\u9762\u4E3B\u9898",
+      name: "\u5207\u6362\u754C\u9762\u4E3B\u9898",
       callback: async () => {
         const nextId = nextHelmTheme(this.currentTheme());
         const nextMeta = getHelmTheme(nextId);
@@ -7264,7 +7274,7 @@ module.exports = class HelmPlugin extends Plugin {
     });
     this.addCommand({
       id: "switch-helm-markdown-style",
-      name: "\u5207\u6362 Helm Markdown \u9605\u8BFB\u7F8E\u5316\u6A21\u5F0F",
+      name: "\u5207\u6362 Markdown \u9605\u8BFB\u7F8E\u5316\u6A21\u5F0F",
       callback: async () => {
         const nextId = nextMarkdownStyle(this.currentMarkdownStyle());
         const nextMeta = getMarkdownStyle(nextId);
@@ -7313,12 +7323,12 @@ module.exports = class HelmPlugin extends Plugin {
     this.addRibbonIcon(PLUGIN_ICON_ID, "\u6253\u5F00 Helm", () => this.activateView());
     this.addCommand({
       id: "open-helm",
-      name: "\u6253\u5F00 Helm",
+      name: "\u6253\u5F00\u5DE5\u4F5C\u53F0",
       callback: () => this.activateView()
     });
     this.addCommand({
       id: "toggle-helm-nav",
-      name: "\u5207\u6362 Helm \u4FA7\u680F",
+      name: "\u5207\u6362\u5DE6\u4FA7\u680F",
       callback: () => {
         const leaf = this.currentHelmLeaf();
         leaf?.view?.sunDesk?.togglePanel(true);
@@ -7337,7 +7347,7 @@ module.exports = class HelmPlugin extends Plugin {
     });
     this.addCommand({
       id: "toggle-helm-timeline",
-      name: "\u5207\u6362 Helm \u53F3\u4FA7\u65F6\u95F4\u7EBF",
+      name: "\u5207\u6362\u53F3\u4FA7\u65F6\u95F4\u7EBF",
       callback: () => {
         const leaf = this.currentHelmLeaf();
         if (leaf && leaf.view && leaf.view.timeline) {
@@ -7374,7 +7384,7 @@ module.exports = class HelmPlugin extends Plugin {
     });
     this.addCommand({
       id: "quick-capture",
-      name: "\u5FEB\u901F\u8BB0\u4E00\u6761\uFF08Helm\uFF09",
+      name: "\u5FEB\u901F\u8BB0\u4E00\u6761",
       callback: () => {
         const leaf = this.currentHelmLeaf();
         if (leaf && leaf.view && leaf.view.quickCapture) leaf.view.quickCapture();
@@ -7383,7 +7393,7 @@ module.exports = class HelmPlugin extends Plugin {
     });
     this.addCommand({
       id: "open-canvas-gallery",
-      name: "\u6253\u5F00 Helm \u753B\u5E03\u96C6",
+      name: "\u6253\u5F00\u753B\u5E03\u96C6",
       callback: async () => {
         await this.activateView();
         const leaf = this.currentHelmLeaf();
@@ -7406,7 +7416,7 @@ module.exports = class HelmPlugin extends Plugin {
     });
     this.addCommand({
       id: "encrypt-folder-as-workspace",
-      name: "将文件夹整体加密为单个 Helm 模块",
+      name: "将文件夹整体加密为单个加密模块",
       callback: () => new SecureWorkspaceFolderModal(this.app, this).open()
     });
     this.addCommand({
@@ -7464,7 +7474,7 @@ module.exports = class HelmPlugin extends Plugin {
     });
     this.addCommand({
       id: "open-encrypted-note",
-      name: "解锁当前 Helm 加密文件",
+      name: "解锁当前加密文件",
       callback: () => {
         const file = this.app.workspace.getActiveFile();
         if (!file || file.extension.toLowerCase() !== ENCRYPTED_EXT) {
@@ -7795,6 +7805,7 @@ module.exports = class HelmPlugin extends Plugin {
           if (doc && doc.body) bodies.add(doc.body);
         });
       } catch (e) {
+        /* ignore */
       }
     }
     return bodies;
@@ -7938,7 +7949,7 @@ module.exports = class HelmPlugin extends Plugin {
     this.applyTheme();
     if (this.markdownChrome) this.markdownChrome.scheduleSync(10);
     if (this.app && this.app.workspace && typeof this.app.workspace.updateOptions === "function") {
-      try { this.app.workspace.updateOptions(); } catch (e) {}
+      try { this.app.workspace.updateOptions(); } catch (e) { /* ignore */ }
     }
     await this.persistSettings();
   }
@@ -7946,7 +7957,7 @@ module.exports = class HelmPlugin extends Plugin {
     this.settings.markdownStyle = normalizeMarkdownStyle(styleId);
     this.applyTheme();
     if (this.markdownChrome) this.markdownChrome.scheduleSync(10);
-    try { this.app.workspace.updateOptions?.(); } catch (e) {}
+    try { this.app.workspace.updateOptions?.(); } catch (e) { /* ignore */ }
     await this.persistSettings();
   }
   // 处理更名前留在工作区里的旧标签页。
@@ -8020,6 +8031,7 @@ module.exports = class HelmPlugin extends Plugin {
     try {
       if (this.app.commands.executeCommandById(NOTES_ID + ":open-cards")) return;
     } catch (error) {
+      /* ignore */
     }
     const leaf = this.app.workspace.getRightLeaf(false);
     if (!leaf) return;
@@ -8117,6 +8129,7 @@ module.exports = class HelmPlugin extends Plugin {
             break;
           }
         } catch (error) {
+          /* ignore */
         }
       }
     }
@@ -8145,7 +8158,7 @@ module.exports = class HelmPlugin extends Plugin {
   }
   async loadBundledPlugin(spec) {
     if (this.isStandaloneEnabled(spec.id)) {
-      console.log("[helm] \u72EC\u7ACB\u63D2\u4EF6\u5DF2\u542F\u7528\uFF0C\u8DF3\u8FC7\u5185\u7F6E " + spec.id);
+      console.debug("[helm] \u72EC\u7ACB\u63D2\u4EF6\u5DF2\u542F\u7528\uFF0C\u8DF3\u8FC7\u5185\u7F6E " + spec.id);
       return;
     }
     try {
@@ -8172,7 +8185,7 @@ module.exports = class HelmPlugin extends Plugin {
       await child.onload();
       this.childPlugins = this.childPlugins || {};
       this.childPlugins[spec.id] = child;
-      console.log("[helm] \u5DF2\u52A0\u8F7D\u5185\u7F6E\u63D2\u4EF6 " + manifest.id);
+      console.debug("[helm] \u5DF2\u52A0\u8F7D\u5185\u7F6E\u63D2\u4EF6 " + manifest.id);
     } catch (error) {
       console.error("[helm] \u5185\u7F6E\u63D2\u4EF6\u542F\u52A8\u5931\u8D25: " + spec.id, error);
       new Notice("Helm\uFF1A\u5185\u7F6E " + spec.id + " \u542F\u52A8\u5931\u8D25\uFF0C\u8BF7\u67E5\u770B\u63A7\u5236\u53F0");

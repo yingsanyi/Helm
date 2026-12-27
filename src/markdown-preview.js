@@ -19,6 +19,7 @@ function appendInline(parent, source) {
         const parsed = new URL(link[2]);
         if (["https:", "http:", "mailto:"].includes(parsed.protocol)) url = parsed.href;
       } catch (error) {
+        /* ignore */
       }
       if (!url) parent.appendText(link[1]);
       else {

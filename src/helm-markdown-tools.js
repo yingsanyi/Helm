@@ -5,6 +5,7 @@
    2. HelmMarkdownChrome：为 Obsidian Markdown 视图无侵入挂载左侧目录与格式栏
    ===================================================================== */
 
+const { setInlineStyles } = require("./dom-utils.js");
 const {
   DIARY_MOODS,
   DIARY_WEATHERS,
@@ -668,12 +669,12 @@ class HelmMarkdownChrome {
     // 拾光日记专属抬头条与快捷贴纸抽屉（仅当打开拾光关联文件夹内的笔记时显示）
     const journalBarEl = doc.createElement("div");
     journalBarEl.className = "helm-md-journal-bar";
-    journalBarEl.style.display = "none";
+    setInlineStyles(journalBarEl, { display: "none" });
     root.insertBefore(journalBarEl, viewContent);
 
     const journalStickerTrayEl = doc.createElement("div");
     journalStickerTrayEl.className = "helm-md-jb-stickers";
-    journalStickerTrayEl.style.display = "none";
+    setInlineStyles(journalStickerTrayEl, { display: "none" });
     root.insertBefore(journalStickerTrayEl, viewContent);
 
     // 挂载左侧可滚动树形目录栏到 .view-content 内
@@ -839,11 +840,11 @@ class HelmMarkdownChrome {
 
     if (!state.journalBarEl) return;
     if (!isJournal) {
-      state.journalBarEl.style.display = "none";
+      setInlineStyles(state.journalBarEl, { display: "none" });
       state.journalBarEl.textContent = "";
       state.journalStickersOpen = false;
       if (state.journalStickerTrayEl) {
-        state.journalStickerTrayEl.style.display = "none";
+        setInlineStyles(state.journalStickerTrayEl, { display: "none" });
         state.journalStickerTrayEl.textContent = "";
       }
       return;
@@ -887,6 +888,7 @@ class HelmMarkdownChrome {
           else frontmatter[field] = val;
         });
       } catch (e) {
+        /* ignore */
       }
     };
 
@@ -958,7 +960,7 @@ class HelmMarkdownChrome {
     const tray = state.journalStickerTrayEl;
     if (!tray) return;
     if (!state.isJournal || !state.journalStickersOpen) {
-      tray.style.display = "none";
+      setInlineStyles(tray, { display: "none" });
       tray.textContent = "";
       return;
     }
@@ -1101,6 +1103,7 @@ class HelmMarkdownChrome {
         view.editor.focus();
       }
     } catch (e) {
+      /* ignore */
     }
     this.scheduleSync(40);
   }
@@ -1213,6 +1216,7 @@ class HelmMarkdownChrome {
           view.currentMode.applyScroll(item.line);
         }
       } catch (e) {
+        /* ignore */
       }
       const headings = state.viewContent.querySelectorAll(".markdown-preview-view :is(h1, h2, h3, h4, h5, h6)");
       const target = headings[index] || Array.from(headings).find((el) => el.textContent && el.textContent.trim() === item.text);
@@ -1233,6 +1237,7 @@ class HelmMarkdownChrome {
           view.currentMode.applyScroll(item.line);
         }
       } catch (e) {
+        /* ignore */
       }
     }
 

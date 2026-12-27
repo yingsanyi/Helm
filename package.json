@@ -8,13 +8,17 @@
     "build": "node build/build.js",
     "check": "node build/check.js",
     "install:obsidian": "node build/install.js",
+    "lint": "eslint .",
     "test": "node --test",
     "verify": "node build/verify.js"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0"
   },
   "dependencies": {
+    "@xmldom/xmldom": "^0.8.15",
     "fflate": "^0.8.4",
     "mammoth": "^1.13.1",
     "xls-reader": "^1.0.0"

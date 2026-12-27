@@ -26,6 +26,7 @@ const { calendarPreview } = require("./helm-calendar-card.js");
 const { moduleCounts, modulePreview, moduleDetail, BATCH_SIZE: MODULE_BATCH } = require("./helm-module-counts.js");
 const { renderLandscape } = require("./helm-module-landscape.js");
 const { folderKey, folderNode, treeFolders, treeFiles, treeFile, folderOptions, suggestedFolder } = require("./helm-vault-tree.js");
+const { adoptShadowStyle, insertHtmlBefore, parseHtmlElements, replaceWithHtml, setHtml } = require("./dom-utils.js");
 const styles = [
   require("../build/helm-desk.css"),
   require("../build/helm-activity-card.css"),
@@ -41,7 +42,7 @@ const themeKeys = ["warm", "gallery", "retro", "green"];
 
 function replaceContent(el, html) {
   if (el.deskHTML === html) return;
-  el.innerHTML = html;
+  setHtml(el, html);
   el.deskHTML = html;
 }
 
@@ -77,17 +78,15 @@ class SunDesk extends DeskDialogs {
     this.page = page;
     this.shadow = host.attachShadow({ mode: "open" });
     this.win = host.ownerDocument.defaultView;
-    const style = host.ownerDocument.createElement("style");
-    style.textContent = styles;
-    this.shadow.append(style);
+    adoptShadowStyle(this.shadow, this.win, styles);
     this.root = host.ownerDocument.createElement("div");
     this.root.className = "desk";
-    this.root.innerHTML = deskTemplate;
+    setHtml(this.root, deskTemplate);
     this.root.style.setProperty("--album-atlas", 'url("' + albumAtlas + '")');
     this.root.style.setProperty("--low-scene", 'url("' + lowScene + '")');
     this.shadow.append(this.root);
     this.$ = (id) => this.shadow.getElementById(id);
-    this.shadow.querySelectorAll("[data-icon]").forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
+    this.shadow.querySelectorAll("[data-icon]").forEach((el) => replaceWithHtml(el, icon(el.dataset.icon)));
     this.dialog = this.$("modal");
     this.root.classList.toggle("noNav", !!this.plugin.settings.navCollapsed);
     this.root.classList.toggle("noTimeline", !!this.plugin.settings.timeline?.collapsed);
@@ -109,9 +108,10 @@ class SunDesk extends DeskDialogs {
     this.$("capture").value = this.draft.capture;
     this.$("mood").value = this.draft.mood;
     this.modeLabel();
-    this.$("timeline")
-      .querySelector(".archive")
-      .insertAdjacentHTML("beforebegin", mini("schedule", "今日排期", "", "mini scheduleLink"));
+    insertHtmlBefore(
+      this.$("timeline").querySelector(".archive"),
+      mini("schedule", "今日排期", "", "mini scheduleLink")
+    );
     this.$("scrim").onclick = () => this.hidePanels();
     // Slotted Obsidian controls keep their own actions, keyboard shortcuts and IME.
     this.root.addEventListener("click", (e) => {
@@ -312,7 +312,7 @@ class SunDesk extends DeskDialogs {
     // Replace the body to detach all transient form listeners.
     const old = this.$("modalContent");
     const el = old.cloneNode(false);
-    el.innerHTML = body;
+    setHtml(el, body);
     old.replaceWith(el);
     if (!this.dialog.open) this.dialog.showModal();
     return el;
@@ -409,8 +409,9 @@ class SunDesk extends DeskDialogs {
     this.$("breeze").setAttribute("aria-pressed", String(wind));
     this.$("breeze").querySelector("span").textContent = s.gust ? "阵风" : "微风";
     this.wind.strength(wind ? (s.gust ? 1.46 : 1) : 0);
-    this.$("paletteDots").className = "colors " + themeKeys[THEMES.indexOf(s.theme)];
-    this.$("paletteDots").innerHTML = "<i></i><i></i><i></i>";
+    const dots = this.$("paletteDots");
+    dots.className = "colors " + themeKeys[THEMES.indexOf(s.theme)];
+    setHtml(dots, "<i></i><i></i><i></i>");
     this.$("radarCount").textContent = radar(s).count;
     const now = new Date();
     this.$("date").textContent =
@@ -652,19 +653,22 @@ class SunDesk extends DeskDialogs {
       board.dataset.rows = rows.length;
       board.style.setProperty("--columns", columns);
       board.style.setProperty("--rows", Math.max(rows.length, 1));
-      board.innerHTML = !rows.length ? '<div class="emptyWall">' +
-        btn("layout", icon("plus") + "选择首页挂卡", "", "solid") + "</div>" : rows
-        .map(
-          (row, i) =>
-            `<section class="strand">${Art.rope(i, this.data.rope)}${row
-              .map((c) => {
-                const x = (c.col + c.span / 2) / columns;
-                const sag = (9 + 88 * x * (1 - x)) / 45;
-                return `<div class="clipSlot c${c.id} size-${c.size}" data-col="${c.col}" data-row="${i}" style="grid-column:span ${c.span};--sag:${sag.toFixed(3)}"><article class="paper" aria-label="纸卡 ${c.id}"><div class="paperTop"></div><div class="cardTitle"></div><div class="paperBody"></div><footer></footer></article><i class="clothespin" aria-hidden="true"></i></div>`;
-              })
-              .join("")}</section>`
-        )
-        .join("");
+      setHtml(
+        board,
+        !rows.length ? '<div class="emptyWall">' +
+          btn("layout", icon("plus") + "选择首页挂卡", "", "solid") + "</div>" : rows
+          .map(
+            (row, i) =>
+              `<section class="strand">${Art.rope(i, this.data.rope)}${row
+                .map((c) => {
+                  const x = (c.col + c.span / 2) / columns;
+                  const sag = (9 + 88 * x * (1 - x)) / 45;
+                  return `<div class="clipSlot c${c.id} size-${c.size}" data-col="${c.col}" data-row="${i}" style="grid-column:span ${c.span};--sag:${sag.toFixed(3)}"><article class="paper" aria-label="纸卡 ${c.id}"><div class="paperTop"></div><div class="cardTitle"></div><div class="paperBody"></div><footer></footer></article><i class="clothespin" aria-hidden="true"></i></div>`;
+                })
+                .join("")}</section>`
+          )
+          .join("")
+      );
       for (const card of layout) this.cards.set(card.id, board.querySelector(".c" + card.id + " .paper"));
       this.taskResize.disconnect();
       this.taskBox = null;
@@ -677,11 +681,11 @@ class SunDesk extends DeskDialogs {
       const el = this.cards.get(card.id);
       const html = paper(this, card, this.data.layout.findIndex((item) => item.id === card.id) + 1);
       if (el.deskHTML === html) continue;
-      const tmp = this.host.ownerDocument.createElement("template");
-      tmp.innerHTML = html;
-      const parts = tmp.content.children;
+      const parts = parseHtmlElements(this.host.ownerDocument, html);
       el.setAttribute("aria-label", parts[1].querySelector("h2").textContent);
-      for (let i = 0; i < 4; i++) replaceContent(el.children[i], parts[i].innerHTML);
+      for (let i = 0; i < 4; i++) {
+        el.children[i].replaceChildren(...Array.from(parts[i].childNodes || []));
+      }
       el.deskHTML = html;
     }
     const pause = this.cards.get(3)?.querySelector(".trendPause");
@@ -822,26 +826,29 @@ class SunDesk extends DeskDialogs {
     const menu = this.$("modeMenu");
     const options = folderOptions(this.view);
     const research = this.plugin.moduleFolder ? this.plugin.moduleFolder("research") : suggestedFolder(options, "科研");
-    menu.innerHTML = modes
-      .filter((m) => m !== "理财" || this.data.layout.some((item) => item.id === 8))
-      .map((m) =>
-        btn(
-          "mode",
-          span(m) +
-            small(m === "收集箱" ? "根目录 /i" :
-              Object.keys(commands)
-                .filter((k) => commands[k] === m)
-                .map((k) => "/" + k)
-                .join("")
-            ),
-          m,
-          m === this.draft.mode ? "chosen" : ""
+    setHtml(
+      menu,
+      modes
+        .filter((m) => m !== "理财" || this.data.layout.some((item) => item.id === 8))
+        .map((m) =>
+          btn(
+            "mode",
+            span(m) +
+              small(m === "收集箱" ? "根目录 /i" :
+                Object.keys(commands)
+                  .filter((k) => commands[k] === m)
+                  .map((k) => "/" + k)
+                  .join("")
+              ),
+            m,
+            m === this.draft.mode ? "chosen" : ""
+          )
         )
-      )
-      .join("") + options.slice(1).map(({ path, label }) => btn(
+        .join("") + options.slice(1).map(({ path, label }) => btn(
         "mode", icon("folder") + span(label) + (research === path ? small("/r") : ""),
         folderKey(path), "folderMode" + (this.draft.mode === folderKey(path) ? " chosen" : ""), label
-      )).join("");
+      )).join("")
+    );
     menu.hidden = false;
   }
   modeLabel() {
@@ -849,7 +856,7 @@ class SunDesk extends DeskDialogs {
     const folder = mode.startsWith("dir:") ? mode.slice(4) : "";
     const label = folder ? folder.split("/").pop() : mode;
     const button = this.$("modeBtn");
-    button.innerHTML = icon(folder ? "folder" : mode === "灵感" ? "spark" : "tag") + span(label) + icon("down");
+    setHtml(button, icon(folder ? "folder" : mode === "灵感" ? "spark" : "tag") + span(label) + icon("down"));
     button.title = folder || (mode === "收集箱" ? "收集箱 · 仓库根目录" : mode);
     this.$("capture").placeholder = folder ? "保存到 " + folder + "，回车新建笔记" :
       mode === "灵感" ? "随手记灵感，输入 / 使用指令" : "记录" + mode + "，回车保存";

@@ -1,4 +1,6 @@
 // Keep lighting, paper motion and observers local to a single workspace leaf.
+const { setHtml } = require("./dom-utils.js");
+
 function createDeskWind(shadow) {
   const document = shadow.ownerDocument;
   const win = document.defaultView;
@@ -190,7 +192,8 @@ function createDeskWind(shadow) {
     const fold = (p.fold = part("roll-under", sheet));
     const id = "curlShading" + i;
     // 卷面端点与裁切曲线重合。暗部在折返一侧，受光的纸背朝向窗户。
-    fold.innerHTML =
+    setHtml(
+      fold,
       '<svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><defs>' +
       '<linearGradient id="' +
       id +
@@ -200,7 +203,8 @@ function createDeskWind(shadow) {
       '<stop offset="1" stop-color="var(--roll-half)"/></linearGradient></defs>' +
       '<path d="M0 100 C37 100 90 64 100 0 C79 28 62 4 42 32 C25 55 27 86 0 100Z" fill="url(#' +
       id +
-      ')"/></svg>';
+      ')"/></svg>'
+    );
     if (p.flip) fold.classList.add("flip");
     p.w = sheet.offsetWidth;
     p.h = sheet.offsetHeight;

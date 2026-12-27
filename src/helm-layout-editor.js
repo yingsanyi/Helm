@@ -1,5 +1,6 @@
 const { CARDS, CARD_GROUPS, MAX_CARDS, defaultLayout, validLayout } = require("./helm-desk-model.js");
 const { icon, span, mini, btn, escape } = require("./helm-desk-ui.js");
+const { setHtml } = require("./dom-utils.js");
 
 const sizes = { S: "小", M: "中", L: "大" };
 const copyLayout = (cards) => cards.map(({ id, size }) => ({ id, size }));
@@ -137,7 +138,7 @@ class LayoutEditor {
     const scroll = columns?.scrollTop || 0;
     const groups = panel.querySelector(".layoutGroups");
     const groupScroll = groups?.scrollTop || 0;
-    panel.innerHTML = layoutMarkup(this);
+    setHtml(panel, layoutMarkup(this));
     const next = panel.querySelector(".layoutColumns");
     if (next) next.scrollTop = scroll;
     const catalog = panel.querySelector(".layoutGroups");

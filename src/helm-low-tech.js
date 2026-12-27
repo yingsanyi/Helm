@@ -1,4 +1,5 @@
 // Both Atom feeds are public. Never fetch an address supplied by a feed.
+const { stripAsciiControl } = require("./dom-utils.js");
 const ARXIV = "https://rss.arxiv.org/atom/cs.RO+eess.SY+eess.SP+cs.NI";
 const PX4 = "https://github.com/PX4/PX4-Autopilot/releases.atom";
 const PAPER = /^https:\/\/arxiv\.org\/abs\/\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}$/;
@@ -25,14 +26,17 @@ function field(entry, name) {
 
 const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 function plain(value) {
-  return value.replace(/&(#x[\da-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos|nbsp);/gi, (_, code) => {
-    if (code[0] !== "#") return entities[code.toLowerCase()];
-    const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-    return n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
-  }).replace(/<(script|style|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ")
-    .replace(/<\/?[a-z][^<>]*>|(?:https?:\/\/|javascript:|data:)\S+/gi, " ")
-    .replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/</g, " less than ").replace(/>/g, " greater than ")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+  return stripAsciiControl(
+    value.replace(/&(#x[\da-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos|nbsp);/gi, (_, code) => {
+      if (code[0] !== "#") return entities[code.toLowerCase()];
+      const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+      return n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "";
+    }).replace(/<(script|style|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ")
+      .replace(/<\/?[a-z][^<>]*>|(?:https?:\/\/|javascript:|data:)\S+/gi, " ")
+      .replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/</g, " less than ").replace(/>/g, " greater than "),
+    { keepTabsAndLines: true, stripC1: true }
+  )
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
     .replace(/\s+/g, " ").trim();
 }
 

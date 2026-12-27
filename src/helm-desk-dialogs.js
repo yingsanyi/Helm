@@ -1,4 +1,5 @@
 const { DeskProjects } = require("./helm-desk-projects.js");
+const { setHtml, stripAsciiControl } = require("./dom-utils.js");
 const { LayoutEditor } = require("./helm-layout-editor.js");
 const {
   THEMES,
@@ -65,8 +66,8 @@ function folderField(view, domain) {
 
 function safeName(text) {
   return (
-    String(text)
-      .replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, " ")
+    stripAsciiControl(String(text), { replaceWith: " " })
+      .replace(/[\\/:*?"<>|#^[\]]/g, " ")
       .trim()
       .replace(/^\.+|\.+$/g, "")
       .slice(0, 90)
@@ -133,13 +134,15 @@ class DeskDialogs extends DeskProjects {
     const show = () => {
       const q = input.value.trim().toLowerCase();
       const files = pool.filter((f) => f.path.toLowerCase().includes(q) && visibleNote(this.plugin, f)).slice(0, 100);
-      hits.innerHTML =
+      setHtml(
+        hits,
         files
           .map(
             (f, i) =>
               `<button type="button" class="noteRow" data-note="${i}">${icon("file")}<div>${span(f.basename)}${small(f.path)}</div></button>`
           )
-          .join("") || empty("没有匹配的笔记");
+          .join("") || empty("没有匹配的笔记")
+      );
       hits.onclick = (e) => {
         const button = e.target.closest("[data-note]");
         if (!button || button.disabled) return;

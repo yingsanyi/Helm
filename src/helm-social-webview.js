@@ -1,6 +1,7 @@
 // Authentication belongs to the platform. A deliberate read uses only the
 // fixed, visible-metric extractor on a supported creator dashboard.
 const browser = require("./helm-social-browser.js");
+const { setInlineStyles } = require("./dom-utils.js");
 
 function canEmbed(doc) {
   if (!doc?.createElement) return false;
@@ -113,7 +114,7 @@ function attachSite(ctx, dialog, account, onExternal) {
         "sandbox=yes,contextIsolation=yes,nodeIntegration=no,nodeIntegrationInSubFrames=no,webSecurity=yes,allowRunningInsecureContent=no");
       tag.setAttribute("aria-label", platform + "官方创作后台");
       tag.className = "hs-web-page";
-      tag.style.visibility = "hidden";
+      setInlineStyles(tag, { visibility: "hidden" });
       guest = tag;
       function active() {
         return !disposed && guest === tag && !ctx.closed;
@@ -135,7 +136,7 @@ function attachSite(ctx, dialog, account, onExternal) {
         if (!address || address === "about:blank" || !checkURL(address)) return;
         clearTimeout(timeout);
         progress.hidden = true;
-        tag.style.visibility = "visible";
+        setInlineStyles(tag, { visibility: "visible" });
         // A loaded page is not proof of identity. Only the owner can
         // confirm which account the site actually displays.
         ready = true;
@@ -152,7 +153,7 @@ function attachSite(ctx, dialog, account, onExternal) {
       function loading() {
         if (!active()) return;
         ready = false;
-        tag.style.visibility = "hidden";
+        setInlineStyles(tag, { visibility: "hidden" });
         progress.hidden = false;
         progress.textContent = "正在加载" + platform + "官方页面…";
         clearTimeout(timeout);

@@ -729,10 +729,10 @@ function loadRuntimeModules() {
   let cmState = null;
   let cmCommands = null;
   let obs = null;
-  try { cmView = require("@codemirror/view"); } catch (e) {}
-  try { cmState = require("@codemirror/state"); } catch (e) {}
-  try { cmCommands = require("@codemirror/commands"); } catch (e) {}
-  try { obs = require("obsidian"); } catch (e) {}
+  try { cmView = require("@codemirror/view"); } catch (e) { /* ignore */ }
+  try { cmState = require("@codemirror/state"); } catch (e) { /* ignore */ }
+  try { cmCommands = require("@codemirror/commands"); } catch (e) { /* ignore */ }
+  try { obs = require("obsidian"); } catch (e) { /* ignore */ }
   if (!cmView || !cmState || !cmView.EditorView || !cmState.EditorState || !cmView.Decoration || !cmState.StateField) {
     return null;
   }
@@ -796,6 +796,7 @@ function mountMathInto(el, tex, displayMode, obs) {
         return true;
       }
     } catch (e) {
+      /* ignore */
     }
     return false;
   };
@@ -1576,7 +1577,7 @@ function createJournalEditor(options) {
           try {
             const lineNo = update.state.doc.lineAt(update.state.selection.main.head).number - 1;
             onCursorLineChange(lineNo);
-          } catch (e) {}
+          } catch (e) { /* ignore */ }
         }
       }
       if (update.docChanged) publish(update.state.doc);
@@ -1670,13 +1671,13 @@ function createJournalEditor(options) {
               const targetTop = scroller.scrollTop + (coords.top - scRect.top) - 28;
               scroller.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
             }
-          } catch (e) {}
+          } catch (e) { /* ignore */ }
         });
       }
     },
     destroy() {
       composition.destroy();
-      try { view.destroy(); } catch (e) {}
+      try { view.destroy(); } catch (e) { /* ignore */ }
       if (host.parentNode) host.parentNode.removeChild(host);
     }
   };

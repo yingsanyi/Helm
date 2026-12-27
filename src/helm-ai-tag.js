@@ -20,6 +20,7 @@
 var { Notice: Notice2, Modal: Modal2 } = require("obsidian");
 var BoardBundle = require("../vendor/helm-board-core.js");
 var { isAiExcludedSource, stripEncryptedBlocks } = require("./privacy-boundary.js");
+var { setInlineStyles } = require("./dom-utils.js");
 
 var BOARD_ID = "helm-board";
 var MAX_BODY_CHARS = 4000;
@@ -56,7 +57,7 @@ function normalizeTag(raw) {
   if (!t) return "";
   t = t.replace(/^#+/, "");
   // 保留层级分隔符「/」：插件支持 #产品/定价 这种标签，清掉会把老标签改坏
-  t = t.replace(/[\s,，。;；:：!！?？"'“”‘’()\[\]{}<>《》|\\~`@&*+=^]+/g, "");
+  t = t.replace(/[\s,，。;；:：!！?？"'“”‘’()[\]{}<>《》|\\~`@&*+=^]+/g, "");
   t = t.replace(/\/{2,}/g, "/").replace(/^\/+|\/+$/g, "");
   if (!t || t.length > 20) return "";
   return t;
@@ -231,6 +232,7 @@ function saveStore(panel) {
       return;
     }
   } catch (error) {
+    /* ignore */
   }
   if (typeof host.saveSettings === "function") host.saveSettings(false);
 }
@@ -821,7 +823,7 @@ function openSuggestBar(panel, cardEl, card, opts, profile) {
         });
         input.addEventListener("blur", commit);
         setTimeout(function () {
-          try { input.focus(); input.select(); } catch (e) {}
+          try { input.focus(); input.select(); } catch (e) { /* ignore */ }
         }, 0);
         return;
       }
@@ -1015,8 +1017,7 @@ function openTagFix(panel, card, tag, anchorEl) {
 
   var pop = document.body.createDiv({ cls: "helm-aitag-fix" });
   var rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : null;
-  pop.style.left = "12px";
-  pop.style.top = "12px";
+  setInlineStyles(pop, { left: "12px", top: "12px" });
   pop.createDiv({ cls: "helm-aitag-fix-title", text: "把 #" + tag + " 改成：" });
   var chips = pop.createDiv({ cls: "helm-aitag-fix-chips" });
   var candidates = vocab.filter(function (v) { return v.count > 0 && !cardTags.has(v.label.toLowerCase()); }).slice(0, 12);

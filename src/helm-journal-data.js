@@ -317,7 +317,7 @@ function cleanPlainExcerpt(body, titleText, maxLen = 96) {
 function countDiaryChars(body) {
   const text = String(body || "")
     .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*/g, ""))
-    .replace(/[#>*_`~\[\]()\-]/g, "")
+    .replace(/[#>*_`~[\]()-]/g, "")
     .replace(/\s+/g, "");
   return text.length;
 }

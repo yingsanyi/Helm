@@ -3,7 +3,7 @@
   "name": "Helm",
   "version": "0.1.7",
   "minAppVersion": "1.13.0",
-  "description": "A personal workspace with local note tools and configurable AI providers.",
+  "description": "Organize local notes, daily focus, research pipelines, semantic canvases, social workflows, and AES-256-GCM encrypted workspaces in a sunlit desk.",
   "author": "土豆王",
-  "isDesktopOnly": false
+  "isDesktopOnly": true
 }

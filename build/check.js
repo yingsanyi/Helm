@@ -34,6 +34,7 @@ const readJson = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 const SOURCES = [
   "LICENSE",
   "src/main.js",
+  "src/dom-utils.js",
   "src/helm-desk-art.js",
   "src/helm-desk-activity.js",
   "src/helm-activity-card.js",
@@ -100,7 +101,7 @@ const SOURCES = [
   "src/helm-desk.js",
   "src/helm-investment-data.js",
   "src/helm-investment-journal.js",
-  "build/album/sunroom.png",
+  "build/album/sunroom.webp",
   "build/album/prints.webp",
   "src/helm-photo-art.js",
   "src/helm-photo-display.js",

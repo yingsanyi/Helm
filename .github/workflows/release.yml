@@ -3,11 +3,11 @@ name: release
 on:
   push:
     tags:
-      - "*.*.*"
+      - "[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
     inputs:
       version:
-        description: "要发布的版本号，须与 manifest.json 的 version 一致（例如 0.3.0）"
+        description: "要发布的版本号，须与 manifest.json 的 version 一致且不带 v 前缀（例如 0.1.7）"
         required: true
 
 permissions:
@@ -19,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
       - name: Resolve version
         id: v
         run: |
@@ -28,13 +33,29 @@ jobs:
             echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Check tag matches manifest version
+      - name: Validate tag format and manifest version
         run: |
-          version=$(python3 -c "import json;print(json.load(open('manifest.json'))['version'])")
-          if [ "$version" != "${{ steps.v.outputs.version }}" ]; then
-            echo "manifest.json 的 version 是 $version，目标是 ${{ steps.v.outputs.version }}，两者必须一致" >&2
+          target="${{ steps.v.outputs.version }}"
+          if [[ ! "$target" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "版本号必须为 X.Y.Z（不能带 v 前缀），当前为：$target" >&2
             exit 1
           fi
+          version=$(node -p "require('./manifest.json').version")
+          if [ "$version" != "$target" ]; then
+            echo "manifest.json 的 version 是 $version，目标是 $target，两者必须一致" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests, official Obsidian lint, build, verify, and check
+        run: |
+          npm test
+          npm run lint
+          npm run build
+          npm run verify
+          npm run check
 
       - name: Check release assets exist
         run: |
@@ -45,16 +66,21 @@ jobs:
             fi
           done
 
-      - name: Create release with assets
+      - name: Create or update GitHub Release with Obsidian assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          extra=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            extra="--target main"
+          tag="${{ steps.v.outputs.version }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" main.js manifest.json styles.css --clobber
+          else
+            extra=""
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              extra="--target main"
+            fi
+            gh release create "$tag" \
+              main.js manifest.json styles.css \
+              --title "$tag" \
+              --generate-notes \
+              $extra
           fi
-          gh release create "${{ steps.v.outputs.version }}" \
-            main.js manifest.json styles.css \
-            --title "${{ steps.v.outputs.version }}" \
-            --generate-notes \
-            $extra

@@ -1,6 +1,7 @@
 var { Notice: Notice2, setIcon: setIcon2, TFile } = require("obsidian");
 var HelmBundle2 = require("../vendor/helm-notes-core.js");
 var { openTagBar, openTagFix, openBatchTag, openTagHealth } = require("./helm-ai-tag.js");
+var { setHtml, setInlineStyles } = require("./dom-utils.js");
 var ICONS = {
   search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>',
   review: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4.3l2.8 1.7"/></svg>',
@@ -11,7 +12,7 @@ var ICONS = {
   back: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
 };
 function setIconHtml(parent, name) {
-  if (parent && ICONS[name]) parent.innerHTML = ICONS[name];
+  if (parent && ICONS[name]) setHtml(parent, ICONS[name]);
 }
 function daysAgo(date) {
   const parts = String(date || "").split("-").map(Number);
@@ -21,7 +22,7 @@ function daysAgo(date) {
   now.setHours(0, 0, 0, 0);
   return Math.max(0, Math.round((now - target) / 864e5));
 }
-var TAG_RE = /#([^\s#\[\]()]+)/g;
+var TAG_RE = /#([^\s#[\]()]+)/g;
 var HelmNotesPanel2 = class {
   constructor(app, helm, hostView) {
     this.app = app;
@@ -136,9 +137,9 @@ var HelmNotesPanel2 = class {
   buildHead() {
     const head = this.container.createDiv({ cls: "cl-notes-head" });
     if (this.container.closest(".helm-desk-page")) head.createEl("h1", { cls: "cl-notes-title", text: "灵感库" });
-    head.style.position = "relative";
+    setInlineStyles(head, { position: "relative" });
     const actions = head.createDiv({ cls: "cl-notes-actions cl-notes-toolrow" });
-    actions.style.position = "relative";
+    setInlineStyles(actions, { position: "relative" });
     this.headEl = head;
     this.toolrow = actions;
     const box = actions.createDiv({ cls: "qm-searchbox cl-notes-search" });
@@ -206,8 +207,8 @@ var HelmNotesPanel2 = class {
     save.disabled = true;
     this.saveBtn = save;
     const autosize = () => {
-      input.style.height = "auto";
-      input.style.height = Math.min(input.scrollHeight, 320) + "px";
+      setInlineStyles(input, { height: "auto" });
+      setInlineStyles(input, { height: Math.min(input.scrollHeight, 320) + "px" });
     };
     const syncSave = () => {
       const empty = !input.value.trim();
@@ -395,6 +396,7 @@ var HelmNotesPanel2 = class {
     try {
       await this.reloadCards();
     } catch (e) {
+      /* ignore */
     }
     for (let i = 0; i < 60 && this._loading; i++) {
       await new Promise((r) => setTimeout(r, 50));

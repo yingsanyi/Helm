@@ -23,7 +23,8 @@
   <a href="#3-认识品牌伙伴舵豆-helmie">认识舵豆 Helmie</a> ·
   <a href="#三层本地隐私与加密守护">隐私与加密</a> ·
   <a href="#快速上手">快速上手</a> ·
-  <a href="#详细使用文档">详细文档</a>
+  <a href="#详细使用文档">详细文档</a> ·
+  <a href="#english-overview-and-disclosures">English Overview</a>
 </p>
 
 ---
@@ -255,6 +256,18 @@ npm run check        # 发布前体检：版本号、文件一致性、源码指
 ```
 
 > 请勿手工编辑根目录的 `main.js` 与 `styles.css`，它们均由 `npm run build` 自动生成并与 `dist/` 保持逐字节一致。
+
+---
+
+## English Overview and Disclosures
+
+**Helm** is a desktop-only, local-first personal workspace plugin for Obsidian (`minAppVersion: 1.13.0+`) built around a sunlit hanging-card desk, customizable vault folder bindings, semantic `.helm` canvases, monthly quick-capture cards, embedded read-only Office document previews (`.docx`, `.xlsx`, `.xls`, `.csv`, `.tsv`), a multi-brand social operations hub, a Polaroid photo wall, and multi-layer local AES-256-GCM encryption (`.helm-workspace`, `.helm-file-enc`, and fenced `helm-encrypted` blocks) with a companion mascot (**Helmie**).
+
+**Network & Desktop Disclosures (for Obsidian Community Plugin Review):**
+- **Optional AI Providers**: Disabled by default. When configured by the user with their own API endpoint and key (OpenAI-compatible, Anthropic Messages, or Gemini `generateContent`), Helm requests the provider's model list and sends only user-authorized, privacy-filtered note context. Encrypted files, fenced encrypted blocks, private folders, `helm_private: true`, `helm_ai: false`, and YAML frontmatter are excluded fail-closed.
+- **Optional Public Feeds**: Disabled until bound by the user. Trend Digest and Low-Altitude Frontier fetch fixed allowlisted public feeds (GitHub Trending, public AI RSS/Atom feeds, Hugging Face Daily Papers, NDRC/CAAC public disclosures, arXiv Atom, PX4 releases) without sending any vault content or paths.
+- **Desktop-Only Social Operations**: Only active when opened by the user. Uses embedded platform webviews (with Node integration disabled and no cookie extraction) or optional isolated local Chrome profiles under the OS user data folder (`~/Library/Application Support/Helm Social` on macOS, `%USERPROFILE%\AppData\Local\Helm Social` on Windows) for manual platform publishing; scheduled dates never auto-post. Optional official analytics sync only connects to a user-supplied self-hosted [Helm Social Gateway](tools/social-gateway/README.md) URL.
+- **No Telemetry or Ads**: Helm collects zero telemetry, contains no ads, and does not auto-update outside Obsidian's plugin manager.
 
 ---
 

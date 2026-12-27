@@ -122,7 +122,7 @@ function inspectVisible() {
       if (day >= 0 && !/^\d{4}/.test(at(day))) continue;
       if ([day, published].some(i => i >= 0 && at(i) && !date.test(at(i)))) continue;
       if (mode >= 0 && !/^(?:累计|单日|单日增量|总量|增量)$/.test(at(mode))) continue;
-      if (title >= 0 && /[<>\[\]@]|:\/\/|\d{11}|(?:密码|验证码|token|cookie)/i.test(at(title))) continue;
+      if (title >= 0 && /[<>[\]@]|:\/\/|\d{11}|(?:密码|验证码|token|cookie)/i.test(at(title))) continue;
       const values = labels.map(i => cellText(parts[i]));
       if (!values.some(s => number.test(s)) || values.some(s => s && !number.test(s) && !/^[-—]+$/.test(s))) continue;
       rows.push([...row, ...values]);

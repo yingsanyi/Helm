@@ -3,6 +3,7 @@ const { canonicalNewsLink } = require("./helm-trend-sources.js");
 const { validTrendFolder } = require("./helm-trend-archive.js");
 const { visibleNote } = require("./helm-desk-model.js");
 const { btn, mini, icon, escape, time, empty } = require("./helm-desk-ui.js");
+const { setHtml } = require("./dom-utils.js");
 
 function previewLink(source, id, title) {
   const label = escape(title);
@@ -94,7 +95,7 @@ function showReports(desk) {
   const current = desk.$("modalContent");
   if (desk.dialog.open && current.querySelector(".trendHub")) {
     const top = current.scrollTop;
-    current.innerHTML = body;
+    setHtml(current, body);
     current.scrollTop = top;
   } else desk.modal("趋势日报 · 中文导读", body, true);
 }

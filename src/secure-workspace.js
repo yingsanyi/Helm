@@ -1,4 +1,5 @@
 const { createByteDecryptionSession, createByteEncryptionSession, encryptBytesWithKey, unlockBytes } = require("./local-crypto.js");
+const { hasAsciiControl } = require("./dom-utils.js");
 
 const WORKSPACE_FORMAT = "HELM-WORKSPACE/1";
 const WORKSPACE_EXT = "helm-workspace";
@@ -55,7 +56,7 @@ function normalizeWorkspacePath(value) {
   const parts = path.split("/");
   if (
     !path ||
-    parts.some((part) => !part || part === "." || part === ".." || /[\u0000-\u001f\u007f<>:\"|?*]/.test(part))
+    parts.some((part) => !part || part === "." || part === ".." || hasAsciiControl(part) || /[<>:"|?*]/.test(part))
   ) {
     throw new Error("工作区内存在不安全的文件路径");
   }

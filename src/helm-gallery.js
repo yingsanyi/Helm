@@ -753,6 +753,7 @@ var HelmGalleryPanel2 = class {
       try {
         if (await moveBoardToFolder(this.app, file, this.helm.helmFolder, groupKey)) moved += 1;
       } catch (e) {
+        /* ignore */
       }
     }
     if (moved) {
@@ -1062,6 +1063,7 @@ var HelmGalleryPanel2 = class {
       try {
         if (await moveBoardToFolder(this.app, item.file, this.helm.helmFolder, "")) moved += 1;
       } catch (e) {
+        /* ignore */
       }
     }
     if (moved < items.length) {

@@ -2,6 +2,7 @@ const { createId } = require("./id-utils.js");
 const { normalizePath } = require("./privacy-boundary.js");
 const { allowed, ensurePath } = require("./helm-folder-bindings.js");
 const { samples: originalSamples } = require("./helm-photo-art.js");
+const { hasAsciiControl, stripAsciiControl } = require("./dom-utils.js");
 
 const PHOTO_FOLDER = "Helm 照片墙";
 const PHOTO_INDEX = "helm-photos.json";
@@ -33,7 +34,7 @@ function queued(plugin, fn) {
 }
 
 function photoName(value) {
-  const name = String(value || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  const name = stripAsciiControl(String(value || "").split(/[\\/]/).pop()).trim();
   return Array.from(name).slice(0, 80).join("").trim() || "未命名照片";
 }
 
@@ -57,8 +58,8 @@ function imageType(bytes) {
 // Index entries are always a single filename under the dedicated directory.
 // A user can explicitly rehang a file even after renaming the copy in Obsidian.
 function validPath(path) {
-  return typeof path === "string" && path.trim() === path && !path.startsWith(".") &&
-    /^[^\\/%:?#\u0000-\u001f\u007f]+\.(?:jpe?g|png|gif|webp|avif)$/i.test(path);
+  return typeof path === "string" && path.trim() === path && !path.startsWith(".") && !hasAsciiControl(path) &&
+    /^[^\\/%:?#]+\.(?:jpe?g|png|gif|webp|avif)$/i.test(path);
 }
 
 function sampleLibrary(samples) {
@@ -139,7 +140,7 @@ function overlaps(folder, root) {
 
 function validateFolder(plugin, folder) {
   // A user may rename or move the entire directory within the Vault.
-  if (typeof folder !== "string" || /[\\:%\u0000-\u001f]/.test(folder) ||
+  if (typeof folder !== "string" || /[\\:%]/.test(folder) || hasAsciiControl(folder, true) ||
       folder.split("/").some((part) => !part.trim() || part.startsWith(".") || part.trim() !== part)) {
     throw new Error(INVALID);
   }

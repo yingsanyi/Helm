@@ -42,7 +42,12 @@ function fixture(text) {
     Plugin: Stub, ItemView: Stub, Modal: Stub, FileView: Stub, PluginSettingTab: Stub,
     setIcon() {}, Notice: class { constructor(message) { notices.push(message); } }
   };
-  const View = loadView({}, (id) => id === "obsidian" ? obsidian : id === "./helm-tasks.js" ? tasks : {});
+  const View = loadView({}, (id) =>
+    id === "obsidian" ? obsidian :
+    id === "./helm-tasks.js" ? tasks :
+    id === "./dom-utils.js" ? { setHtml() {}, setInlineStyles() {} } :
+    {}
+  );
   const file = { path: "Bound/List.md", text, meta: {}, writes: 0 };
   const app = {
     vault: {

@@ -5,6 +5,7 @@ const { createJournalEditor } = require("./helm-journal-editor.js");
 const { openEditorsMatchSource, openLeavesForPath } = require("./secure-file-guards.js");
 const { createEmbeddedTocSidebar, collectRenderedHeadingEls } = require("./helm-embedded-markdown.js");
 const { isOfficePreviewableFile, mountOfficeDocumentPreview } = require("./document-preview.js");
+const { setInlineStyles } = require("./dom-utils.js");
 const {
   BLUR_LOCK_MODES,
   getBlurLockMode,
@@ -201,7 +202,7 @@ class SecureFolderView {
       this._readScrollSpyCleanup = null;
     }
     if (this.tocSidebar) {
-      try { this.tocSidebar.destroy(); } catch (e) {}
+      try { this.tocSidebar.destroy(); } catch (e) { /* ignore */ }
       this.tocSidebar = null;
     }
   }
@@ -262,14 +263,14 @@ class SecureFolderView {
 
   destroyActiveEditor() {
     if (this.activeEditor) {
-      try { this.activeEditor.destroy(); } catch (e) {}
+      try { this.activeEditor.destroy(); } catch (e) { /* ignore */ }
       this.activeEditor = null;
     }
   }
 
   unloadRenderComponent() {
     if (this.renderComponent) {
-      try { this.renderComponent.unload(); } catch (e) {}
+      try { this.renderComponent.unload(); } catch (e) { /* ignore */ }
       this.renderComponent = null;
     }
   }
@@ -302,7 +303,7 @@ class SecureFolderView {
     }
     if (this.app && this.app.vault && typeof this.app.vault.offref === "function") {
       for (const ref of this.vaultEventRefs) {
-        try { this.app.vault.offref(ref); } catch (e) {}
+        try { this.app.vault.offref(ref); } catch (e) { /* ignore */ }
       }
     }
     this.vaultEventRefs = [];
@@ -1347,7 +1348,7 @@ class SecureFolderView {
           this.stickersOpen = !this.stickersOpen;
           if (this.stickersOpen && this.promptsOpen) {
             this.promptsOpen = false;
-            if (promptDrawer) promptDrawer.style.display = "none";
+            if (promptDrawer) setInlineStyles(promptDrawer, { display: "none" });
             promptBtn.classList.remove("is-active");
           }
           if (stickerDrawer) stickerDrawer.style.display = this.stickersOpen ? "" : "none";
@@ -1365,7 +1366,7 @@ class SecureFolderView {
           this.promptsOpen = !this.promptsOpen;
           if (this.promptsOpen && this.stickersOpen) {
             this.stickersOpen = false;
-            if (stickerDrawer) stickerDrawer.style.display = "none";
+            if (stickerDrawer) setInlineStyles(stickerDrawer, { display: "none" });
             stickerBtn.classList.remove("is-active");
           }
           if (promptDrawer) promptDrawer.style.display = this.promptsOpen ? "" : "none";

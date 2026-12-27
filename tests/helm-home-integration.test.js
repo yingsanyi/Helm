@@ -47,19 +47,40 @@ function deskHost() {
       observe() {}
       disconnect() { this.disconnected = true; }
     },
+    CSSStyleSheet: class {
+      replaceSync(css) { this.css = css; }
+    },
+    DOMParser: class {
+      parseFromString(markup) {
+        const text = String(markup == null ? "" : markup);
+        const parts = /^<div class="paperTop">([\s\S]*?)<\/div><div class="cardTitle">([\s\S]*?)<\/div><div class="paperBody">([\s\S]*?)<\/div><footer>([\s\S]*)<\/footer>$/.exec(text);
+        if (parts) {
+          const nodes = parts.slice(1).map((html) => {
+            const el = new Element("div");
+            el.html = html;
+            el.childNodes = [{ rawHtml: html }];
+            return el;
+          });
+          return { body: { childNodes: nodes } };
+        }
+        return { body: { childNodes: [{ rawHtml: text }] } };
+      }
+    },
     matchMedia: () => ({ matches: false }),
     setInterval(fn) { this.tick = fn; return 1; },
     clearInterval() { this.tick = null; },
     clearTimeout() {},
     setTimeout() {}
   };
-  const document = { defaultView: win, createElement: (tag) => new Element(tag) };
+  const document = { defaultView: win, createElement: (tag) => new Element(tag), importNode: (node) => node };
   class Element {
     constructor(tag) {
       this.tag = tag;
       this.ownerDocument = document;
       this.dataset = {};
       this.children = [];
+      this.childNodes = [];
+      this.html = "";
       this.classes = new Set();
       this.classList = {
         contains: (name) => this.classes.has(name),
@@ -76,7 +97,12 @@ function deskHost() {
     replaceWith(node) { this.isConnected = false; ids.set(this.id, node); }
     showModal() { this.open = true; }
     close() { this.open = false; }
-    replaceChildren() { this.children = []; this.innerHTML = ""; }
+    replaceChildren(...nodes) {
+      this.children = [];
+      this.childNodes = nodes;
+      const raw = nodes.map((n) => (n && typeof n.rawHtml === "string" ? n.rawHtml : "")).join("");
+      this.innerHTML = raw;
+    }
     setAttribute(name, value) { this[name] = value; }
     addEventListener(event, fn) { this[event] = fn; }
     querySelectorAll() { return []; }
@@ -89,24 +115,28 @@ function deskHost() {
         return paper;
       }
       if (selector === "h2") return { textContent: this.html.match(/<h2>(.+?)<\/h2>/)[1] };
-      if (selector === ".archive") return { insertAdjacentHTML: (_, html) => { this.link = html; } };
+      if (selector === ".archive") {
+        return {
+          ownerDocument: document,
+          before: (...nodes) => {
+            this.link = nodes.map((n) => (n && typeof n.rawHtml === "string" ? n.rawHtml : "")).join("");
+          },
+          insertAdjacentHTML: (_, html) => { this.link = html; }
+        };
+      }
       if (selector === "span" || selector === '[data-action="start"]') return new Element("button");
       return null;
     }
     get innerHTML() { return this.html; }
     set innerHTML(value) {
       this.html = value;
-      if (this.tag === "template") {
-        const parts = /^<div class="paperTop">([\s\S]*?)<\/div><div class="cardTitle">([\s\S]*?)<\/div><div class="paperBody">([\s\S]*?)<\/div><footer>([\s\S]*)<\/footer>$/.exec(value);
-        assert.ok(parts, "each paper has four mountable regions");
-        this.content = { children: parts.slice(1).map((html) => Object.assign(new Element("div"), { html })) };
-      }
       for (const [, id] of value.matchAll(/\sid="([\w-]+)"/g)) {
         if (!ids.has(id)) ids.set(id, Object.assign(new Element("div"), { id }));
       }
     }
   }
   const shadow = new Element("shadow");
+  shadow.adoptedStyleSheets = [];
   shadow.getElementById = (id) => ids.get(id);
   return Object.assign(new Element("host"), { attachShadow: () => shadow });
 }
