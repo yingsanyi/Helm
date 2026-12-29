@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.8-2e5d4b?style=flat-square" alt="Version 0.1.8" />
-  <img src="https://img.shields.io/badge/Obsidian-1.13.0%2B-4a3f8f?style=flat-square" alt="Obsidian 1.13.0+" />
+  <img src="https://img.shields.io/badge/version-0.1.9-2e5d4b?style=flat-square" alt="Version 0.1.9" />
+  <img src="https://img.shields.io/badge/Obsidian-Desktop%20%26%20Mobile%201.13.0%2B-4a3f8f?style=flat-square" alt="Obsidian Desktop & Mobile 1.13.0+" />
   <img src="https://img.shields.io/badge/Local--First-Markdown%20%26%20AES--256--GCM-945428?style=flat-square" alt="Local-First & AES-256-GCM" />
   <img src="https://img.shields.io/badge/AI-OpenAI%20%7C%20Anthropic%20%7C%20Gemini-3b6978?style=flat-square" alt="Multi-Provider AI" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-52796f?style=flat-square" alt="MIT License" /></a>
@@ -262,12 +262,13 @@ npm run check        # 发布前体检：版本号、文件一致性、源码指
 
 ## English Overview and Disclosures
 
-**Helm** is a desktop-only, local-first personal workspace plugin for Obsidian (`minAppVersion: 1.13.0+`) built around a sunlit hanging-card desk, customizable vault folder bindings, semantic `.helm` canvases, monthly quick-capture cards, embedded read-only Office document previews (`.docx`, `.xlsx`, `.xls`, `.csv`, `.tsv`), a multi-brand social operations hub, a Polaroid photo wall, and multi-layer local AES-256-GCM encryption (`.helm-workspace`, `.helm-file-enc`, and fenced `helm-encrypted` blocks) with a companion mascot (**Helmie**).
+**Helm** is a desktop & mobile (`isDesktopOnly: false`), local-first personal workspace plugin for Obsidian (`minAppVersion: 1.13.0+`) built around a sunlit hanging-card desk, customizable vault folder bindings, semantic `.helm` canvases, monthly quick-capture cards, embedded read-only Office document previews (`.docx`, `.xlsx`, `.xls`, `.csv`, `.tsv`), a multi-brand social operations hub, a Polaroid photo wall, and multi-layer local AES-256-GCM encryption (`.helm-workspace`, `.helm-file-enc`, and fenced `helm-encrypted` blocks) with a companion mascot (**Helmie**).
 
-**Network & Desktop Disclosures (for Obsidian Community Plugin Review):**
+**Network & Platform Disclosures (for Obsidian Community Plugin Review):**
+- **Desktop & Mobile Support**: Core workspace features (hanging-card desk, 4 themes, folder bindings, Helmie AI, `.helm` canvas, quick cards, photo wall, read-only Office previews, local AES-256-GCM encryption, and social planning/records) run on both Obsidian Desktop and Obsidian Mobile (iOS / Android) without Node.js dependencies at startup. Desktop-only helpers (embedded creator webviews, isolated Chrome launcher, local OS report inbox, and official gateway sync) check `Platform.isDesktopApp` and degrade gracefully on mobile.
 - **Optional AI Providers**: Disabled by default. When configured by the user with their own API endpoint and key (OpenAI-compatible, Anthropic Messages, or Gemini `generateContent`), Helm requests the provider's model list and sends only user-authorized, privacy-filtered note context. Encrypted files, fenced encrypted blocks, private folders, `helm_private: true`, `helm_ai: false`, and YAML frontmatter are excluded fail-closed.
 - **Optional Public Feeds**: Disabled until bound by the user. Trend Digest and Low-Altitude Frontier fetch fixed allowlisted public feeds (GitHub Trending, public AI RSS/Atom feeds, Hugging Face Daily Papers, NDRC/CAAC public disclosures, arXiv Atom, PX4 releases) without sending any vault content or paths.
-- **Desktop-Only Social Operations**: Only active when opened by the user. Uses embedded platform webviews (with Node integration disabled and no cookie extraction) or optional isolated local Chrome profiles under the OS user data folder (`~/Library/Application Support/Helm Social` on macOS, `%USERPROFILE%\AppData\Local\Helm Social` on Windows) for manual platform publishing; scheduled dates never auto-post. Optional official analytics sync only connects to a user-supplied self-hosted [Helm Social Gateway](tools/social-gateway/README.md) URL.
+- **Social Operations (Desktop-Enhanced)**: Only active when opened by the user. Planning, account records, metrics viewing, CSV/XLSX Vault imports, and manual entry work across desktop and mobile. On desktop only, Helm can optionally open embedded platform webviews (with Node integration disabled and no cookie extraction), isolated local Chrome profiles under the OS user data folder (`~/Library/Application Support/Helm Social` on macOS, `%USERPROFILE%\AppData\Local\Helm Social` on Windows) for manual platform publishing, or sync official analytics via a user-supplied self-hosted [Helm Social Gateway](tools/social-gateway/README.md) URL; scheduled dates never auto-post.
 - **No Telemetry or Ads**: Helm collects zero telemetry, contains no ads, and does not auto-update outside Obsidian's plugin manager.
 
 ---

@@ -1376,6 +1376,31 @@
   100% { transform: scale(1, 1); }
 }
 
+@media (max-width: 520px) {
+  .helm-mascot-panel-hd {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .helm-mascot-panel-id {
+    gap: 6px;
+  }
+
+  .helm-mascot-panel-avatar {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+  }
+
+  .helm-mascot-panel-name {
+    flex-shrink: 0;
+  }
+
+  .helm-mascot-panel-state {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .helm-mascot-svg *,
   .helm-mascot-dock.is-squish .helm-mascot-trigger {

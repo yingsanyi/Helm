@@ -18,8 +18,11 @@ function connect(ctx, account, connected) {
         const permission = start.archives ? "粉丝数及最近 10 条公开稿件的标题和互动数据" : "粉丝数";
         if (!await ctx.confirm("确认授权服务", "由 " + origin + " 为「" + account.name + "」读取昵称、账号标识、" +
           permission + "。请核对官方页面上的应用名称和权限。", "打开官方页面")) return;
-        try { await require("electron").shell.openExternal(start.url); }
-        catch { throw new Error("无法打开官方授权页，请检查系统浏览器。"); }
+        try {
+          if (require("obsidian").Platform?.isDesktopApp) await require("electron").shell.openExternal(start.url);
+          else if (typeof window !== "undefined" && typeof window.open === "function") window.open(start.url, "_blank", "noopener,noreferrer");
+          else throw new Error();
+        } catch { throw new Error("无法打开官方授权页，请检查系统浏览器。"); }
         operation = start;
         status.textContent = "请在浏览器完成授权，然后在 5 分钟内返回这里核对平台账号。";
         button.textContent = "已授权，核对账号";

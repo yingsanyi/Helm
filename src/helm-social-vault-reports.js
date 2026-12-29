@@ -60,9 +60,17 @@ function canReadSource(ctx, account, source) {
 // and compare the physical file before and after the Vault read. Other Vault
 // adapters have no native path and never use Node filesystem APIs.
 async function diskStamp(vault, source) {
+  let Platform = null;
+  try { Platform = require("obsidian").Platform; } catch { /* node test runtime */ }
+  if (Platform && !Platform.isDesktopApp) return "";
   if (typeof vault.adapter?.getBasePath !== "function") return "";
-  const fs = require("fs").promises;
-  const path = require("path");
+  let fs, path;
+  try {
+    fs = require("fs").promises;
+    path = require("path");
+  } catch {
+    return "";
+  }
   const base = vault.adapter.getBasePath();
   if (!path.isAbsolute(base)) throw new Error(INVALID);
   const canonical = value => path.sep === "\\" ? value.normalize("NFC").toLowerCase() : value.normalize("NFC");
@@ -113,7 +121,7 @@ function candidates(ctx, source, node) {
 }
 
 async function hash(input) {
-  const subtle = globalThis.crypto?.subtle || require("crypto").webcrypto.subtle;
+  const subtle = globalThis.crypto?.subtle;
   const bytes = await subtle.digest("SHA-256", input);
   return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
 }

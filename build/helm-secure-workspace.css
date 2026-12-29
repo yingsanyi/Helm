@@ -222,6 +222,28 @@
   }
 }
 
+@media (max-width: 560px) {
+  .helm-encrypted-workspace-header {
+    padding: 8px 12px;
+  }
+  .helm-encrypted-workspace-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .helm-encrypted-workspace-tree {
+    max-height: 124px;
+    padding: 6px 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--background-modifier-border);
+  }
+  .helm-encrypted-workspace-editor {
+    padding: 10px 12px;
+  }
+  .helm-encrypted-workspace-preview.markdown-preview-view {
+    padding: 0 2px;
+  }
+}
+
 .helm-secure-workspace-folder-modal .helm-secure-workspace-field-label {
   display: block;
   margin-top: 12px;

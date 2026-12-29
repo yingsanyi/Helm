@@ -37,6 +37,7 @@ const SOURCES = [
   "src/dom-utils.js",
   "src/shims/immediate.js",
   "src/shims/setimmediate.js",
+  "src/shims/jszip.js",
   "src/helm-desk-art.js",
   "src/helm-desk-activity.js",
   "src/helm-activity-card.js",

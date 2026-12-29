@@ -12,12 +12,14 @@ function creatorUrl(platform) {
 
 function desktop() {
   try {
-    if (require("obsidian").Platform?.isDesktopApp !== true) return null;
+    const { Platform } = require("obsidian");
+    if (!Platform || !Platform.isDesktopApp) return null;
     const os = require("os");
+    const crypto = require("crypto");
     return {
-      platform: os.platform(), home: os.homedir(), env: process.env,
+      platform: os.platform(), home: os.homedir(), env: globalThis.process?.env || {},
       path: require("path"), fs: require("fs").promises,
-      hash: value => require("crypto").createHash("sha256").update(value).digest("hex"),
+      hash: value => crypto.createHash("sha256").update(value).digest("hex"),
       spawn: require("child_process").spawn,
       openExternal: url => require("electron").shell.openExternal(url)
     };
@@ -145,8 +147,9 @@ async function launchIsolated(account, vaultPath, runtime = desktop()) {
 async function openDefault(account, runtime = desktop()) {
   const url = target(account);
   try {
-    if (!runtime) throw new Error();
-    await runtime.openExternal(url);
+    if (runtime) await runtime.openExternal(url);
+    else if (typeof window !== "undefined" && typeof window.open === "function") window.open(url, "_blank", "noopener,noreferrer");
+    else throw new Error();
   } catch {
     throw new Error("无法打开默认浏览器，请自行访问 " + url);
   }

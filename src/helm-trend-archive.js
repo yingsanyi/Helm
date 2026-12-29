@@ -62,8 +62,18 @@ function plain(value) {
   // Markdown renders these as the original characters without interpreting
   // them as syntax. Keep ordinary punctuation, code identifiers and C++ intact.
   const entity = (ch) => "&#" + ch.charCodeAt(0) + ";";
+  const wordChar = /[\p{L}\p{N}]/u;
   return value.normalize("NFC").replace(/[\s\p{Cc}\p{Cf}\p{Cs}]+/gu, " ").trim()
-    .replace(/[&#$*<>@[\]\\^`{|}~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|%(?=%)|=(?==)/gu, entity)
+    .replace(/[&#$*<>@[\]\\^`{|}~]|_|%(?=%)|=(?==)/gu, (ch, offset, str) => {
+      if (ch === "_") {
+        const prevCp = offset > 0 ? str.codePointAt(offset - (offset >= 2 && str.charCodeAt(offset - 1) >= 0xdc00 && str.charCodeAt(offset - 1) <= 0xdfff ? 2 : 1)) : 0;
+        const nextCp = offset + 1 < str.length ? str.codePointAt(offset + 1) : 0;
+        if (prevCp && nextCp && wordChar.test(String.fromCodePoint(prevCp)) && wordChar.test(String.fromCodePoint(nextCp))) {
+          return "_";
+        }
+      }
+      return entity(ch);
+    })
     .replace(/\b([a-z][a-z\d+.-]*):(?=\S)/gi, "$1&#58;")
     .replace(/\b(www)\./gi, "$1&#46;");
 }

@@ -17,13 +17,28 @@ try {
     bundle: true,
     alias: {
       immediate: path.join(root, "src/shims/immediate.js"),
-      setimmediate: path.join(root, "src/shims/setimmediate.js")
+      setimmediate: path.join(root, "src/shims/setimmediate.js"),
+      jszip: path.join(root, "src/shims/jszip.js"),
+      fflate: path.join(root, "node_modules/fflate/lib/browser.cjs")
     },
     loader: { ".css": "text", ".png": "dataurl", ".webp": "dataurl" },
-    platform: "node",
+    platform: "browser",
     format: "cjs",
     target: "es2020",
-    external: ["obsidian", "electron", "@codemirror/view", "@codemirror/state", "@codemirror/commands"],
+    external: [
+      "obsidian",
+      "electron",
+      "@codemirror/view",
+      "@codemirror/state",
+      "@codemirror/commands",
+      "fs",
+      "path",
+      "os",
+      "crypto",
+      "child_process",
+      "https",
+      "buffer"
+    ],
     outfile: "dist/main.js",
     logLevel: "warning",
     absWorkingDir: root
@@ -43,11 +58,11 @@ fs.writeFileSync(path.join(dist, "styles.css"), parts.join("\n\n"), "utf8");
 const manifest = {
   id: "helm",
   name: "Helm",
-  version: "0.1.8",
+  version: "0.1.9",
   minAppVersion: "1.13.0",
   description: "Organize local notes, daily focus, research pipelines, semantic canvases, social workflows, and AES-256-GCM encrypted workspaces in a sunlit desk.",
   author: "土豆王",
-  isDesktopOnly: true
+  isDesktopOnly: false
 };
 fs.writeFileSync(path.join(dist, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
@@ -91,6 +106,7 @@ const sources = [
   "src/dom-utils.js",
   "src/shims/immediate.js",
   "src/shims/setimmediate.js",
+  "src/shims/jszip.js",
   "src/helm-desk-art.js",
   "src/helm-desk-activity.js",
   "src/helm-activity-card.js",

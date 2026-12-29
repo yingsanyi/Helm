@@ -23,7 +23,6 @@ function bytesToBase64(bytes) {
     }
     return btoa(binary);
   }
-  if (typeof Buffer !== "undefined") return Buffer.from(source).toString("base64");
   throw new Error("当前环境不支持工作区编码");
 }
 
@@ -35,14 +34,7 @@ function base64ToBytes(value) {
     try {
       const binary = atob(value);
       return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    } catch (error) {
-      throw new Error("工作区内容格式无效");
-    }
-  }
-  if (typeof Buffer !== "undefined") {
-    try {
-      return Uint8Array.from(Buffer.from(value, "base64"));
-    } catch (error) {
+    } catch {
       throw new Error("工作区内容格式无效");
     }
   }

@@ -38,7 +38,7 @@ function localReading(item) {
     const name = title.replace(/^关于(?:征求|印发实施|印发|发布)/, "")
       .replace(kind.includes("征求") ? /意见的(?:函|通知)$/ : /的通知$/, "");
     const headline = name.replace(/（征求意见稿）/g, "").replace(/[《》]/g, "");
-    const extract = summary?.split(/(?<=。)/).find((s) => s.length >= 12 && s.length <= 155 && !title.includes(s));
+    const extract = (summary ? summary.match(/[^。]+。?|。/g) : null)?.find((s) => s.length >= 12 && s.length <= 155 && !title.includes(s));
     const point = extract || (kind.includes("征求") ? "该文件正在或曾经公开征求意见，具体内容与反馈期限请查看原文。" :
       item.source + "公布了" + name + "。适用范围和实施时间请查阅原文及其附件。");
     return { headline, point };

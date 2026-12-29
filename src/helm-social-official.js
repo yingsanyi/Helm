@@ -51,12 +51,21 @@ function authorizeURL(origin, provider, result) {
 // pinned HTTPS origin, including on redirects or a compromised gateway.
 function post(origin, path, body, token) {
   return new Promise((resolve, reject) => {
-    const { Buffer } = require("buffer");
     const fail = () => reject(new Error("unavailable"));
+    try {
+      if (require("obsidian").Platform?.isDesktopApp === false) return fail();
+    } catch { /* node test runtime */ }
+    let BufferCtor, https;
+    try {
+      BufferCtor = require("buffer").Buffer;
+      https = require("https");
+    } catch {
+      return fail();
+    }
     const payload = JSON.stringify(body);
-    const headers = { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) };
+    const headers = { "Content-Type": "application/json", "Content-Length": BufferCtor.byteLength(payload) };
     if (token) headers.Authorization = "Bearer " + token;
-    const request = require("https").request(origin + "/v1/" + path, { method: "POST", headers }, res => {
+    const request = https.request(origin + "/v1/" + path, { method: "POST", headers }, res => {
       let size = 0;
       const chunks = [];
       res.on("data", chunk => {
@@ -67,7 +76,7 @@ function post(origin, path, body, token) {
       res.on("error", fail);
       res.on("end", () => {
         try {
-          const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          const value = JSON.parse(BufferCtor.concat(chunks).toString("utf8"));
           if (res.statusCode !== 200 && !value?.error) return fail();
           resolve(value);
         } catch { fail(); }
@@ -78,6 +87,17 @@ function post(origin, path, body, token) {
     request.on("error", fail);
     request.end(payload);
   });
+}
+
+function randomHex(byteCount) {
+  const bytes = new Uint8Array(byteCount);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(value) {
+  const bytes = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 }
 
 function problem(code) {
@@ -159,9 +179,8 @@ async function begin(ctx, a, service, send = post) {
   const provider = PROVIDERS.get(a.platform);
   check(provider && available(ctx) && validOwner(ctx, a) && !binding(ctx, a) && await ctx.isFresh(),
     "请检查账号与 Obsidian 密钥存储，已有连接请先断开。");
-  const crypto = require("crypto");
-  const verifier = crypto.randomBytes(32).toString("hex");
-  const challenge = crypto.createHash("sha256").update(verifier).digest("hex");
+  const verifier = randomHex(32);
+  const challenge = await sha256Hex(verifier);
   const result = await call(send, origin, "start", { provider, challenge });
   const url = authorizeURL(origin, provider, result);
   const archives = provider === "bilibili" && result.archives === true;
@@ -188,7 +207,7 @@ async function begin(ctx, a, service, send = post) {
           }
         }
         const record = { provider, origin, archives, owner: stamp(a) };
-        ref = "helm-social-" + crypto.randomBytes(16).toString("hex");
+        ref = "helm-social-" + randomHex(16);
         const config = { ...record, ref, automatic: true, revision: ctx.id("api") };
         try {
           ctx.app.secretStorage.setSecret(ref, JSON.stringify({ ...record, key: key(ctx, a), token: identity.token, subject: identity.subject }));

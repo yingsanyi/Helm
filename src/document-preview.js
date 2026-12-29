@@ -313,7 +313,8 @@ async function loadOfficeDocument(path, input) {
   if (ext === "xls") return parseLegacyXls(bytes);
   if (ext === "xlsx") return parseXlsx(bytes);
   boundedUnzip(bytes, null);
-  const converted = await mammoth.convertToHtml({ buffer: bytes }, {
+  const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const converted = await mammoth.convertToHtml({ arrayBuffer, buffer: bytes }, {
     externalFileAccess: false,
     convertImage: mammoth.images.imgElement((image) => Promise.resolve({ alt: image.altText || "文档图片" }))
   });

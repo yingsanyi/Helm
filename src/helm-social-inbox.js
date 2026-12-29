@@ -11,13 +11,15 @@ const FILE_ERROR = "文件不可读、并非独立的普通文件或正在变化
 
 function desktop() {
   try {
-    if (require("obsidian").Platform?.isDesktopApp !== true) return null;
+    const { Platform } = require("obsidian");
+    if (!Platform || !Platform.isDesktopApp) return null;
     const os = require("os");
     const fs = require("fs");
+    const crypto = require("crypto");
     return {
       platform: os.platform(), home: os.homedir(), path: require("path"),
       fs: fs.promises, constants: fs.constants,
-      hash: input => require("crypto").createHash("sha256").update(input).digest("hex"),
+      hash: input => crypto.createHash("sha256").update(input).digest("hex"),
       openPath: path => require("electron").shell.openPath(path)
     };
   } catch {
@@ -166,8 +168,11 @@ async function readReport(runtime, parent, { file, info }) {
 }
 
 function sourceDay(filename) {
-  const found = String(filename).match(/(?<!\d)20\d\d[-_.]?\d\d[-_.]?\d\d(?!\d)/g);
-  if (found?.length !== 1) return "";
+  const text = String(filename);
+  const re = /(?:^|\D)(20\d\d[-_.]?\d\d[-_.]?\d\d)(?!\d)/g;
+  const found = [];
+  for (let m; (m = re.exec(text)) !== null;) found.push(m[1]);
+  if (found.length !== 1) return "";
   const date = found[0].replace(/[-_.]/g, "");
   try { return parseDay(date.slice(0, 4) + "-" + date.slice(4, 6) + "-" + date.slice(6)); } catch { return ""; }
 }

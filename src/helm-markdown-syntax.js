@@ -244,7 +244,7 @@ function parseFriendlyInline(text) {
 
   // 先标记需跳过的受保护区间：行内代码 `...` 与行内公式 $...$
   const protectedRanges = [];
-  const skipRe = /`[^`]+`|\$(?!\s)[^$\n]+?(?<!\s)\$/g;
+  const skipRe = /`[^`]+`|\$(?:[^\s$\n]|[^\s$\n][^$\n]*?[^\s$\n])\$/g;
   let m;
   while ((m = skipRe.exec(src)) !== null) {
     protectedRanges.push([m.index, m.index + m[0].length]);
@@ -253,12 +253,20 @@ function parseFriendlyInline(text) {
     protectedRanges.some(([s, e]) => pos < e && end > s);
 
   const tokenRe =
-    /\*\*([^\n*](?:[^\n]*?[^\n*])?)\*\*|~~([^\n~](?:[^\n]*?[^\n~])?)~~|==([^\n=](?:[^\n]*?[^\n=])?)==|\+\+([^\n+](?:[^\n]*?[^\n+])?)\+\+|(?<!\[)\^([^\s^\n]{1,28})\^|(?<!~)~([^\s~\n]{1,28})~(?!~)/g;
+    /\*\*([^\n*](?:[^\n]*?[^\n*])?)\*\*|~~([^\n~](?:[^\n]*?[^\n~])?)~~|==([^\n=](?:[^\n]*?[^\n=])?)==|\+\+([^\n+](?:[^\n]*?[^\n+])?)\+\+|\^([^\s^\n]{1,28})\^|~([^\s~\n]{1,28})~(?!~)/g;
 
   const matches = [];
   while ((m = tokenRe.exec(src)) !== null) {
     const start = m.index;
     const end = start + m[0].length;
+    if (m[5] !== undefined && start > 0 && src[start - 1] === "[") {
+      tokenRe.lastIndex = start + 1;
+      continue;
+    }
+    if (m[6] !== undefined && start > 0 && src[start - 1] === "~") {
+      tokenRe.lastIndex = start + 1;
+      continue;
+    }
     if (isProtected(start, end)) continue;
 
     let type = null;

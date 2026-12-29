@@ -15,6 +15,10 @@ function canEmbed(doc) {
 }
 
 function partitionFor(ctx, account) {
+  const { Platform } = require("obsidian");
+  if (!Platform || !Platform.isDesktopApp) {
+    throw new Error("无法建立账号专属的登录窗口。");
+  }
   const base = ctx.app.vault.adapter?.getBasePath?.();
   if (!base || !account?.active || !account.id || !account.brandId || !browser.creatorUrl(account.platform)) {
     throw new Error("无法建立账号专属的登录窗口。");
